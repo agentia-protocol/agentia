@@ -113,7 +113,8 @@ apartment, through the official MCP client. No AI app and no model has.
 
 ## 4. Live
 
-A small 3D room, over WebRTC. The security stages are in [`modules/live.md`](modules/live.md).
+A small 3D room, over WebRTC. The security stages are in [`modules/live.md`](modules/live.md), and the steps in
+[the plan](plans/live.md).
 
 - The body in use: eye height, ears, hands and a picture from your own eyes.
 - Positions, in a frame the world states, and avatar models in existing formats.
