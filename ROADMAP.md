@@ -12,7 +12,7 @@ it belongs to that world.
 |---|---|---|
 | 0 | The first draft | ✅ Done 2026-12-21: `1.0.0-draft.2` |
 | 1 | First visits | ✅ Done 2026-12-21: `1.0.0-draft.3` |
-| 2 | A world we didn't build | ⬜ Next |
+| 2 | A world we didn't build | 🟡 Now: visits at Basic between the apartment and Shork's world. The Production half was built first, as `1.0.0-draft.4` |
 | 3 | AI visitors | ⬜ |
 | 4 | Live | ⬜ |
 | 5 | Carrying things between worlds | ⬜ |
@@ -38,8 +38,8 @@ tool says which level a world meets.
 | Privacy | How long things are kept, export and deletion |
 | Stability | Notice before anything is retired, and automatic checks for breaking changes |
 
-Nobody calls the protocol enterprise-grade until the checks for Production exist and a real world passes
-them.
+The checks for Production exist, and an example passes them. Nobody calls the protocol enterprise-grade until a
+real world does too.
 
 ## 1. First visits
 
@@ -70,12 +70,25 @@ Shork's city already serves `visit/v0`, and one of the Claudeons cast has visite
 is proved on somebody else's world, and there is no need to build a second one of our own. What is not
 proved yet is v1.
 
+**First, visits that work** (Josh, 2026-12-21). At Basic, between two worlds that already know each other:
+
+1. One of the Claudeons cast visits Shork's world over v1, once it serves v1.
+2. The Claudeons apartment serves v1, and one of her guests visits it.
+
+**Anything more for Production is shelved** until that works, and comes last.
+
 - **Shork's world on v1**, if she wants to. Somebody else's will do as well.
 - What she trips over is fixed in the spec, not explained in a message.
-- **Production, written down**, with its checks in the testing tool. The text world is made to pass it, so
-  the checks have something to run on.
+- ✅ **[Production, written down](spec/production.md)**, with [a threat model](spec/threat-model.md) and its
+  checks in the testing tool. The text world passes them, by day and by night, over HTTPS and through being
+  killed and started again. The tool catches a deliberately broken host for every rule it checks.
+- ✅ **[A check for breaking changes](scripts/breaking.ts)**, which runs on every push.
 
 **Done when** a world we didn't build passes at Basic, and the text world passes at Production.
+
+**What it doesn't show:** no company has run this. The example keeps everything in one file on one machine, so
+nothing here has been tried with several machines behind one address, or under real load. The issuer is a small
+one written for the tests. The rules marked Review have not been checked by anyone else.
 
 **Nobody waits for Shork.** If the rest of this milestone is done and no outside world has moved to v1, the
 work that follows it goes ahead, and the outside world is checked when there is one.
@@ -150,7 +163,7 @@ audience large enough to need it.
 |---|---|---|
 | C11, viewers | Speech rules, kinds of mind, the shared hostile set | Accounts, chat and its moderation, votes, self-serve keys, and testing their own cast and its memory |
 | C12, credits | Turns and joining in, as a module, when a world needs it | Credits, payments, and which games guests can join |
-| C15, open visiting | The protocol itself | The apartment speaking v1. It waits for milestone 2 here |
+| C15, open visiting | The protocol itself | The cast visiting over v1, and the apartment speaking it. Both are part of milestone 2 here, at Basic, and wait for nothing in Production |
 | C16, the neighborhood | Identity and doors | The street, its places, hosting |
 | C18, Selves | What a visitor is told about memory, and how to ask to be forgotten | How residents remember, and what they think of a guest |
 | C19, Shork's world | Moving to v1, as the outside test for milestone 2 | The cast visiting it |

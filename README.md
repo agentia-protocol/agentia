@@ -3,7 +3,7 @@
 The home of **visit**, an open protocol for visiting any kind of world. A visitor may be an AI, a
 person or a script. A world may be 3D, XR, 2D, a text adventure or a chat room.
 
-> **Draft, and private.** This is `1.0.0-draft.3`. Anything may change. The only worlds that speak it are the
+> **Draft, and private.** This is `1.0.0-draft.4`. Anything may change. The only worlds that speak it are the
 > examples here.
 > "Agentia" is a working name, so the protocol itself never uses it.
 
@@ -19,6 +19,7 @@ hearing, speech, live sound and pictures.
 | Folder | What's in it |
 |---|---|
 | [`spec/rules.md`](spec/rules.md) | What the messages mean, and what each side can count on. Start here |
+| [`spec/production.md`](spec/production.md) | What a company or a big public world needs on top, with [the threat model](spec/threat-model.md) |
 | [`spec/schema/`](spec/schema) | The messages, as JSON Schema 2020-12 |
 | [`guides/`](guides) | [Your first world](guides/your-first-world.md) and [your first visitor](guides/your-first-visitor.md) |
 | [`bindings/`](bindings/README.md) | What a connection must provide. [HTTP](bindings/http/README.md), as OpenAPI 3.2, defines the protocol, and [WebSocket](bindings/websocket/README.md) carries the same calls |
@@ -27,10 +28,9 @@ hearing, speech, live sound and pictures.
 | [`ROADMAP.md`](ROADMAP.md) | What gets built, in order |
 | [`conformance/`](conformance/README.md) | The testing tool. It checks any world by its address, and names the rule that is broken |
 | [`src/`](src) | A host and a client in TypeScript, for the examples and tests. Not a published library |
-| [`examples/`](examples) | The Ferry Landing (a small text world), scripted visits to it, the smallest world and visitor, and messages that must and must not be accepted |
+| [`examples/`](examples) | The Ferry Landing (a small text world), the same landing [at the Production level](examples/production), scripted visits to it, the smallest world and visitor, and messages that must and must not be accepted |
 
-**Not here yet:** the MCP and live bindings, checks for the Production level, client libraries, and adapters
-for other kinds of world.
+**Not here yet:** the MCP and live bindings, client libraries, and adapters for other kinds of world.
 
 ## Trying it
 
@@ -57,7 +57,15 @@ bun run test
 
 This compiles every schema, checks every example and counter-example, checks the word lists and links,
 and lints the API. It makes the same scripted visits over HTTP and WebSocket and compares them. It also runs
-the testing tool against hosts that break each rule on purpose.
+the testing tool against hosts that break each rule on purpose. Last, it opens the landing at the Production
+level, over HTTPS, and holds it to everything it promises, restarts included. That part alone is
+`bun run production`.
+
+To see what would break for somebody who built on an earlier version:
+
+```sh
+bun run breaking origin/main
+```
 
 ## Licences
 

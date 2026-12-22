@@ -70,17 +70,18 @@ const breaks: Break[] = [
 
 async function on<T>(b: Omit<Break, 'rule' | 'how'>, then: (url: string, world: string) => Promise<T>): Promise<T> {
   const game = (b.night ? nightLanding : ferryLanding)({ pace: 0.05, ...(b.world ? { world: b.world } : {}) }); const real = new Host([game], { invitations: { [INVITATION]: 'Somebody' }, log: () => {} }); const call = b.call?.();
-  const s = serve({ tick: () => real.tick(), follow: b.follow?.(real) ?? real.follow.bind(real), call: (c, id = 'req_none') => (call ? { ...call(c, (x) => real.call(x, id), id), requestId: id } : real.call(c, id)) }, { tickMs: 10 });
+  const s = serve({ service: real.service, tick: () => real.tick(), follow: b.follow?.(real) ?? real.follow.bind(real), call: (c, id = 'req_none') => (call ? { ...call(c, (x) => real.call(x, id), id), requestId: id } : real.call(c, id)) }, { tickMs: 10 });
   try { return await then(s.url, game.world.id); } finally { await s.stop(); }
 }
 
 test('every rule the tool checks has a check, and a host that breaks it', () => {
-  const tool = rules.filter((r) => r.by === 'Tool').map((r) => r.id).sort();
+  const tool = rules.filter((r) => r.by === 'Tool' && r.level === 'basic').map((r) => r.id).sort();
   expect(Object.keys(checks).sort()).toEqual(tool);
   expect([...new Set([...breaks.map((b) => b.rule), 'CONNECT-1'])].sort()).toEqual(tool);
 });
 for (const b of breaks) test.concurrent(`${b.rule}: catches a host that ${b.how}`, async () => {
   const { results } = await on(b, (url, w) => examine(url, w, { ...b.options, only: [b.rule] }));
+  if (process.env.SHOW) console.log(`${b.rule} | ${b.how} | ${results[0]!.note}`);
   expect(results.map((r) => `${r.rule.id} ${r.outcome}`)).toEqual([`${b.rule} failed`]);
   // it has to be the check that says so, and not something falling over
   expect(results[0]!.note).not.toContain('the check broke');

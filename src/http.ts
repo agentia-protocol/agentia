@@ -2,114 +2,168 @@
 import type { ServerWebSocket } from 'bun';
 import { createHash } from 'node:crypto';
 import { CallError, newRequestId, problem, type Host } from './host.ts';
+import { SCOPES, type Authorizer } from './oauth.ts';
 import { faults, operations } from './schemas.ts';
 import type { Call, Reply } from './types.ts';
 
-const MAX_BYTES = 65_536;
 const routes = operations.filter((o) => !o.path.startsWith('/.well-known')).map((o) => ({ ...o, match: new RegExp(`^${o.path.replace(/\{(\w+)\}/g, '(?<$1>[A-Za-z0-9._~-]{1,128})')}$`) }));
-const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'Location, ETag, Retry-After, X-Request-Id, RateLimit-Limit, RateLimit-Remaining, RateLimit-Reset' };
+const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'Location, ETag, Retry-After, WWW-Authenticate, X-Request-Id, RateLimit-Limit, RateLimit-Remaining, RateLimit-Reset, Deprecation, Sunset, Link' };
+/** Public descriptions, with an `ETag`. */
+const OPEN = new Set(['getHost', 'listWorlds', 'getWorld']);
+const METADATA = '/.well-known/oauth-protected-resource';
 
-interface Socket { follows: Map<string, () => void> }
-export interface Served { url: string; stop(): Promise<void> }
+interface Socket { follows: Map<string, () => void>; from: string }
+export interface Served { url: string; port: number; stop(): Promise<void> }
 
 /** What the bindings need. `Host` is one. */
-export type Hosting = Pick<Host, 'call' | 'follow' | 'tick'>;
+export type Hosting = Pick<Host, 'call' | 'follow' | 'tick' | 'service'>;
+export interface ServeOptions {
+  port?: number; hostname?: string; tickMs?: number;
+  /** To serve HTTPS itself. Otherwise something in front has to (SECURE-1). */
+  tls?: { cert: string; key: string };
+  /** The address the world is reached at, when something stands in front of this. */
+  publicUrl?: string;
+  /** Takes access tokens from an issuer. See `trust` in oauth.ts. */
+  oauth?: (resource: string) => Authorizer;
+  /** This version stops being served at `retiresAt`, at least 180 days after `deprecatedAt` (STABLE-1). */
+  retiring?: { deprecatedAt: Date; retiresAt: Date; moreUrl: string };
+  /** The header a proxy you run puts the caller's address in. Only set it if every call comes through that proxy. */
+  clientAddressHeader?: string;
+}
+interface Site { host: Hosting; root: (req: Request) => string; oauth?: Authorizer; resource: string; maxBytes: number; always: Record<string, string>; retiresAt?: string; silence: number }
 
-export function serve(host: Hosting, o: { port?: number; hostname?: string; publicUrl?: string; tickMs?: number } = {}): Served {
+export function serve(host: Hosting, o: ServeOptions = {}): Served {
+  const maxBytes = host.service?.limits.bodyBytes ?? 65_536; const callSeconds = Math.ceil(host.service?.timeouts.callSeconds ?? 30);
+  if (o.retiring && o.retiring.retiresAt.getTime() - o.retiring.deprecatedAt.getTime() < 180 * 86_400_000) throw new Error('A version needs at least 180 days of notice');
+  let site: Site;
+  const address = (req: Request, ip?: string) => (o.clientAddressHeader ? req.headers.get(o.clientAddressHeader)?.split(',').at(-1)?.trim() : undefined) ?? ip ?? '';
   const server = Bun.serve<Socket>({
-    port: o.port ?? 0, hostname: o.hostname ?? '127.0.0.1', idleTimeout: 60, maxRequestBodySize: 16 * MAX_BYTES,
+    port: o.port ?? 0, hostname: o.hostname ?? '127.0.0.1', idleTimeout: 60, maxRequestBodySize: 16 * maxBytes, ...(o.tls ? { tls: o.tls } : {}),
     fetch: (req, srv) => {
-      const url = new URL(req.url); const root = o.publicUrl ?? url.origin;
-      if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...CORS, 'Access-Control-Allow-Methods': 'GET, POST, DELETE', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, Idempotency-Key, If-None-Match, Last-Event-ID', 'Access-Control-Max-Age': '86400' } });
+      const url = new URL(req.url); const from = address(req, srv.requestIP(req)?.address);
+      if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...CORS, 'Access-Control-Allow-Methods': 'GET, POST, DELETE', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, Idempotency-Key, If-None-Match, Last-Event-ID, traceparent', 'Access-Control-Max-Age': '86400' } });
       if (url.pathname === '/v1/connect') {
         const offered = (req.headers.get('sec-websocket-protocol') ?? '').split(',').map((s) => s.trim());
-        if (offered.includes('visit.1') && srv.upgrade(req, { data: { follows: new Map() }, headers: { 'Sec-WebSocket-Protocol': 'visit.1' } })) return undefined;
-        return respond(problem(new CallError('invalid_request', 'This is a WebSocket address, for the subprotocol visit.1.'), newRequestId()), req);
+        if (offered.includes('visit.1') && srv.upgrade(req, { data: { follows: new Map(), from }, headers: { 'Sec-WebSocket-Protocol': 'visit.1' } })) return undefined;
+        return respond(site, problem(new CallError('invalid_request', 'This is a WebSocket address, for the subprotocol visit.1.'), newRequestId()), req);
       }
-      return answer(host, req, url, root);
+      // somebody who sends half a call and waits doesn't get to hold the line
+      const stream = req.headers.get('accept')?.includes('text/event-stream');
+      srv.timeout(req, stream ? 0 : Math.min(255, callSeconds));
+      return answer(site, req, url, from);
     },
     websocket: {
-      maxPayloadLength: MAX_BYTES, backpressureLimit: 1_048_576, closeOnBackpressureLimit: true, idleTimeout: 120, sendPings: true,
-      message: (ws, data) => hear(host, ws, data),
+      maxPayloadLength: maxBytes, backpressureLimit: 1_048_576, closeOnBackpressureLimit: true, idleTimeout: 120, sendPings: true,
+      message: (ws, data) => { void hear(site, ws, data); },
       close: (ws) => { for (const stop of ws.data.follows.values()) stop(); },
     },
   });
+  const url = o.publicUrl ?? `${o.tls ? 'https' : 'http'}://${server.hostname}:${server.port}`; const oauth = o.oauth?.(`${url}/v1`);
+  site = {
+    host, resource: `${url}/v1`, maxBytes, silence: host.service?.timeouts.streamSilenceSeconds ?? 25, ...(oauth ? { oauth } : {}),
+    // a token is good for one address, so with OAuth the address is never taken from the call
+    root: (req) => (o.publicUrl || oauth ? url : new URL(req.url).origin), ...(o.retiring ? { retiresAt: o.retiring.retiresAt.toISOString() } : {}),
+    always: { ...CORS, ...(o.retiring ? { Deprecation: `@${Math.floor(o.retiring.deprecatedAt.getTime() / 1000)}`, Sunset: o.retiring.retiresAt.toUTCString(), Link: `<${o.retiring.moreUrl}>; rel="deprecation"; type="text/html"` } : {}) },
+  };
   const timer = setInterval(() => host.tick(), o.tickMs ?? 250);
-  return { url: o.publicUrl ?? `http://${server.hostname}:${server.port}`, stop: async () => { clearInterval(timer); await server.stop(true); } };
+  return { url, port: server.port!, stop: async () => { clearInterval(timer); await server.stop(true); } };
+}
+
+/** Finds out who an access token speaks for. One that is no good stays an unknown credential. */
+async function identify(site: Site, c: Call): Promise<Call> {
+  if (!site.oauth || !c.credential || c.credential.split('.').length !== 3) return c;
+  const principal = await site.oauth.verify(c.credential);
+  return principal ? { ...c, principal } : c;
 }
 
 // --- HTTP
-async function answer(host: Hosting, req: Request, url: URL, root: string): Promise<Response> {
-  const requestId = newRequestId();
+async function answer(site: Site, req: Request, url: URL, from: string): Promise<Response> {
+  const requestId = newRequestId(); const no = (code: string, detail?: string) => respond(site, problem(new CallError(code, detail), requestId), req);
   if (url.pathname === '/.well-known/visit') {
-    if (req.method !== 'GET') return respond(problem(new CallError('method_not_allowed'), requestId), req);
-    return respond({ status: 200, requestId, body: { versions: [{ version: '1', url: `${root}/v1`, webSocketUrl: `${root.replace(/^http/, 'ws')}/v1/connect` }] } }, req, true);
+    if (req.method !== 'GET') return no('method_not_allowed');
+    const root = site.root(req);
+    return respond(site, { status: 200, requestId, body: { versions: [{ version: '1', url: `${root}/v1`, webSocketUrl: `${root.replace(/^http/, 'ws')}/v1/connect`, ...(site.retiresAt ? { retiresAt: site.retiresAt } : {}) }] } }, req, true);
+  }
+  if (url.pathname === `${METADATA}/v1` && site.oauth) {
+    if (req.method !== 'GET') return no('method_not_allowed');
+    return respond(site, { status: 200, requestId, body: { resource: site.resource, authorization_servers: [site.oauth.issuer], scopes_supported: SCOPES, bearer_methods_supported: ['header'] } }, req, true);
   }
   const path = url.pathname.startsWith('/v1/') ? url.pathname.slice(3) : ''; const here = routes.filter((r) => r.match.test(path)); const route = here.find((r) => r.method === req.method);
-  if (!route) return respond(problem(new CallError(here.length ? 'method_not_allowed' : 'not_found'), requestId), req);
-  const h = req.headers; const auth = h.get('authorization'); const credential = auth?.match(/^Bearer +(\S+)$/i)?.[1];
-  if (auth !== null && credential === undefined) return respond(problem(new CallError('unauthorized', 'Authorization takes a Bearer credential.'), requestId), req);
-  const limit = url.searchParams.get('limit');
-  const call: Call = {
-    operation: route.id, ...path.match(route.match)!.groups, ...(credential === undefined ? {} : { credential }), ...(h.has('idempotency-key') ? { idempotencyKey: h.get('idempotency-key')! } : {}),
-    ...(url.searchParams.has('cursor') ? { cursor: url.searchParams.get('cursor')! } : {}), ...(limit === null ? {} : { limit: Number(limit || NaN) }),
+  if (!route) return no(here.length ? 'method_not_allowed' : 'not_found');
+  const h = req.headers; const q = url.searchParams; const auth = h.get('authorization'); const credential = auth?.match(/^Bearer +(\S+)$/i)?.[1];
+  if (auth !== null && credential === undefined) return no('unauthorized', 'Authorization takes a Bearer credential.');
+  const limit = q.get('limit'); const some = (o: Record<string, string | null | undefined>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v != null));
+  let call: Call = {
+    operation: route.id, from, ...path.match(route.match)!.groups, ...(limit === null ? {} : { limit: Number(limit || NaN) }),
+    ...some({ credential, idempotencyKey: h.get('idempotency-key'), traceparent: h.get('traceparent'), cursor: q.get('cursor'), status: q.get('status'), visitId: q.get('visitId'), invitationId: q.get('invitationId') }),
   };
-  if (route.id === 'listEvents' && h.get('accept')?.includes('text/event-stream')) return stream(host, { ...call, ...(h.has('last-event-id') ? { cursor: h.get('last-event-id')! } : {}) }, req, requestId);
   if (req.method === 'POST') {
-    if (!h.get('content-type')?.startsWith('application/json')) return respond(problem(new CallError('invalid_request', 'The body must be application/json.'), requestId), req);
-    const text = await req.text();
-    if (Buffer.byteLength(text) > MAX_BYTES) return respond(problem(new CallError('invalid_request', `The body is over ${MAX_BYTES} bytes.`), requestId), req);
-    try { call.body = JSON.parse(text); } catch { return respond(problem(new CallError('invalid_request', 'The body is not JSON.'), requestId), req); }
+    if (!h.get('content-type')?.startsWith('application/json')) { if (route.body) return no('invalid_request', 'The body must be application/json.'); }
+    else {
+      const text = await req.text();
+      if (Buffer.byteLength(text) > site.maxBytes) return no('invalid_request', `The body is over ${site.maxBytes} bytes.`);
+      try { call.body = JSON.parse(text); } catch { return no('invalid_request', 'The body is not JSON.'); }
+    }
   }
-  const reply = host.call(call, requestId);
-  return respond(reply.location ? { ...reply, location: `/v1${reply.location}` } : reply, req, route.path === '/worlds' || route.path === '/worlds/{world}');
+  try { call = await identify(site, call); } catch (e) { return respond(site, problem(e instanceof CallError ? e : new CallError('host_failed'), requestId), req); }
+  if (route.id === 'listEvents' && h.get('accept')?.includes('text/event-stream')) return stream(site, { ...call, ...(h.has('last-event-id') ? { cursor: h.get('last-event-id')! } : {}) }, req, requestId);
+  const reply = site.host.call(call, requestId);
+  return respond(site, reply.location ? { ...reply, location: `/v1${reply.location}` } : reply, req, OPEN.has(route.id));
 }
 
-function respond(r: Reply, req: Request, open = false): Response {
-  const headers = new Headers({ ...CORS, 'X-Request-Id': r.requestId, 'Cache-Control': open && r.status === 200 ? 'public, max-age=60' : 'no-store' });
+function respond(site: Site, r: Reply, req: Request, open = false): Response {
+  const headers = new Headers({ ...site.always, 'X-Request-Id': r.requestId, 'Cache-Control': open && r.status === 200 ? 'public, max-age=60' : 'no-store' });
   if (r.location) headers.set('Location', r.location);
   if (r.retryAfterSeconds !== undefined) headers.set('Retry-After', String(r.retryAfterSeconds));
-  if (r.status === 401) headers.set('WWW-Authenticate', 'Bearer');
+  const where = site.oauth ? ` resource_metadata="${site.root(req)}${METADATA}/v1"` : '';
+  if (r.status === 401) headers.set('WWW-Authenticate', `Bearer${where}`);
+  if (r.body?.code === 'insufficient_scope') headers.set('WWW-Authenticate', `Bearer error="insufficient_scope", scope="${r.body.requiredScope}"${where && `,${where}`}`);
   if (r.rate) { headers.set('RateLimit-Limit', String(r.rate.limit)); headers.set('RateLimit-Remaining', String(r.rate.remaining)); headers.set('RateLimit-Reset', String(r.rate.resetSeconds)); }
+  if (r.status === 204) return new Response(null, { status: 204, headers });
   const text = JSON.stringify(r.body);
   if (open && r.status === 200) {
     const etag = `"${createHash('sha256').update(text).digest('base64url').slice(0, 22)}"`; headers.set('ETag', etag);
-    if (req.headers.get('if-none-match') === etag) return new Response(null, { status: 304, headers });
+    if (req.headers.get('if-none-match')?.split(',').some((t) => t.trim().replace(/^W\//, '') === etag)) return new Response(null, { status: 304, headers });
   }
   headers.set('Content-Type', r.status >= 400 ? 'application/problem+json' : 'application/json');
   return new Response(text, { status: r.status, headers });
 }
 
-function stream(host: Hosting, call: Call, req: Request, requestId: string): Response {
+function stream(site: Site, call: Call, req: Request, requestId: string): Response {
   let push: (s: string) => void = () => {}; let close = () => {};
-  const f = host.follow(call, { event: (e) => push(`id: ${e.id}\ndata: ${JSON.stringify(e)}\n\n`), ended: () => close() }, requestId);
-  if (f.reply.status !== 200) return respond(f.reply, req);
+  const f = site.host.follow(call, { event: (e) => push(`id: ${e.id}\ndata: ${JSON.stringify(e)}\n\n`), ended: () => close() }, requestId);
+  if (f.reply.status !== 200) return respond(site, f.reply, req);
   const text = new TextEncoder(); let beat: Timer | undefined; const stop = () => { clearInterval(beat); f.stop(); };
   const body = new ReadableStream<Uint8Array>({
     start(c) {
       push = (s) => { try { c.enqueue(text.encode(s)); if ((c.desiredSize ?? 0) < -1000) { stop(); c.close(); } } catch { stop(); } };
       close = () => { stop(); try { c.close(); } catch { /* already gone */ } };
       push(': hello\n\n');
-      beat = setInterval(() => push(': still here\n\n'), 15_000);
+      beat = setInterval(() => push(': still here\n\n'), site.silence * 600);
       f.start();
     },
     cancel: stop,
   });
-  return new Response(body, { headers: { ...CORS, 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', 'X-Request-Id': requestId } });
+  const headers = new Headers(respond(site, { ...f.reply, body: null }, req).headers); headers.set('Content-Type', 'text/event-stream');
+  return new Response(body, { headers });
 }
 
 // --- WebSocket
-function hear(host: Hosting, ws: ServerWebSocket<Socket>, data: string | Buffer) {
+async function hear(site: Site, ws: ServerWebSocket<Socket>, data: string | Buffer) {
   const requestId = newRequestId(); let m: any;
   const reply = (id: string, { body, status, location, retryAfterSeconds, requestId: r }: Reply) => ws.send(JSON.stringify({ type: 'reply', id, status, requestId: r, ...(location ? { location } : {}), ...(retryAfterSeconds === undefined ? {} : { retryAfterSeconds }), ...(body === undefined ? {} : { body }) }));
   try { m = JSON.parse(String(data)); } catch { m = undefined; }
   const wrong = typeof data === 'string' ? faults('websocket#FromVisitor', m) : [{ pointer: '/', detail: 'must be a text frame' }];
   if (wrong.length) return void reply(typeof m?.id === 'string' && m.id ? m.id.slice(0, 64) : 'unknown', problem(new CallError('invalid_request', undefined, { errors: wrong }), requestId));
   if (m.type === 'unfollow') { ws.data.follows.get(m.callId)?.(); ws.data.follows.delete(m.callId); return; }
-  const call: Call = { operation: m.operation, ...m.path, ...m.query, ...(m.credential === undefined ? {} : { credential: m.credential }), ...(m.idempotencyKey === undefined ? {} : { idempotencyKey: m.idempotencyKey }), body: m.body };
-  if (m.follow && m.operation === 'listEvents') {
+  // only what the schema names, so that nobody can say who they are
+  const { world, visit, action, invitation } = m.path ?? {}; const { cursor, limit, status, visitId, invitationId } = m.query ?? {}; const { operation, credential, idempotencyKey, traceparent, body } = m;
+  let call = Object.fromEntries(Object.entries({ operation, world, visit, action, invitation, cursor, limit, status, visitId, invitationId, credential, idempotencyKey, traceparent, body, from: ws.data.from }).filter(([, v]) => v !== undefined)) as unknown as Call;
+  // an ordinary call is answered at once, so that calls sent together are done in order
+  if (site.oauth && credential?.split('.').length === 3) try { call = await identify(site, call); } catch (e) { return void reply(m.id, problem(e instanceof CallError ? e : new CallError('host_failed'), requestId)); }
+  if (m.follow && operation === 'listEvents') {
     if (ws.data.follows.has(m.id)) return void reply(m.id, problem(new CallError('invalid_request', 'That call is already following.'), requestId));
-    const f = host.follow(call, {
+    const f = site.host.follow(call, {
       event: (event) => ws.send(JSON.stringify({ type: 'event', callId: m.id, event })),
       ended: () => { ws.data.follows.delete(m.id); ws.send(JSON.stringify({ type: 'follow_ended', callId: m.id })); },
     }, requestId);
@@ -117,6 +171,6 @@ function hear(host: Hosting, ws: ServerWebSocket<Socket>, data: string | Buffer)
     if (f.reply.status === 200) { ws.data.follows.set(m.id, f.stop); f.start(); }
     return;
   }
-  const r = host.call(call, requestId);
+  const r = site.host.call(call, requestId);
   reply(m.id, r.location ? { ...r, location: `/v1${r.location}` } : r);
 }

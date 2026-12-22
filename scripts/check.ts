@@ -98,8 +98,8 @@ for (const { at, method, op } of operations) {
   }
   if (method === 'post' && op.requestBody && !at.endsWith('/live-sessions')) check(JSON.stringify(op.parameters ?? []).includes('IdempotencyKey'), `${at} can't be retried safely`);
 }
-// a ticket is used once and never read again, so it has no address
-function path201Exempt(at: string) { return at.endsWith('/live-tickets'); }
+// a ticket and a key are shown once and never read again, so they have no address
+function path201Exempt(at: string) { return at.endsWith('/live-tickets') || at.endsWith('/keys'); }
 const names = (node: unknown, at: string) => {
   if (Array.isArray(node)) return node.forEach((n) => names(n, at));
   if (!node || typeof node !== 'object') return;

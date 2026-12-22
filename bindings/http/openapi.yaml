@@ -1,7 +1,7 @@
 openapi: 3.2.0
 info:
   title: visit
-  version: 1.0.0-draft.3
+  version: 1.0.0-draft.4
   summary: An open protocol for visiting any kind of world.
   description: |
     The HTTP binding, and the one that defines the protocol. The messages are in `spec/schema`, what
@@ -39,6 +39,10 @@ tags:
     description: The `live` module. Sound, pictures and movement beside a visit.
   - name: Invitations
     description: For whoever runs the world.
+  - name: Privacy
+    description: What is kept about a visit, and having it erased.
+  - name: Audit
+    description: Who did what.
 paths:
   /.well-known/visit:
     servers:
@@ -62,6 +66,34 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Discovery' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/HostFailed' }
+  /host:
+    get:
+      tags: [Worlds]
+      operationId: getHost
+      summary: "What this host promises"
+      description: |
+        Its timeouts, its limits, what a restart does to visits, and how long things are kept.
+      x-level: production
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/IfNoneMatch'
+      responses:
+        '200':
+          description: "The promises."
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            ETag: { $ref: '#/components/headers/ETag' }
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+          content:
+            application/json:
+              schema: { $ref: '../../spec/schema/service.yaml#/$defs/Host' }
+        '304': { $ref: '#/components/responses/NotModified' }
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '500': { $ref: '#/components/responses/HostFailed' }
@@ -135,9 +167,9 @@ paths:
       operationId: listVisits
       summary: "List visits"
       description: |
-        With an invitation, the visits made with it. With the operator's credential, every visit.
+        With an invitation or `visits:create`, the visits made with it. With `visits:read`, every visit.
       x-level: production
-      security: [{ invitation: [] }, { operator: [] }]
+      security: [{ invitation: [] }, { oauth: ['visits:create'] }, { oauth: ['visits:read'] }]
       parameters:
         - $ref: '#/components/parameters/Cursor'
         - $ref: '#/components/parameters/Limit'
@@ -156,6 +188,7 @@ paths:
               schema: { $ref: '#/components/schemas/VisitPage' }
         '400': { $ref: '#/components/responses/InvalidRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '500': { $ref: '#/components/responses/HostFailed' }
@@ -165,11 +198,12 @@ paths:
       operationId: createVisit
       summary: "Arrive"
       description: |
-        Starts a visit. A world that isn't open to everyone takes an invitation.
+        Starts a visit. A world that isn't open to everyone takes an invitation, or an owner
+        who has signed in. Either way the host knows who the owner is, and `owner` in the request is ignored.
 
         A refusal at the door is an error, because there is no visit yet. `code` says why.
       x-level: basic
-      security: [{}, { invitation: [] }]
+      security: [{}, { invitation: [] }, { oauth: ['visits:create'] }]
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -209,7 +243,7 @@ paths:
       description: |
         What was agreed, how you appear, and whether it is still going. Readable for a while after it ends.
       x-level: basic
-      security: [{ visit: [] }, { operator: [] }]
+      security: [{ visit: [] }, { oauth: ['visits:read'] }]
       responses:
         '200':
           description: "The visit."
@@ -223,6 +257,7 @@ paths:
             application/json:
               schema: { $ref: '../../spec/schema/core.yaml#/$defs/Visit' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '500': { $ref: '#/components/responses/HostFailed' }
@@ -234,9 +269,9 @@ paths:
         Always works, whatever is going on. Anything the visitor started stops. Leaving a visit that has
         already ended is not an error, and returns the same recap.
 
-        With the operator's credential, it shows the visitor out.
+        With `visits:end`, it shows the visitor out.
       x-level: basic
-      security: [{ visit: [] }, { operator: [] }]
+      security: [{ visit: [] }, { oauth: ['visits:end'] }]
       responses:
         '200':
           description: "The visit is over. The recap is also at `/recap`."
@@ -247,6 +282,7 @@ paths:
             application/json:
               schema: { $ref: '../../spec/schema/core.yaml#/$defs/Recap' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/HostFailed' }
   /worlds/{world}/visits/{visit}/recap:
@@ -260,7 +296,7 @@ paths:
       description: |
         What the visit amounted to. Readable for a while after the visit ends.
       x-level: basic
-      security: [{ visit: [] }, { operator: [] }]
+      security: [{ visit: [] }, { oauth: ['visits:read'] }]
       responses:
         '200':
           description: "The recap."
@@ -274,6 +310,7 @@ paths:
             application/json:
               schema: { $ref: '../../spec/schema/core.yaml#/$defs/Recap' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '429': { $ref: '#/components/responses/RateLimited' }
@@ -357,6 +394,61 @@ paths:
         '410': { $ref: '#/components/responses/Gone' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '500': { $ref: '#/components/responses/HostFailed' }
+  /worlds/{world}/visits/{visit}/record:
+    parameters:
+      - $ref: '#/components/parameters/World'
+      - $ref: '#/components/parameters/Visit'
+    get:
+      tags: [Privacy]
+      operationId: getVisitRecord
+      summary: "Get everything kept about a visit"
+      description: |
+        What was sent to arrive, what was asked for, what the visit was told, and the recap. During a visit or after it.
+      x-level: production
+      security: [{ visit: [] }, { oauth: ['records:read'] }]
+      responses:
+        '200':
+          description: "Everything, apart from audit records."
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+          content:
+            application/json:
+              schema: { $ref: '../../spec/schema/service.yaml#/$defs/VisitRecord' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/HostFailed' }
+    delete:
+      tags: [Privacy]
+      operationId: eraseVisitRecord
+      summary: "Erase what is kept about a visit"
+      description: |
+        Only once the visit is over. Everything in the record goes, and so do the visitor's name and words
+        wherever else the host kept them. The visit then answers `404`. Doing it again is not an error.
+
+        Audit records stay. They hold ids and no words.
+      x-level: production
+      security: [{ visit: [] }, { oauth: ['records:erase'] }]
+      responses:
+        '204':
+          description: "Erased."
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/HostFailed' }
   /worlds/{world}/visits/{visit}/actions:
     parameters:
       - $ref: '#/components/parameters/World'
@@ -368,7 +460,7 @@ paths:
       description: |
         What this visit has done, newest first.
       x-level: production
-      security: [{ visit: [] }, { operator: [] }]
+      security: [{ visit: [] }, { oauth: ['visits:read'] }]
       parameters:
         - $ref: '#/components/parameters/Cursor'
         - $ref: '#/components/parameters/Limit'
@@ -386,6 +478,7 @@ paths:
               schema: { $ref: '#/components/schemas/ActionPage' }
         '400': { $ref: '#/components/responses/InvalidRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '410': { $ref: '#/components/responses/Gone' }
         '429': { $ref: '#/components/responses/RateLimited' }
@@ -455,7 +548,7 @@ paths:
       operationId: getAction
       summary: "Get an action"
       x-level: basic
-      security: [{ visit: [] }, { operator: [] }]
+      security: [{ visit: [] }, { oauth: ['visits:read'] }]
       responses:
         '200':
           description: "The action."
@@ -469,6 +562,7 @@ paths:
             application/json:
               schema: { $ref: '../../spec/schema/core.yaml#/$defs/Action' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '410': { $ref: '#/components/responses/Gone' }
         '429': { $ref: '#/components/responses/RateLimited' }
@@ -580,13 +674,14 @@ paths:
       description: |
         The visit carries on.
       x-level: basic
-      security: [{ visit: [] }, { operator: [] }]
+      security: [{ visit: [] }, { oauth: ['visits:end'] }]
       responses:
         '204':
           description: "Ended."
           headers:
             X-Request-Id: { $ref: '#/components/headers/RequestId' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '500': { $ref: '#/components/responses/HostFailed' }
@@ -598,7 +693,7 @@ paths:
       operationId: listInvitations
       summary: "List invitations"
       x-level: production
-      security: [{ operator: [] }]
+      security: [{ oauth: ['invitations:read'] }]
       parameters:
         - $ref: '#/components/parameters/Cursor'
         - $ref: '#/components/parameters/Limit'
@@ -627,7 +722,7 @@ paths:
       description: |
         The key is in this reply and nowhere else.
       x-level: production
-      security: [{ operator: [] }]
+      security: [{ oauth: ['invitations:write'] }]
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -664,7 +759,7 @@ paths:
       operationId: getInvitation
       summary: "Get an invitation"
       x-level: production
-      security: [{ operator: [] }]
+      security: [{ oauth: ['invitations:read'] }]
       responses:
         '200':
           description: "The invitation."
@@ -689,7 +784,7 @@ paths:
       description: |
         Its key stops working at once. Visits already made with it carry on unless they are ended too.
       x-level: production
-      security: [{ operator: [] }]
+      security: [{ oauth: ['invitations:write'] }]
       responses:
         '200':
           description: "The invitation, now revoked."
@@ -702,6 +797,79 @@ paths:
           content:
             application/json:
               schema: { $ref: '../../spec/schema/core.yaml#/$defs/Invitation' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/HostFailed' }
+  /worlds/{world}/invitations/{invitation}/keys:
+    parameters:
+      - $ref: '#/components/parameters/World'
+      - $ref: '#/components/parameters/Invitation'
+    post:
+      tags: [Invitations]
+      operationId: createInvitationKey
+      summary: "Replace an invitation's key"
+      description: |
+        The new key works at once, and is in this reply and nowhere else. The old one stops, or goes on working for
+        `overlapSeconds` so that nobody is locked out while it is changed.
+      x-level: production
+      security: [{ oauth: ['invitations:write'] }]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '../../spec/schema/service.yaml#/$defs/InvitationKeyRequest' }
+      responses:
+        '201':
+          description: "The invitation and its new key."
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+          content:
+            application/json:
+              schema: { $ref: '../../spec/schema/service.yaml#/$defs/InvitationKeyCreated' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/HostFailed' }
+  /worlds/{world}/audit-records:
+    parameters:
+      - $ref: '#/components/parameters/World'
+    get:
+      tags: [Audit]
+      operationId: listAuditRecords
+      summary: "Read the audit records"
+      description: |
+        Who did what, when, and what came of it, newest first. They can't be changed or removed.
+      x-level: production
+      security: [{ oauth: ['audit:read'] }]
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/AuditVisit'
+        - $ref: '#/components/parameters/AuditInvitation'
+      responses:
+        '200':
+          description: "A page of audit records."
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditPage' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -721,10 +889,23 @@ components:
       type: http
       scheme: bearer
       description: "A live ticket. Works once."
-    operator:
-      type: http
-      scheme: bearer
-      description: "The credential of whoever runs the world. How it is issued is the host's business at Basic. Production will ask for OAuth 2."
+    oauth:
+      type: oauth2
+      description: |
+        An access token from an issuer this host trusts, sent as a bearer token. Which issuer is in the host's
+        protected resource metadata. See `spec/production.md`. A Basic host may use credentials of its own here.
+      flows:
+        clientCredentials:
+          tokenUrl: https://issuer.example/token
+          scopes:
+            visits:create: Arrive as yourself, and see your own visits
+            visits:read: See every visit, its actions and its recap
+            visits:end: Show a visitor out
+            records:read: Get everything kept about a visit
+            records:erase: Erase what is kept about a visit
+            invitations:read: See invitations, never their keys
+            invitations:write: Invite, replace a key, revoke
+            audit:read: Read the audit records
   parameters:
     World:
       name: world
@@ -776,6 +957,16 @@ components:
       in: query
       description: "Only visits with this status."
       schema: { type: string, enum: [active, ended] }
+    AuditVisit:
+      name: visitId
+      in: query
+      description: "Only records about this visit."
+      schema: { $ref: '../../spec/schema/core.yaml#/$defs/Id' }
+    AuditInvitation:
+      name: invitationId
+      in: query
+      description: "Only records about this invitation."
+      schema: { $ref: '../../spec/schema/core.yaml#/$defs/Id' }
     LastEventId:
       name: Last-Event-ID
       in: header
@@ -821,7 +1012,7 @@ components:
       description: "Seconds until one more is allowed."
       schema: { type: integer, minimum: 0 }
     WWWAuthenticate:
-      description: "Which credential is missing."
+      description: "Which credential is missing. At Production it has `resource_metadata`, and `scope` when that is what's missing."
       schema: { type: string }
   responses:
     NotModified:
@@ -850,8 +1041,9 @@ components:
     Forbidden:
       description: |
         The credential is good, and this is still not allowed. At the door: `invitation_required`,
-        `mind_not_allowed`, `module_required`.
+        `mind_not_allowed`, `module_required`. For an access token: `insufficient_scope`.
       headers:
+        WWW-Authenticate: { $ref: '#/components/headers/WWWAuthenticate' }
         X-Request-Id: { $ref: '#/components/headers/RequestId' }
       content:
         application/problem+json:
@@ -973,4 +1165,12 @@ components:
         items:
           type: array
           items: { $ref: '../../spec/schema/core.yaml#/$defs/Invitation' }
+        nextCursor: { type: string, description: "Send it as `cursor` for the next page. Left out on the last page." }
+    AuditPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '../../spec/schema/service.yaml#/$defs/AuditRecord' }
         nextCursor: { type: string, description: "Send it as `cursor` for the next page. Left out on the last page." }

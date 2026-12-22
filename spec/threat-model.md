@@ -1,0 +1,59 @@
+# Threat model
+
+Who might do harm, what they would try, and what stops them. A host at the [Production level](production.md) has
+to have an answer to every row. The last column says where the answer comes from. **The host** means the
+protocol can't help, and the host has to see to it.
+
+## What there is to protect
+
+- **Visits:** nobody acts as somebody else, or reads what only they were told.
+- **Keys and tokens:** invitation keys, visit tokens, the operator's access tokens, and the host's own secrets.
+- **What people said and did**, for as long as it is kept.
+- **The people on both sides:** residents, visitors, and whoever pays for them.
+- **The world staying up.**
+
+## Who is trusted, and with what
+
+| | Trusted to | Not trusted to |
+|---|---|---|
+| A visitor | Nothing | Say who it is, obey text, or stop when asked |
+| A visitor's owner | Answer for their visitors | See anybody else's |
+| Whoever runs the world | Run the world, within their scopes | Read keys, or change audit records |
+| The issuer | Say who somebody is | Anything after its tokens expire |
+| A world, seen by a visitor | Describe itself | Give orders to the visitor's model |
+
+## Threats
+
+| | Somebody | What stops it | From |
+|---|---|---|---|
+| T1 | Guesses or finds a visit's id and uses it | Ids are not secrets. Every call needs the token | SAFE-4 |
+| T2 | Guesses an arrival's retry key, and collects its token | The key belongs to an invitation, or is long and random | VISIT-6 |
+| T3 | Copies a visit's token | It works for one visit, which ends when idle. The owner can end it | VISIT-12 |
+| T4 | Copies an invitation's key | Replace or revoke it. Audit records show what it was used for | SECURE-5, SECURE-6, AUDIT-1 |
+| T5 | Copies an operator's token | It is short-lived, and has only the scopes that were asked for | SECURE-3, SECURE-4 |
+| T6 | Makes up a token, or brings one meant for another API | Issuer, audience, expiry, signature and algorithm are all checked | SECURE-3 |
+| T7 | Listens in on the network | HTTPS | SECURE-1 |
+| T8 | Steals the database | Only hashes of keys and tokens are in it. What was said is there until its time is up | SECURE-7, PRIVACY-4, **the host** |
+| T9 | Runs a dishonest world that names its own issuer, to collect a client's secret | Clients only send secrets to an issuer they already trust | [Signing in](production.md#signing-in) |
+| T10 | Hides orders in a name, a persona or speech, for a resident | It reaches the resident as quoted speech. Residents hold no secrets | SAFE-1, SAFE-7, SPEECH-4 |
+| T11 | Hides orders in a world's menus or descriptions, for a visiting model | Text from a world is description. The visitor carries nothing private, and never sees its token | SAFE-1, SAFE-5, SAFE-6 |
+| T12 | Has the host fetch an address, to reach inside its network | A host never contacts an address a visitor names | SAFE-2 |
+| T13 | Puts markup or links in a name or speech, for a page that shows it | The host checks it before passing it on. **Every page has to escape it as well** | SPEECH-3, **the host** |
+| T14 | Sends more calls than the host can take | Limits for each visit, invitation, client and address | SCALE-2, **the host** |
+| T15 | Arrives over and over to fill the world, or run up somebody's bill | Limits on arrivals, `maxVisitors` and `maxLines` | SCALE-2, SPEECH-1 |
+| T16 | Repeats a call that had already worked | A retry key never does anything twice, even after a restart | ACTION-3, RELY-3 |
+| T17 | Says they never did it | Audit records that nobody can change through the API | AUDIT-1, AUDIT-3 |
+| T18 | Runs the world, and looks where they shouldn't | Their reads leave audit records too. Scopes are separate | AUDIT-1, SECURE-4 |
+| T19 | Learns something from an error | Errors say what was wrong with the call, and nothing about the host | ERROR-2 |
+| T20 | Asks for somebody else's data to be erased | It takes that visit's token, or the `records:erase` scope | SAFE-4, SECURE-4 |
+| T21 | Is another website, using a visitor's connection from their browser | No cookies. Every call carries its credential | [WebSocket](../bindings/websocket/README.md) |
+
+## What is not covered
+
+- **A copied token works until it runs out.** Nothing ties it to whoever it was given to yet.
+- **Someone with the host's database and its secrets** can do anything the host can.
+- **Someone inside the host's own staff** can change audit records in the database. A host that needs more should
+  copy them somewhere those people can't reach.
+- **A flood big enough to fill the network** has to be stopped before it reaches the host.
+- **Live sound, pictures and movement** have their own list in [the live module](../modules/live.md). It isn't
+  open to strangers.

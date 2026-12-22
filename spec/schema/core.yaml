@@ -512,8 +512,11 @@ $defs:
         description: On `module_required`.
         items: { type: string }
       endReason: { $ref: '#/$defs/Word', description: "On `visit_ended`." }
+      requiredScope: { type: string, maxLength: 64, description: "On `insufficient_scope`." }
     allOf:
       - if: { required: [code], properties: { code: { const: visit_ended } } }
         then: { required: [endReason] }
       - if: { required: [code], properties: { code: { const: module_required } } }
         then: { required: [requiredModules] }
+      - if: { required: [code], properties: { code: { const: insufficient_scope } } }
+        then: { required: [requiredScope] }

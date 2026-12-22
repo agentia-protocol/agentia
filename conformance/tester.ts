@@ -1,24 +1,38 @@
 /** What a check has to work with: calls whose every answer is held against the schemas, and visits that get tidied up. */
 import { HttpConnection, WebSocketConnection, type Connection } from '../src/client.ts';
-import { faults, vocabulary } from '../src/schemas.ts';
-import type { Call, Event, MenuItem, Modules, Reply, Scene, Visit, World } from '../src/types.ts';
+import { faults, operations, vocabulary } from '../src/schemas.ts';
+import type { Call, Event, MenuItem, Modules, Reply, Scene, Service, Visit, World } from '../src/types.ts';
 
 export class Skip extends Error {}
 export class Broken extends Error {}
-export interface Options { invitation?: string; /** Longest wait for a visit to time out. */ patienceSeconds?: number; /** False: never say anything to a resident. */ speak?: boolean }
+/** The issuer wouldn't give a token. */
+export class NoToken extends Error {}
+export interface Options {
+  /** Signs in as whoever runs the world. The secret is only ever sent to this issuer. */
+  client?: { issuer: string; id: string; secret: string };
+  /** Stops the host dead, and starts it again. Returns once it answers. */
+  restart?: () => Promise<void>;
+  invitation?: string; /** Longest wait for a visit to time out. */ patienceSeconds?: number; /** False: never say anything to a resident. */ speak?: boolean }
 export interface Me { visit: string; credential: string }
 export interface Arrival { me: Me; visit: Visit; scene: Scene }
 type Body = Record<string, unknown>;
 
-const ANSWERS: Record<string, string> = { getWorld: 'core#World', createVisit: 'core#VisitCreated', getVisit: 'core#Visit', endVisit: 'core#Recap', getRecap: 'core#Recap', getScene: 'core#Scene', createAction: 'core#Action', getAction: 'core#Action', stopAction: 'core#Action' };
-const LISTS: Record<string, string> = { listWorlds: 'core#WorldSummary', listEvents: 'core#Event' };
+const ANSWERS: Record<string, string> = { getWorld: 'core#World', createVisit: 'core#VisitCreated', getVisit: 'core#Visit', endVisit: 'core#Recap', getRecap: 'core#Recap', getScene: 'core#Scene', createAction: 'core#Action', getAction: 'core#Action', stopAction: 'core#Action',
+  getHost: 'service#Host', getVisitRecord: 'service#VisitRecord', createInvitation: 'core#InvitationCreated', getInvitation: 'core#Invitation', revokeInvitation: 'core#Invitation', createInvitationKey: 'service#InvitationKeyCreated',
+};
+const LISTS: Record<string, string> = { listWorlds: 'core#WorldSummary', listEvents: 'core#Event', listVisits: 'core#Visit', listActions: 'core#Action', listInvitations: 'core#Invitation', listAuditRecords: 'service#AuditRecord' };
 
 export class Tester {
   /** What didn't match its schema (CONNECT-5). */
   readonly mismatches = new Set<string>();
+  /** Statuses a call's page doesn't list (ERROR-1), and the slowest answer (RELY-2). */
+  readonly unlisted = new Set<string>();
+  slowest = { seconds: 0, operation: '' };
   answers = 0;
+  readonly #invited: string[] = [];
+  readonly #tokens = new Map<string, string>();
   readonly #here: Me[] = [];
-  constructor(readonly http: HttpConnection, readonly webSocketUrl: string | undefined, readonly world: World, readonly options: Options) {}
+  constructor(readonly http: HttpConnection, readonly webSocketUrl: string | undefined, readonly world: World, readonly options: Options, readonly service?: Service) {}
 
   expect(ok: unknown, otherwise: string): asserts ok { if (!ok) throw new Broken(otherwise); }
   skip(why: string): never { throw new Skip(why); }
@@ -26,7 +40,8 @@ export class Tester {
   async call(c: Omit<Call, 'world'> & { world?: string }, over: Connection = this.http): Promise<Reply> {
     const call = { world: this.world.id, ...c };
     for (let tries = 0; ; tries++) {
-      const r = await over.call(call);
+      const from = performance.now(); const r = await over.call(call); const seconds = (performance.now() - from) / 1000;
+      if (seconds > this.slowest.seconds) this.slowest = { seconds, operation: c.operation };
       if (r.status === 429 && tries < 2 && (r.retryAfterSeconds ?? 1) <= 60) { await Bun.sleep((r.retryAfterSeconds ?? 1) * 1000); continue; }
       this.match(c.operation, r);
       return r;
@@ -34,6 +49,7 @@ export class Tester {
   }
   match(operation: string, r: Reply) {
     this.answers++;
+    if (!operations.find((o) => o.id === operation)?.statuses.includes(r.status)) this.unlisted.add(`${operation} answered ${r.status}`);
     const note = (shape: string, v: unknown) => { for (const f of faults(shape, v)) this.mismatches.add(`${operation} ${r.status}: ${f.pointer} ${f.detail} (${shape})`); };
     if (r.status >= 400) note('core#Problem', r.body);
     else if (ANSWERS[operation]) note(ANSWERS[operation], r.body);
@@ -114,8 +130,38 @@ export class Tester {
     if (!this.webSocketUrl) this.skip("this host doesn't offer WebSocket");
     return WebSocketConnection.open(this.webSocketUrl);
   }
-  /** Leaves everything it arrived in. */
-  async tidy() { for (const me of this.#here.splice(0)) await this.http.call({ operation: 'endVisit', world: this.world.id, ...me }).catch(() => {}); }
+  /** An access token with these scopes, straight from the issuer it was told to trust. */
+  async token(scopes: string[], resource = this.http.url): Promise<string> {
+    const { client } = this.options; if (!client) this.skip('it was given no way to sign in');
+    const want = `${scopes.join(' ')}\n${resource}`; const had = this.#tokens.get(want); if (had) return had;
+    const about: any = await (await fetch(`${client.issuer}/.well-known/oauth-authorization-server`, { signal: AbortSignal.timeout(10_000) })).json();
+    if (about.issuer !== client.issuer || new URL(about.token_endpoint).origin !== new URL(client.issuer).origin) throw new Error("the issuer's own description doesn't match it");
+    const r = await fetch(about.token_endpoint, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10_000), headers: { Authorization: `Basic ${btoa(`${encodeURIComponent(client.id)}:${encodeURIComponent(client.secret)}`)}` }, body: new URLSearchParams({ grant_type: 'client_credentials', scope: scopes.join(' '), resource }) });
+    const got: any = await r.json(); if (!r.ok || !got.access_token) throw new NoToken(got.error ?? String(r.status));
+    this.#tokens.set(want, got.access_token);
+    return got.access_token;
+  }
+  async invite(token: string): Promise<{ id: string; key: string; requestId: string }> {
+    const r = await this.call({ operation: 'createInvitation', credential: token, idempotencyKey: longKey(), body: { owner: 'Checker' } });
+    this.expect(r.status === 201 && r.body.key, `inviting somebody answered ${say(r)}`);
+    this.#invited.push(r.body.invitation.id);
+    return { id: r.body.invitation.id, key: r.body.key, requestId: r.requestId };
+  }
+  /** Every item of a list, a few at a time. */
+  async all(c: Omit<Call, 'world'>, limit: number, pages = 200): Promise<any[]> {
+    const got: any[] = [];
+    for (let cursor: string | undefined, n = 0; n < pages; n++) {
+      const r: Reply = await this.call({ ...c, limit, ...(cursor ? { cursor } : {}) });
+      this.expect(r.status === 200, `${c.operation} answered ${say(r)}`); this.expect(r.body.items.length <= limit, `${c.operation} gave ${r.body.items.length} when asked for ${limit}`);
+      got.push(...r.body.items); cursor = r.body.nextCursor;
+      if (!cursor) break;
+    }
+    return got;
+  }
+  /** Leaves everything it arrived in, and takes back every invitation. */
+  async tidy() {
+    if (this.#invited.length) { const token = await this.token(['invitations:write']).catch(() => undefined); for (const invitation of this.#invited.splice(0)) await this.http.call({ operation: 'revokeInvitation', world: this.world.id, invitation, credential: token }).catch(() => {}); }
+    for (const me of this.#here.splice(0)) await this.http.call({ operation: 'endVisit', world: this.world.id, ...me }).catch(() => {}); }
 }
 
 export const first = (w: string | string[]) => (Array.isArray(w) ? w[0]! : w);

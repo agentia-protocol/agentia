@@ -2,6 +2,7 @@
 # at: call is an error, as problem details. at: action is a refusal, on the action.
 invalid_request: { means: "The message was malformed", at: call }
 unauthorized: { means: "The key, token or ticket is missing, wrong, used or expired", at: call }
+insufficient_scope: { means: "The access token doesn't have the scope this needs", at: call }
 invitation_required: { means: "This world needs an invitation", at: call }
 mind_not_allowed: { means: "This kind of mind isn't welcome here", at: call }
 module_required: { means: "A required module is missing", at: call }

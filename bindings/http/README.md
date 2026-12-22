@@ -8,9 +8,10 @@ Things, not actions: plural nouns in lower case, with hyphens. What belongs to s
 
 | Address | Owned by | Credential |
 |---|---|---|
-| `/worlds`, `/worlds/{world}` | The world | None |
+| `/host`, `/worlds`, `/worlds/{world}` | The host, and the world | None |
 | `/worlds/{world}/visits/{visit}/...` | The visit | The visit's token |
-| `/worlds/{world}/visits`, `/worlds/{world}/invitations` | Whoever runs the world | The operator's credential. An invitation can arrive, and see its own visits |
+| `/worlds/{world}/visits` | Whoever runs the world | An invitation can arrive and see its own visits, and so can an owner who signs in |
+| `/worlds/{world}/invitations`, `/worlds/{world}/audit-records` | Whoever runs the world | An OAuth access token, at Production |
 
 ## Methods and answers
 
@@ -63,5 +64,8 @@ counting is slow and the number would be out of date.
 | `X-Request-Id` | Yes | Yes |
 | `RateLimit-*` headers, `ETag` | If it likes | Yes |
 | `Retry-After` on `429` and `503` | Yes | Yes |
+| `WWW-Authenticate` with `resource_metadata` | If it likes | Yes |
+| `traceparent` carried on | If it likes | Yes |
+| `Deprecation` and `Sunset` on a version being retired | If it likes | Yes |
 
-The rest of Production is in the [roadmap](../../ROADMAP.md).
+The rest is in [the Production level](../../spec/production.md).

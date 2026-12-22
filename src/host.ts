@@ -1,11 +1,12 @@
 /**
- * A host at the Basic level: visits, menus, retries, events and errors, for any game that implements
- * `Game`. It knows the rules and nothing about HTTP or WebSocket. Everything is kept in memory, so a
- * restart ends every visit.
+ * A host: visits, menus, retries, events and errors, for any game that implements `Game`. It knows the rules
+ * and nothing about HTTP or WebSocket. With a store, `about` and an issuer it can meet the Production level.
+ * Without them it is a Basic host that forgets everything when it stops.
  */
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { faults, vocabulary } from './schemas.ts';
-import type { Action, Being, Call, Event, MenuAction, MenuItem, Modules, Problem, Recap, Reply, Scene, Source, Thing, VerbAction, Visit, VisitRequest, Words, World } from './types.ts';
+import type { Item, Store } from './store.ts';
+import type { Action, AuditRecord, Being, Call, Event, Invitation, MenuAction, MenuItem, Modules, Problem, Recap, Reply, Scene, Service, Span, Thing, VerbAction, Visit, VisitRequest, Words, World } from './types.ts';
 
 // --- what a game is ---------------------------------------------------------------------------
 export interface Guest { id: string; name: string; owner?: string; request: VisitRequest }
@@ -17,17 +18,18 @@ export interface GameScene {
   things: Thing[];
   offers: Offer[];
 }
+/** `mentions`, here and below: the visitors named in the text, so that their names can be taken out if they ask to be erased. */
 export type Outcome =
-  | { status: 'done'; message: string; remainingAllowance?: number }
+  | { status: 'done'; message: string; remainingAllowance?: number; mentions?: string[] }
   | { status: 'refused'; code: string; message: string }
-  /** Not finished. `finish` is called after `seconds`, unless the visitor has left. */
-  | { status: 'pending'; message: string; seconds: number; finish: () => { status: 'done' | 'refused' | 'unknown'; message: string } };
-export interface NewEvent extends Omit<Event, 'id' | 'createdAt' | 'relevance'> { to: string[] }
+  /** Not finished. `finish` is called after `seconds`, unless the visitor has left or the host has restarted. */
+  | { status: 'pending'; message: string; mentions?: string[]; seconds: number; finish: () => { status: 'done' | 'refused' | 'unknown'; message: string } };
+export interface NewEvent extends Omit<Event, 'id' | 'createdAt' | 'relevance'> { to: string[]; mentions?: string[] }
 /** What a game may ask of its host. */
 export interface Stage {
   /** Tells the visits in `to`. Returns the event's id for each. */
   tell(event: NewEvent): Map<string, string>;
-  /** Does something later. With `forGuest`, not if they have left by then. */
+  /** Does something later. With `forGuest`, not if they have left by then. A restart forgets it. */
   later(seconds: number, act: () => void, forGuest?: string): void;
 }
 export interface Game {
@@ -38,33 +40,40 @@ export interface Game {
   enter(guest: Guest, stage: Stage): string;
   scene(guest: Guest): GameScene;
   act(guest: Guest, action: VerbAction & { verb: string }, stage: Stage, retryOf: string): Outcome;
-  leave(guest: Guest, stage: Stage): Pick<Recap, 'text' | 'keepsake'>;
+  leave(guest: Guest, stage: Stage): Pick<Recap, 'text' | 'keepsake'> & { mentions?: string[] };
+  /** Everything it has to remember, as JSON. With both of these, visits carry on after a restart. */
+  save?(): unknown;
+  restore?(state: unknown): void;
+  /** Takes somebody's name and words out of what it remembers. */
+  forget?(guest: { id: string; name: string }): void;
 }
 
 export interface HostOptions {
   now?: () => number;
-  /** Invitation key to its owner. */
+  /** Invitation key to its owner, for every world here. */
   invitations?: Record<string, string>;
-  /** Actions and looks a visit may make in a minute. */
-  callsPerMinute?: number;
-  /** Arrivals the host takes in a minute, from everybody. */
-  arrivalsPerMinute?: number;
+  limits?: Partial<Service['limits']>;
+  retention?: Partial<Service['retention']>;
+  /** What `GET /host` says besides the limits. Without it, that call isn't offered. */
+  about?: Pick<Service, 'level' | 'operator' | 'securityContactUrl' | 'privacyPolicyUrl' | 'timeouts'>;
+  store?: Store;
+  /** Long and random. The first is used from now on, and the others go on working for what they made. */
+  secrets?: string[];
   /** Events kept for each visit. */
   eventsKept?: number;
-  /** How long a visit that is over can still be read. */
-  readableSeconds?: number;
   /** How often a standing intent is done again. */
   keepEverySeconds?: number;
   log?: (line: string) => void;
+  onSpan?: (span: Span) => void;
 }
 
-// --- the host ---------------------------------------------------------------------------------
+// --- errors -----------------------------------------------------------------------------------
 const STATUS: Record<string, number> = {
-  invalid_request: 400, unauthorized: 401, invitation_required: 403, mind_not_allowed: 403, module_required: 403, not_found: 404, method_not_allowed: 405,
+  invalid_request: 400, unauthorized: 401, insufficient_scope: 403, invitation_required: 403, mind_not_allowed: 403, module_required: 403, not_found: 404, method_not_allowed: 405,
   idempotency_conflict: 409, visit_active: 409, visit_ended: 410, rate_limited: 429, host_failed: 500, world_full: 503, world_closed: 503, busy: 503,
 };
 export class CallError extends Error {
-  constructor(readonly code: string, readonly detail?: string, readonly more: Record<string, unknown> = {}, readonly retryAfterSeconds?: number) { super(code); }
+  constructor(readonly code: string, readonly detail?: string, readonly more: Record<string, unknown> = {}, readonly retryAfterSeconds?: number, readonly rate?: Reply['rate']) { super(code); }
 }
 export function problem(e: CallError, requestId: string): Reply {
   const status = STATUS[e.code] ?? 500;
@@ -72,90 +81,218 @@ export function problem(e: CallError, requestId: string): Reply {
     type: `https://visit.example/problems/${e.code.replaceAll('_', '-')}`, title: vocabulary.codes[e.code]?.means ?? e.code, status, code: e.code, requestId,
     ...(e.detail ? { detail: e.detail } : {}), ...e.more,
   };
-  return { status, requestId, body, ...(e.retryAfterSeconds !== undefined ? { retryAfterSeconds: e.retryAfterSeconds } : {}) };
+  return { status, requestId, body, ...(e.retryAfterSeconds !== undefined ? { retryAfterSeconds: e.retryAfterSeconds } : {}), ...(e.rate ? { rate: e.rate } : {}) };
 }
 export const newRequestId = () => `req_${randomBytes(9).toString('base64url')}`;
 
-const hash = (s: string) => createHash('sha256').update(s).digest();
+const digest = (s: string) => createHash('sha256').update(s).digest('base64url');
+const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 /** The same JSON whatever order its keys came in. */
 const canonical = (v: unknown): string => JSON.stringify(v, (_, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x)) ?? '';
 const words = (w: Words) => (Array.isArray(w) ? w : [w]);
+const newId = (kind: string) => `${kind}_${randomBytes(9).toString('base64url')}`;
+const number = (eventId: string) => Number(eventId.slice(4));
 const MENUS_KEPT = 5;
 const PAGE = 25;
+const REMOVED = 'somebody';
 
-interface Stay {
-  visit: Visit; guest: Guest; game: Game; tokenHash: Buffer; recap?: Recap;
-  menus: { id: string; items: MenuItem[] }[]; events: Event[]; nextEvent: number; followers: Set<Follower>;
-  actions: Map<string, Action>; keys: Map<string, { body: string; reply: Reply }>; calls: number[];
-  standing?: { action: Action; inner: VerbAction & { verb: string }; next: number };
-  sent?: { beings: string; things: string; at: number };
+// --- what is kept. All of it is JSON, and none of it is a key or a token (SECURE-7) -------------
+type Answer = Omit<Reply, 'requestId' | 'rate'>;
+interface Done { request: VerbAction | MenuAction; action: Action; mentions?: string[] }
+interface Kept {
+  seq: number; visit: Visit; guest: Guest; tokenHash: string; ownerKey: string; recap?: Recap; recapMentions?: string[];
+  menus: { id: string; items: MenuItem[] }[]; events: Event[]; /** Who else is named in an event, by its id. Never sent. */ mentions?: Record<string, string[]>; nextEvent: number; actions: Done[]; retries: Record<string, { body: string; answer: Answer }>;
+  standing?: { actionId: string; inner: VerbAction & { verb: string }; next: number }; sent?: { beings: string; things: string; at: number };
 }
+interface Stay { kept: Kept; game: Game; followers: Set<Follower> }
+interface KeptInvitation { seq: number; id: string; owner: string; worldId?: string; createdAt: string; expiresAt?: string; revokedAt?: string; lastUsedAt?: string; keys: { hash: string; until?: string }[]; made: number }
+/** An answer with a secret in it is kept without it, and the secret is made again (`secret`). */
+interface Retry { body: string; answer: Answer; secret: { of: string; by: string; at: 'accessToken' | 'key' }; visit?: string; until?: string }
+interface Gone { worldId: string; tokenHash: string; until: string }
 interface Follower { event(e: Event): void; ended(): void }
+interface Actor { role: AuditRecord['actor']['role']; id?: string }
+
+/** Calls that change something. Reads by anyone but the visitor are recorded too, and so is every bad credential. */
+const CHANGES = new Set(['createVisit', 'endVisit', 'createAction', 'stopAction', 'eraseVisitRecord', 'createInvitation', 'revokeInvitation', 'createInvitationKey']);
+const PRIVATE = new Set(['getVisitRecord', 'listVisits', 'listInvitations', 'getInvitation', 'listAuditRecords']);
 
 export class Host {
   readonly #games = new Map<string, Game>();
   readonly #stays = new Map<string, Stay>();
-  /** Arrivals by who sent them and their key (VISIT-5, VISIT-6). */
-  readonly #arrivals = new Map<string, { body: string; reply: Reply; visit: string }>();
-  readonly #invitations: { hash: Buffer; owner: string; id: string }[];
-  #arrived: number[] = [];
+  readonly #invitations = new Map<string, KeptInvitation>();
+  /** Arrivals and new keys, by who sent them and their retry key (VISIT-5, VISIT-6). */
+  readonly #retries = new Map<string, Retry>();
+  readonly #gone = new Map<string, Gone>();
+  #audit: AuditRecord[] = [];
+  #seq = 0;
+  readonly #buckets = new Map<string, number[]>();
   #due: { at: number; act: () => void; forGuest?: string }[] = [];
-  readonly #o: Required<HostOptions>;
+  /** Who the call being answered turned out to be from. */
+  #actor: Actor = { role: 'unknown' };
+  readonly #dirty = new Map<string, Pick<Item, 'kind' | 'id'>>();
+  /** Told to followers once it is stored, and not before (RELY-5). */
+  #outbox: (() => void)[] = [];
+  readonly #secrets: Map<string, string>;
+  readonly #secretId: string;
+  readonly #o: Required<Pick<HostOptions, 'now' | 'eventsKept' | 'keepEverySeconds' | 'log'>> & HostOptions;
+  readonly #limits: Service['limits'];
+  readonly #retention: Service['retention'];
+  readonly service?: Service;
 
   constructor(games: Game[], options: HostOptions = {}) {
-    this.#o = { now: Date.now, invitations: {}, callsPerMinute: 120, arrivalsPerMinute: 120, eventsKept: 200, readableSeconds: 3600, keepEverySeconds: 20, log: () => {}, ...options };
+    this.#o = { now: Date.now, eventsKept: 200, keepEverySeconds: 20, log: () => {}, ...options };
+    this.#limits = { visitCallsPerMinute: 120, publicCallsPerMinute: 300, arrivalsPerMinute: 120, ownerCallsPerMinute: 300, bodyBytes: 65_536, ...options.limits };
+    this.#retention = { visitSeconds: 3600, auditSeconds: 3600, backupSeconds: 0, ...options.retention };
+    if (options.store && !options.secrets?.length) throw new Error('A host with a store needs a secret, or its tokens would stop working when it restarts');
+    const secrets = options.secrets ?? [randomBytes(32).toString('base64url')];
+    if (secrets.some((s) => s.length < 32)) throw new Error('A secret must be at least 32 characters');
+    this.#secrets = new Map(secrets.map((s) => [digest(`id:${s}`).slice(0, 8), s])); this.#secretId = [...this.#secrets.keys()][0]!;
     for (const g of games) {
       const wrong = faults('core#World', g.world);
       if (wrong.length) throw new Error(`${g.world.id}: ${JSON.stringify(wrong)}`);
       this.#games.set(g.world.id, g);
     }
-    this.#invitations = Object.entries(this.#o.invitations).map(([key, owner]) => ({ hash: hash(key), owner, id: hash(key).toString('hex').slice(0, 12) }));
+    const carriesOn = !!options.store && games.every((g) => g.save && g.restore);
+    if (options.about) {
+      if (!options.store) throw new Error('A host that makes promises needs a store to keep them');
+      this.service = { ...options.about, limits: this.#limits, restart: carriesOn ? 'visits_carry_on' : 'visits_end', retention: this.#retention };
+      const wrong = faults('service#Host', this.service);
+      if (wrong.length) throw new Error(JSON.stringify(wrong));
+    }
+    if (options.store) this.#load(options.store.load(), carriesOn);
+    for (const [key, owner] of Object.entries(options.invitations ?? {})) {
+      const id = `inv_${digest(key).slice(0, 12)}`;
+      if (!this.#invitations.has(id)) this.#keep('invitation', id, { seq: ++this.#seq, id, owner, createdAt: this.#iso(), keys: [{ hash: digest(key) }], made: 0 });
+    }
+    this.#commit();
   }
+
+  // --- keeping things
+  #load(items: Item[], carriesOn: boolean) {
+    for (const { kind, id, value } of items) {
+      const v = value as any; this.#seq = Math.max(this.#seq, v.seq ?? 0);
+      if (kind === 'visit') { const game = this.#games.get(v.visit.worldId); if (game) this.#stays.set(id, { kept: v, game, followers: new Set() }); }
+      if (kind === 'invitation') this.#invitations.set(id, v);
+      if (kind === 'retry') this.#retries.set(id, v);
+      if (kind === 'gone') this.#gone.set(id, v);
+      if (kind === 'audit') { this.#audit.push(v); this.#seq = Math.max(this.#seq, Number(id)); }
+      if (kind === 'game' && carriesOn) this.#games.get(id)?.restore!(v);
+    }
+    for (const s of this.#stays.values()) {
+      if (s.kept.recap) continue;
+      if (!carriesOn) { this.#end(s, 'world_failed', { text: 'The world stopped working, and your visit ended with it.' }); continue; }
+      // RELY-4: nobody can say how these would have turned out
+      for (const d of s.kept.actions) if (d.action.status === 'pending') this.#settle(s, d.action, { status: 'unknown', message: "The world restarted before this was finished, and can't tell how it turned out." });
+    }
+  }
+  #touch(kind: string, id: string) { this.#dirty.set(`${kind}\n${id}`, { kind, id }); }
+  #keep(kind: 'invitation', id: string, v: KeptInvitation): void;
+  #keep(kind: 'retry', id: string, v: Retry): void;
+  #keep(kind: 'gone', id: string, v: Gone): void;
+  #keep(kind: 'invitation' | 'retry' | 'gone', id: string, v: any) { ({ invitation: this.#invitations, retry: this.#retries, gone: this.#gone })[kind].set(id, v); this.#touch(kind, id); }
+  #commit() {
+    if (this.#dirty.size && this.#o.store) {
+      const now = (kind: string, id: string): unknown => ({
+        visit: () => this.#stays.get(id)?.kept, invitation: () => this.#invitations.get(id), retry: () => this.#retries.get(id), gone: () => this.#gone.get(id),
+        audit: () => this.#audit.find((a) => a.id === `aud_${Number(id)}`), game: () => this.#games.get(id)?.save?.(),
+      } as Record<string, () => unknown>)[kind]!();
+      const all = [...this.#dirty.values()].map((d) => ({ ...d, value: now(d.kind, d.id) }));
+      this.#o.store.commit(all.filter((i) => i.value !== undefined), all.filter((i) => i.value === undefined));
+    }
+    this.#dirty.clear();
+    for (const tell of this.#outbox.splice(0)) tell();
+  }
+  #iso(ms = this.#o.now()) { return new Date(ms).toISOString(); }
+  #changed(s: Stay) { this.#touch('visit', s.kept.visit.id); }
+  #played(g: Game) { this.#touch('game', g.world.id); }
+  /** A key or token nobody can guess, that can be made again and so needn't be kept. */
+  #secret(of: string, by = this.#secretId): string | undefined { const s = this.#secrets.get(by); return s && createHmac('sha256', s).update(of).digest('base64url'); }
 
   /** Answers one call. Never throws. */
   call(c: Call, requestId = newRequestId()): Reply {
-    try {
-      this.tick();
-      return { ...this.#run(c), requestId };
-    } catch (e) {
-      if (e instanceof CallError) return problem(e, requestId);
-      this.#o.log(`${requestId} ${c.operation} failed: ${(e as Error).stack ?? e}`);
-      return problem(new CallError('host_failed'), requestId);
-    }
+    const started = this.#o.now(); let r: Reply;
+    this.#actor = { role: 'unknown' };
+    try { this.#tick(); r = { ...this.#run(c), requestId }; } catch (e) { r = this.#wrong(e, c.operation, requestId); }
+    try { this.#record(c, r); this.#commit(); } catch (e) { r = this.#wrong(e, c.operation, requestId); }
+    this.#trace(c, r, started);
+    return r;
+  }
+  #wrong(e: unknown, operation: string, requestId: string): Reply {
+    if (e instanceof CallError) return problem(e, requestId);
+    this.#o.log(`${requestId} ${operation} failed: ${(e as Error).stack ?? e}`);
+    return problem(new CallError('host_failed'), requestId);
   }
 
   #run(c: Call): Omit<Reply, 'requestId'> {
     switch (c.operation) {
-      case 'listWorlds': return this.#listWorlds(c);
-      case 'getWorld': return { status: 200, body: this.#game(c).world };
-      case 'createVisit': return this.#arrive(c);
-      case 'getVisit': return { status: 200, body: this.#stay(c).visit };
-      case 'endVisit': { const s = this.#stay(c); this.#end(s, 'left'); return { status: 200, body: s.recap }; }
-      case 'getRecap': {
-        const s = this.#stay(c);
-        if (!s.recap) throw new CallError('visit_active');
-        return { status: 200, body: s.recap };
+      case 'getHost': {
+        const rate = this.#public(c);
+        if (!this.service) throw new CallError('not_found', 'This host makes no promises.');
+        return { status: 200, body: this.service, rate };
       }
-      case 'getScene': { const s = this.#here(c); const rate = this.#spend(s); this.#alive(s); return { status: 200, body: this.#scene(s), rate }; }
-      case 'listEvents': return this.#listEvents(c);
+      case 'listWorlds': {
+        const rate = this.#public(c); const all = [...this.#games.values()].map(({ world: { id, name, description, open } }, i) => ({ seq: -i, value: { id, name, description, open } }));
+        return { status: 200, body: this.#page(c, 'worlds', all), rate };
+      }
+      case 'getWorld': { const rate = this.#public(c); return { status: 200, body: this.#game(c).world, rate }; }
+      case 'createVisit': return this.#arrive(c);
+      case 'listVisits': return this.#listVisits(c);
+      case 'getVisit': { const { s, rate } = this.#stay(c, 'visits:read'); return { status: 200, body: s.kept.visit, rate }; }
+      case 'endVisit': { const { s } = this.#stay(c, 'visits:end', false); this.#end(s, this.#actor.role === 'visitor' ? 'left' : 'removed'); return { status: 200, body: s.kept.recap }; }
+      case 'getRecap': {
+        const { s, rate } = this.#stay(c, 'visits:read');
+        if (!s.kept.recap) throw new CallError('visit_active');
+        return { status: 200, body: s.kept.recap, rate };
+      }
+      case 'getScene': { const { s, rate } = this.#here(c); this.#alive(s); return { status: 200, body: this.#scene(s), rate }; }
+      case 'listEvents': {
+        const { s, rate } = this.#here(c); const list = this.#since(s, c.cursor); const limit = this.#limit(c); const items = list.slice(0, limit);
+        return { status: 200, body: { items, ...(list.length > limit ? { nextCursor: items.at(-1)!.id } : {}) }, rate };
+      }
       case 'createAction': return this.#act(c);
-      case 'getAction': return { status: 200, body: this.#action(this.#here(c), c) };
+      case 'listActions': {
+        const { s, rate } = this.#here(c, 'visits:read');
+        return { status: 200, body: this.#page(c, `actions ${c.visit}`, s.kept.actions.map((d, i) => ({ seq: i + 1, value: d.action })).reverse()), rate };
+      }
+      case 'getAction': { const { s, rate } = this.#here(c, 'visits:read'); return { status: 200, body: this.#action(s, c), rate }; }
       case 'stopAction': {
-        const s = this.#here(c); const a = this.#action(s, c);
-        if (s.standing?.action === a) this.#stopStanding(s, 'You stop.');
-        return { status: 200, body: a };
+        const { s, rate } = this.#here(c); const a = this.#action(s, c);
+        if (s.kept.standing?.actionId === a.id) this.#stopStanding(s, 'You stop.');
+        return { status: 200, body: a, rate };
+      }
+      case 'getVisitRecord': {
+        const { s, rate } = this.#stay(c, 'records:read'); const { visit, guest, actions, events, recap } = s.kept;
+        return { status: 200, body: { visit, request: guest.request, actions: actions.map(({ request, action }) => ({ request, action })), events, ...(recap ? { recap } : {}), exportedAt: this.#iso() }, rate };
+      }
+      case 'eraseVisitRecord': return this.#erase(c);
+      case 'listInvitations': {
+        const rate = this.#operator(c, 'invitations:read'); const { world } = this.#game(c);
+        return { status: 200, body: this.#page(c, `invitations ${world.id}`, this.#invited(world.id).map((i) => ({ seq: i.seq, value: this.#shown(i) })).reverse()), rate };
+      }
+      case 'getInvitation': { const rate = this.#operator(c, 'invitations:read'); return { status: 200, body: this.#shown(this.#invitation(c)), rate }; }
+      case 'createInvitation': return this.#invite(c);
+      case 'createInvitationKey': return this.#replaceKey(c);
+      case 'revokeInvitation': {
+        const rate = this.#operator(c, 'invitations:write'); const i = this.#invitation(c);
+        if (!i.revokedAt) this.#keep('invitation', i.id, { ...i, revokedAt: this.#iso(), keys: [] });
+        return { status: 200, body: this.#shown(this.#invitation(c)), rate };
+      }
+      case 'listAuditRecords': {
+        const rate = this.#operator(c, 'audit:read'); const { world } = this.#game(c);
+        const mine = this.#audit.filter((a) => a.worldId === world.id && (!c.visitId || a.visitId === c.visitId) && (!c.invitationId || a.invitationId === c.invitationId));
+        return { status: 200, body: this.#page(c, `audit ${world.id} ${c.visitId ?? ''} ${c.invitationId ?? ''}`, mine.map((a) => ({ seq: Number(a.id.slice(4)), value: a })).reverse()), rate };
       }
       default: throw new CallError('not_found', 'This host does not offer that.');
     }
   }
 
-  // --- worlds
-  #listWorlds(c: Call) {
-    const all = [...this.#games.values()].map(({ world: { id, name, description, open } }) => ({ id, name, description, open }));
-    const from = c.cursor === undefined ? 0 : Number(Buffer.from(c.cursor, 'base64url').toString().match(/^from:(\d+)$/)?.[1] ?? NaN);
-    if (Number.isNaN(from)) throw new CallError('invalid_request', 'That cursor is not one of ours.');
-    const to = from + this.#limit(c);
-    return { status: 200, body: { items: all.slice(from, to), ...(to < all.length ? { nextCursor: Buffer.from(`from:${to}`).toString('base64url') } : {}) } };
+  // --- lists
+  /** Newest first, by `seq`. A cursor is signed, and good for the list it came from (SCALE-4). */
+  #page<T>(c: Call, list: string, all: { seq: number; value: T }[]) {
+    const sign = (n: string) => `${n}.${createHmac('sha256', this.#secrets.get(this.#secretId)!).update(`cursor ${list} ${n}`).digest('base64url').slice(0, 16)}`; const limit = this.#limit(c); let from = Infinity;
+    if (c.cursor !== undefined) { const n = c.cursor.split('.')[0]!; if (!same(sign(n), c.cursor)) throw new CallError('invalid_request', 'That cursor is not one of ours.'); from = Number(n); }
+    const rest = all.filter((x) => x.seq < from); const items = rest.slice(0, limit);
+    return { items: items.map((x) => x.value), ...(rest.length > limit ? { nextCursor: sign(String(items.at(-1)!.seq)) } : {}) };
   }
   #limit(c: Call) {
     if (c.limit !== undefined && !(Number.isInteger(c.limit) && c.limit >= 1 && c.limit <= 100)) throw new CallError('invalid_request', 'limit is a whole number from 1 to 100.');
@@ -167,246 +304,401 @@ export class Host {
     return g;
   }
 
+  // --- limits
+  #spend(bucket: string, limit: number): Reply['rate'] {
+    const now = this.#o.now(); const calls = (this.#buckets.get(bucket) ?? []).filter((t) => t > now - 60_000);
+    const resetSeconds = calls.length ? Math.max(1, Math.ceil((calls[0]! + 60_000 - now) / 1000)) : 0;
+    if (calls.length >= limit) throw new CallError('rate_limited', undefined, {}, resetSeconds, { limit, remaining: 0, resetSeconds });
+    calls.push(now); this.#buckets.set(bucket, calls);
+    return { limit, remaining: limit - calls.length, resetSeconds: calls.length >= limit ? resetSeconds : 0 };
+  }
+  #public(c: Call) { return this.#spend(`public ${c.from ?? ''}`, this.#limits.publicCallsPerMinute); }
+  /** A credential that is missing or wrong. Guessing is limited like any other call without one. */
+  #stranger(c: Call, detail: string, limited = true): never { if (limited) this.#public(c); throw new CallError('unauthorized', detail); }
+
+  // --- who is calling
+  /** Whoever runs the world, with the scope this needs (SECURE-4). */
+  #operator(c: Call, scope: string) {
+    this.#scoped(c, scope); const rate = this.#spend(`client ${c.principal!.clientId}`, this.#limits.ownerCallsPerMinute);
+    this.#game(c);
+    return rate;
+  }
+  #scoped(c: Call, scope: string, limited = true) {
+    if (!c.principal) this.#stranger(c, 'This needs an access token.', limited);
+    this.#actor = { role: 'operator', id: c.principal!.clientId };
+    if (!c.principal!.scopes.includes(scope)) throw new CallError('insufficient_scope', undefined, { requiredScope: scope });
+  }
+  /** Somebody who brings visitors: with an invitation, or signed in. */
+  #owner(c: Call): { key: string; name: string; id: string } | undefined {
+    if (c.principal) {
+      this.#actor = { role: 'owner', id: c.principal.subject };
+      if (!c.principal.scopes.includes('visits:create')) throw new CallError('insufficient_scope', undefined, { requiredScope: 'visits:create' });
+      return { key: `subject ${c.principal.issuer} ${c.principal.subject}`, name: c.principal.subject.slice(0, 80), id: c.principal.subject };
+    }
+    if (c.credential === undefined) return undefined;
+    const h = digest(c.credential); const now = this.#iso();
+    const i = this.#invited(this.#game(c).world.id).find((x) => !x.revokedAt && !(x.expiresAt && x.expiresAt <= now) && x.keys.some((k) => same(k.hash, h) && !(k.until && k.until <= now)));
+    if (!i) this.#stranger(c, 'That invitation is not one of ours, or no longer works.');
+    this.#actor = { role: 'owner', id: i!.id };
+    return { key: `invitation ${i!.id}`, name: i!.owner, id: i!.id };
+  }
+  /** The visit, over or not: with its own token, or with the scope if this call has one. */
+  #stay(c: Call, scope?: string, limited = true): { s: Stay; rate: Reply['rate'] } {
+    this.#game(c); let rate: Reply['rate'];
+    if (c.principal) {
+      if (!scope) this.#stranger(c, "This needs the visit's token.", limited);
+      this.#scoped(c, scope!, limited);
+      if (limited) rate = this.#spend(`client ${c.principal.clientId}`, this.#limits.ownerCallsPerMinute);
+    } else if (c.credential === undefined) this.#stranger(c, "This needs the visit's token.", limited);
+    const s = this.#stays.get(c.visit ?? '');
+    if (!s || s.game.world.id !== c.world) { if (!c.principal && limited) this.#public(c); throw new CallError('not_found', 'There is no such visit.'); }
+    if (!c.principal) {
+      if (!same(s.kept.tokenHash, digest(c.credential!))) this.#stranger(c, "That is not this visit's token.", limited);
+      this.#actor = { role: 'visitor', id: s.kept.visit.id };
+      if (limited) rate = this.#spend(`visit ${s.kept.visit.id}`, this.#limits.visitCallsPerMinute);
+    }
+    return { s, rate };
+  }
+  /** The visit, if it is still going. */
+  #here(c: Call, scope?: string) {
+    const r = this.#stay(c, scope);
+    if (r.s.kept.recap) throw new CallError('visit_ended', undefined, { endReason: r.s.kept.visit.endReason });
+    return r;
+  }
+
+  // --- retries
+  /** The answer this key got before, if it did. */
+  #before(slot: string | undefined, body: string): Answer | undefined {
+    const r = slot === undefined ? undefined : this.#retries.get(slot);
+    if (!r) return undefined;
+    if (r.body !== body) throw new CallError('idempotency_conflict');
+    const secret = this.#secret(r.secret.of, r.secret.by);
+    if (!secret) throw new CallError('idempotency_conflict', 'That key was used before, and its answer can no longer be given.');
+    return { ...r.answer, body: { ...r.answer.body, [r.secret.at]: secret } };
+  }
+  /** Answers with a new secret, and keeps the answer without it. */
+  #answer(slot: string | undefined, body: string, of: string, at: Retry['secret']['at'], answer: Answer, lasts: { visit: string } | { until: number }): Answer {
+    if (slot !== undefined) this.#keep('retry', slot, { body, answer, secret: { of, by: this.#secretId, at }, ...('visit' in lasts ? lasts : { until: this.#iso(lasts.until) }) });
+    return { ...answer, body: { ...answer.body, [at]: this.#secret(of) } };
+  }
+  #slot(...parts: string[]) { return digest(canonical(parts)); }
+
   // --- arriving
   #arrive(c: Call) {
-    const game = this.#game(c); const { world } = game;
-    let owner: string | undefined; let scope = 'anyone';
-    if (c.credential !== undefined) {
-      const h = hash(c.credential); const inv = this.#invitations.find((i) => timingSafeEqual(i.hash, h));
-      if (!inv) throw new CallError('unauthorized', 'That invitation is not one of ours.');
-      owner = inv.owner; scope = inv.id;
-    } else if (world.access === 'invitation') throw new CallError('invitation_required');
+    const game = this.#game(c); const { world } = game; const owner = this.#owner(c);
+    if (!owner && world.access === 'invitation') { this.#public(c); throw new CallError('invitation_required'); }
+    const rate = this.#spend(`arrive ${owner?.key ?? c.from ?? ''}`, this.#limits.arrivalsPerMinute);
     this.#valid('core#VisitRequest', c.body);
     const key = this.#key(c);
-    if (key !== undefined && scope === 'anyone' && key.length < 22) throw new CallError('invalid_request', 'Without an invitation, the Idempotency-Key must be at least 22 characters, long and random.');
-    const slot = key === undefined ? undefined : `${world.id}\n${scope}\n${key}`; const body = canonical(c.body);
-    const before = slot === undefined ? undefined : this.#arrivals.get(slot);
-    if (before) { if (before.body !== body) throw new CallError('idempotency_conflict'); return before.reply; }
+    if (key !== undefined && !owner && key.length < 22) throw new CallError('invalid_request', 'Without an invitation, the Idempotency-Key must be at least 22 characters, long and random.');
+    const slot = key === undefined ? undefined : this.#slot('arrive', world.id, owner?.key ?? '', key); const body = digest(canonical(c.body));
+    const before = this.#before(slot, body);
+    if (before) return { ...before, rate };
 
     const request = c.body as VisitRequest;
     if (!world.open) throw new CallError('world_closed', undefined, {}, 60);
     const minds = world.ruleCard.allowedMinds as string[]; const mind = request.agent?.mind;
     if (mind && mind !== 'undisclosed' && !minds.includes(mind)) throw new CallError('mind_not_allowed');
-    if (world.maxVisitors !== undefined && [...this.#stays.values()].filter((s) => s.game === game && !s.recap).length >= world.maxVisitors) throw new CallError('world_full', undefined, {}, 60);
-
-    this.#arrived = this.#arrived.filter((t) => t > this.#o.now() - 60_000);
-    if (this.#arrived.length >= this.#o.arrivalsPerMinute) throw new CallError('rate_limited', undefined, {}, Math.max(1, Math.ceil((this.#arrived[0]! + 60_000 - this.#o.now()) / 1000)));
-    this.#arrived.push(this.#o.now());
+    if (world.maxVisitors !== undefined && [...this.#stays.values()].filter((s) => s.game === game && !s.kept.recap).length >= world.maxVisitors) throw new CallError('world_full', undefined, {}, 60);
 
     const modules = agree(world.modules, request.modules ?? {});
     const missing = Object.entries(world.modules).filter(([id, m]) => m.required && !modules[id]).map(([id]) => id);
-    const id = `vis_${randomBytes(9).toString('base64url')}`; const token = randomBytes(32).toString('base64url');
-    const guest: Guest = { id, name: request.character.name.trim() || 'Somebody', owner: owner ?? request.owner, request };
-    const now = this.#o.now();
-    const visit: Visit = { id, worldId: world.id, status: 'active', role: missing.length ? 'audience' : 'visitor', characterName: guest.name, appearance: '', modules, createdAt: iso(now), expiresAt: iso(now) };
-    const stay: Stay = { visit, guest, game, tokenHash: hash(token), menus: [], events: [], nextEvent: 1, followers: new Set(), actions: new Map(), keys: new Map(), calls: [] };
+    const id = newId('vis'); const of = `visit ${id}`; const now = this.#iso();
+    const guest: Guest = { id, name: request.character.name.trim() || 'Somebody', owner: owner?.name ?? request.owner, request };
+    const visit: Visit = { id, worldId: world.id, status: 'active', role: missing.length ? 'audience' : 'visitor', characterName: guest.name, appearance: '', modules, createdAt: now, expiresAt: now };
+    const s: Stay = { game, followers: new Set(), kept: { seq: ++this.#seq, visit, guest, tokenHash: digest(this.#secret(of)!), ownerKey: owner?.key ?? '', menus: [], events: [], nextEvent: 1, actions: [], retries: {} } };
     visit.appearance = visit.role === 'audience' ? `You're watching. Nobody here can see you. Acting needs ${missing.join(' and ')}.` : game.enter(guest, this.#stage);
-    this.#stays.set(id, stay);
-    this.#alive(stay);
-    const reply = { status: 201, location: `/worlds/${world.id}/visits/${id}`, body: { visit: { ...visit }, accessToken: token, scene: this.#scene(stay) }, requestId: '' };
-    if (slot !== undefined) this.#arrivals.set(slot, { body, reply, visit: id });
-    return reply;
+    this.#stays.set(id, s); this.#played(game); this.#alive(s);
+    const i = c.principal || !owner ? undefined : this.#invitations.get(owner.id);
+    if (i) this.#keep('invitation', i.id, { ...i, lastUsedAt: now });
+    return { ...this.#answer(slot, body, of, 'accessToken', { status: 201, location: `/worlds/${world.id}/visits/${id}`, body: { visit: { ...visit }, scene: this.#scene(s) } }, { visit: id }), rate };
   }
-
-  // --- finding a visit
-  /** The visit, over or not. */
-  #stay(c: Call): Stay {
-    this.#game(c);
-    if (c.credential === undefined) throw new CallError('unauthorized', "This needs the visit's token.");
-    const s = this.#stays.get(c.visit ?? '');
-    if (!s || s.game.world.id !== c.world) throw new CallError('not_found', 'There is no such visit.');
-    if (!timingSafeEqual(s.tokenHash, hash(c.credential))) throw new CallError('unauthorized', "That is not this visit's token.");
-    return s;
-  }
-  /** The visit, if it is still going. */
-  #here(c: Call): Stay {
-    const s = this.#stay(c);
-    if (s.recap) throw new CallError('visit_ended', undefined, { endReason: s.visit.endReason });
-    return s;
+  #listVisits(c: Call) {
+    const { world } = this.#game(c); let all = c.principal?.scopes.includes('visits:read'); let mine = '';
+    if (all) this.#actor = { role: 'operator', id: c.principal!.clientId };
+    else if (c.principal && !c.principal.scopes.includes('visits:create')) this.#scoped(c, 'visits:read');
+    else mine = (this.#owner(c) ?? this.#stranger(c, 'This needs an invitation or an access token.')).key;
+    const rate = this.#spend(all ? `client ${c.principal!.clientId}` : `owner ${mine}`, this.#limits.ownerCallsPerMinute);
+    if (c.status !== undefined && !['active', 'ended'].includes(c.status)) throw new CallError('invalid_request', 'status is active or ended.');
+    const list = [...this.#stays.values()].map((s) => s.kept).filter((k) => k.visit.worldId === world.id && (all || k.ownerKey === mine) && (!c.status || k.visit.status === c.status)).sort((a, b) => b.seq - a.seq);
+    return { status: 200, body: this.#page(c, `visits ${world.id} ${mine} ${c.status ?? ''}`, list.map((k) => ({ seq: k.seq, value: k.visit }))), rate };
   }
   #alive(s: Stay) {
     const { idleTimeoutSeconds, maxVisitSeconds } = s.game.world; const idle = this.#o.now() + idleTimeoutSeconds * 1000;
-    s.visit.expiresAt = iso(maxVisitSeconds === undefined ? idle : Math.min(idle, Date.parse(s.visit.createdAt) + maxVisitSeconds * 1000));
-  }
-  #spend(s: Stay) {
-    const now = this.#o.now(); const limit = this.#o.callsPerMinute;
-    s.calls = s.calls.filter((t) => t > now - 60_000);
-    const resetSeconds = s.calls.length ? Math.ceil((s.calls[0]! + 60_000 - now) / 1000) : 0;
-    if (s.calls.length >= limit) throw new CallError('rate_limited', undefined, {}, Math.max(1, resetSeconds));
-    s.calls.push(now);
-    return { limit, remaining: limit - s.calls.length, resetSeconds: s.calls.length >= limit ? Math.max(1, resetSeconds) : 0 };
+    s.kept.visit.expiresAt = this.#iso(maxVisitSeconds === undefined ? idle : Math.min(idle, Date.parse(s.kept.visit.createdAt) + maxVisitSeconds * 1000));
+    this.#changed(s);
   }
 
   // --- the scene
   #scene(s: Stay): Scene {
-    const g = s.game.scene(s.guest); const agent = s.guest.request.agent ?? {}; const now = this.#o.now();
-    const may = (verb: string) => { const m = vocabulary.verbs[verb]?.module; return !m || !!s.visit.modules[m]; };
-    const audience = s.visit.role === 'audience';
+    const k = s.kept; const g = s.game.scene(k.guest); const agent = k.guest.request.agent ?? {};
+    const may = (verb: string) => { const m = vocabulary.verbs[verb]?.module; return !m || !!k.visit.modules[m]; };
+    const audience = k.visit.role === 'audience';
     // SCENE-3: only what this visitor's modules allow
     const offers = audience ? [] : g.offers.filter((o) => words(o.action.verb).every(may));
-    if (s.standing) offers.push({ text: `Stop (${s.standing.inner.verb})`, action: { verb: 'keep', arguments: { action: null } }, hints: { destructiveHint: false, openWorldHint: false } });
+    if (k.standing) offers.push({ text: `Stop (${k.standing.inner.verb})`, action: { verb: 'keep', arguments: { action: null } }, hints: { destructiveHint: false, openWorldHint: false } });
     const items = offers.map((o, i) => ({ number: i + 1, ...o }));
-    const same = s.menus.at(-1);
-    const menu = same && canonical(same.items) === canonical(items) ? same : { id: `menu_${randomBytes(6).toString('base64url')}`, items };
-    if (menu !== same) s.menus = [...s.menus, menu].slice(-MENUS_KEPT);
+    const last = k.menus.at(-1);
+    const menu = last && canonical(last.items) === canonical(items) ? last : { id: newId('menu'), items };
+    if (menu !== last) k.menus = [...k.menus, menu].slice(-MENUS_KEPT);
     const trim = <T extends { verbs?: { verb: string }[] }>(list: T[]) => list.map((x) => { const verbs = audience ? [] : (x.verbs ?? []).filter((v) => may(v.verb)); const { verbs: _, ...rest } = x; return (verbs.length ? { ...rest, verbs } : rest) as T; });
-    const missed = s.sent ? s.events.filter((e) => Number(e.id.slice(4)) > s.sent!.at && e.type !== 'thinking').map((e) => e.text).slice(-4).join(' ').slice(-600) : '';
+    const missed = k.sent ? k.events.filter((e) => number(e.id) > k.sent!.at && e.type !== 'thinking').map((e) => e.text).slice(-4).join(' ').slice(-600) : '';
     const scene: Scene = {
-      lastEventId: `evt_${s.nextEvent - 1}`, createdAt: iso(now), summary: g.summary, ...(missed ? { missed } : {}),
-      menu: { ...menu, ...(items.length ? {} : { emptyReason: audience ? s.visit.appearance : 'There is nothing to do just now.' }) },
-      self: { ...(audience ? { location: 'watching' } : g.self), ...(s.standing ? { standingActionId: s.standing.action.id } : {}) },
+      lastEventId: `evt_${k.nextEvent - 1}`, createdAt: this.#iso(), summary: g.summary, ...(missed ? { missed } : {}),
+      menu: { ...menu, ...(items.length ? {} : { emptyReason: audience ? k.visit.appearance : 'There is nothing to do just now.' }) },
+      self: { ...(audience ? { location: 'watching' } : g.self), ...(k.standing ? { standingActionId: k.standing.actionId } : {}) },
     };
-    const full = { beings: trim(g.beings), things: trim(g.things) }; const seen = { beings: canonical(full.beings), things: canonical(full.things) };
+    const full = { beings: trim(g.beings), things: trim(g.things) }; const seen = { beings: digest(canonical(full.beings)), things: digest(canonical(full.things)) };
     if (agent.detail === 'full') {
-      const unchanged = (['beings', 'things'] as const).filter((k) => agent.changesOnly && s.sent?.[k] === seen[k]);
-      for (const k of ['beings', 'things'] as const) if (!unchanged.includes(k)) (scene as unknown as Record<string, unknown>)[k] = full[k];
+      const unchanged = (['beings', 'things'] as const).filter((l) => agent.changesOnly && k.sent?.[l] === seen[l]);
+      for (const l of ['beings', 'things'] as const) if (!unchanged.includes(l)) (scene as unknown as Record<string, unknown>)[l] = full[l];
       if (unchanged.length) scene.unchanged = unchanged;
       // too long for this visitor: the things go first, then the beings. The summary and menu always stay.
       if (agent.maxCharacters && JSON.stringify(scene).length > agent.maxCharacters) delete scene.things;
       if (agent.maxCharacters && JSON.stringify(scene).length > agent.maxCharacters) delete scene.beings;
     }
-    s.sent = { ...seen, at: s.nextEvent - 1 };
+    k.sent = { ...seen, at: k.nextEvent - 1 };
+    this.#changed(s);
     return scene;
   }
 
   // --- acting
   #act(c: Call) {
-    const s = this.#here(c);
+    const { s, rate } = this.#here(c); const k = s.kept;
     this.#valid('core#ActionRequest', c.body);
-    const key = this.#key(c); const body = canonical(c.body); const before = key === undefined ? undefined : s.keys.get(key);
-    if (before) { if (before.body !== body) throw new CallError('idempotency_conflict'); return before.reply; }
-    const rate = this.#spend(s);
+    const key = this.#key(c); const slot = key === undefined ? undefined : digest(key); const body = digest(canonical(c.body)); const before = slot === undefined ? undefined : k.retries[slot];
+    if (before) { if (before.body !== body) throw new CallError('idempotency_conflict'); return { ...before.answer, rate }; }
     this.#alive(s);
-    const id = `act_${randomBytes(9).toString('base64url')}`; const now = iso(this.#o.now());
-    const o = this.#perform(s, c.body as VerbAction | MenuAction, id);
+    const id = newId('act'); const now = this.#iso(); const request = c.body as VerbAction | MenuAction;
+    const o = this.#perform(s, request, id); this.#played(s.game);
     const action: Action = { id, status: o.status, message: o.message, ...('code' in o ? { code: o.code } : {}), ...('remainingAllowance' in o && o.remainingAllowance !== undefined ? { remainingAllowance: o.remainingAllowance } : {}), createdAt: now, ...(o.status === 'pending' || o.status === 'running' ? {} : { completedAt: now }) };
-    s.actions.set(id, action);
-    if (o.status === 'running') s.standing = { action, inner: o.inner, next: this.#o.now() + this.#o.keepEverySeconds * 1000 };
-    if (o.status === 'pending') this.#stage.later(o.seconds, () => this.#settle(s, action, o.finish()), s.visit.id);
-    const reply = { status: o.status === 'pending' ? 202 : 201, location: `/worlds/${c.world}/visits/${c.visit}/actions/${id}`, body: { ...action, scene: this.#scene(s) }, rate, requestId: '' };
-    if (key !== undefined) s.keys.set(key, { body, reply });
-    return reply;
+    k.actions.push({ request, action, ...('mentions' in o && o.mentions ? { mentions: o.mentions } : {}) });
+    if (o.status === 'running') k.standing = { actionId: id, inner: o.inner, next: this.#o.now() + this.#o.keepEverySeconds * 1000 };
+    if (o.status === 'pending') this.#stage.later(o.seconds, () => this.#settle(s, action, o.finish()), k.visit.id);
+    const answer = { status: o.status === 'pending' ? 202 : 201, location: `/worlds/${c.world}/visits/${c.visit}/actions/${id}`, body: { ...action, scene: this.#scene(s) } };
+    if (slot !== undefined) k.retries[slot] = { body, answer };
+    return { ...answer, rate };
   }
 
-  #perform(s: Stay, asked: VerbAction | MenuAction, id: string): Outcome | { status: 'running'; message: string; inner: VerbAction & { verb: string } } {
-    if (s.visit.role === 'audience') return refuse('audience_only', "You're here to watch.");
+  #perform(s: Stay, asked: VerbAction | MenuAction, id: string): Outcome | { status: 'running'; message: string; inner: VerbAction & { verb: string }; mentions?: string[] } {
+    const k = s.kept;
+    if (k.visit.role === 'audience') return refuse('audience_only', "You're here to watch.");
     let a: VerbAction;
     if ('menuId' in asked) {
-      const item = s.menus.find((m) => m.id === asked.menuId)?.items[asked.item - 1];
-      const still = item && s.game.scene(s.guest).offers.some((o) => o.text === item.text && canonical(o.action) === canonical(item.action));
-      const stop = item?.action?.verb === 'keep' && s.standing;
+      const item = k.menus.find((m) => m.id === asked.menuId)?.items[asked.item - 1];
+      const still = item && s.game.scene(k.guest).offers.some((o) => o.text === item.text && canonical(o.action) === canonical(item.action));
+      const stop = item?.action?.verb === 'keep' && k.standing;
       if (!item?.action || !(still || stop)) return refuse('menu_outdated', "That isn't on offer any more. Look at the menu again.");
       a = item.action;
     } else a = asked;
-    const agreed = (v: string) => { const m = vocabulary.verbs[v]?.module; return !m || !!s.visit.modules[m]; };
+    const agreed = (v: string) => { const m = vocabulary.verbs[v]?.module; return !m || !!k.visit.modules[m]; };
     const verb = words(a.verb).find((v) => (s.game.verbs.includes(v) || v === 'keep') && agreed(v));
     if (!verb) return refuse('unsupported_action', `You can't ${words(a.verb)[0]} here.`);
     if (verb === 'keep') {
       const inner = a.arguments?.action as VerbAction | null | undefined;
-      if (inner === null) { if (s.standing) this.#stopStanding(s, 'You stop.'); return { status: 'done', message: 'You stop.' }; }
+      if (inner === null) { if (k.standing) this.#stopStanding(s, 'You stop.'); return { status: 'done', message: 'You stop.' }; }
       const wrong = faults('core#VerbAction', inner); const first = !wrong.length && words(inner!.verb).find((v) => v !== 'keep' && v !== 'say' && s.game.verbs.includes(v) && agreed(v));
       if (!first) return refuse('unsupported_action', "You can't keep doing that here.");
-      const once = { ...inner!, verb: first }; const o = s.game.act(s.guest, once, this.#stage, id);
+      const once = { ...inner!, verb: first }; const o = s.game.act(k.guest, once, this.#stage, id);
       if (o.status !== 'done') return o.status === 'refused' ? o : refuse('unsupported_action', "You can't keep doing that here.");
-      if (s.standing) this.#stopStanding(s, 'You do something else instead.');
-      return { status: 'running', message: `${o.message} You keep at it.`, inner: once };
+      if (k.standing) this.#stopStanding(s, 'You do something else instead.');
+      return { status: 'running', message: `${o.message} You keep at it.`, inner: once, ...(o.mentions ? { mentions: o.mentions } : {}) };
     }
-    const o = s.game.act(s.guest, { ...a, verb }, this.#stage, id);
-    if (verb === 'go' && o.status === 'done' && s.standing) this.#stopStanding(s, 'You move on.');
+    const o = s.game.act(k.guest, { ...a, verb }, this.#stage, id);
+    if (verb === 'go' && o.status === 'done' && k.standing) this.#stopStanding(s, 'You move on.');
     return o;
   }
   #settle(s: Stay, a: Action, o: { status: 'done' | 'refused' | 'unknown' | 'stopped'; message: string }) {
-    a.status = o.status; a.message = o.message; a.completedAt = iso(this.#o.now());
+    a.status = o.status; a.message = o.message; a.completedAt = this.#iso();
     if (o.status === 'refused') a.code = 'not_now';
-    this.#send(s, { type: 'action_updated', source: { role: 'host' }, text: o.message, actionId: a.id, actionStatus: o.status }, 'you');
+    this.#send(s, { type: 'action_updated', source: { role: 'host' }, text: o.message, actionId: a.id, actionStatus: o.status }, 'you', s.kept.actions.find((d) => d.action === a)?.mentions);
   }
-  #stopStanding(s: Stay, message: string) { const a = s.standing!.action; s.standing = undefined; this.#settle(s, a, { status: 'stopped', message }); }
+  #stopStanding(s: Stay, message: string) { const { actionId } = s.kept.standing!; delete s.kept.standing; this.#settle(s, s.kept.actions.find((d) => d.action.id === actionId)!.action, { status: 'stopped', message }); }
   #action(s: Stay, c: Call): Action {
-    const a = s.actions.get(c.action ?? '');
-    if (!a) throw new CallError('not_found', 'There is no such action.');
-    return a;
+    const d = s.kept.actions.find((x) => x.action.id === c.action);
+    if (!d) throw new CallError('not_found', 'There is no such action.');
+    return d.action;
   }
 
   // --- events
   readonly #stage: Stage = {
-    tell: ({ to, ...e }) => new Map(to.flatMap((id) => { const s = this.#stays.get(id); return s && !s.recap ? [[id, this.#send(s, e, e.recipientIds?.includes(id) ? 'you' : 'nearby')] as const] : []; })),
+    tell: ({ to, mentions, ...e }) => new Map(to.flatMap((id) => { const s = this.#stays.get(id); return s && !s.kept.recap ? [[id, this.#send(s, e, e.recipientIds?.includes(id) ? 'you' : 'nearby', mentions)] as const] : []; })),
     later: (seconds, act, forGuest) => { this.#due.push({ at: this.#o.now() + seconds * 1000, act, ...(forGuest === undefined ? {} : { forGuest }) }); },
   };
-  #send(s: Stay, e: Omit<Event, 'id' | 'createdAt'>, relevance: Event['relevance']): string {
-    const event: Event = { id: `evt_${s.nextEvent++}`, ...e, relevance, createdAt: iso(this.#o.now()) };
-    s.events.push(event);
-    if (s.events.length > this.#o.eventsKept) s.events.shift();
-    for (const f of s.followers) f.event(event);
+  #send(s: Stay, e: Omit<Event, 'id' | 'createdAt'>, relevance: Event['relevance'], mentions?: string[]): string {
+    const k = s.kept; const event: Event = { id: `evt_${k.nextEvent++}`, ...e, relevance, createdAt: this.#iso() };
+    k.events.push(event);
+    if (mentions?.length) k.mentions = { ...k.mentions, [event.id]: mentions };
+    if (k.events.length > this.#o.eventsKept) { const { id } = k.events.shift()!; delete k.mentions?.[id]; }
+    for (const f of s.followers) this.#outbox.push(() => f.event(event));
+    this.#changed(s);
     return event.id;
   }
   /** Events after this one, with a `gap` first if some are gone (EVENT-3). */
   #since(s: Stay, cursor = 'evt_0'): Event[] {
-    const n = Number(cursor.match(/^evt_(\d+)$/)?.[1] ?? NaN);
-    if (Number.isNaN(n) || n >= s.nextEvent) throw new CallError('invalid_request', "That cursor is not one of this visit's events.");
-    const first = s.nextEvent - s.events.length; const list = s.events.filter((e) => Number(e.id.slice(4)) > n);
+    const k = s.kept; const n = Number(cursor.match(/^evt_(\d+)$/)?.[1] ?? NaN);
+    if (Number.isNaN(n) || n >= k.nextEvent) throw new CallError('invalid_request', "That cursor is not one of this visit's events.");
+    const first = k.nextEvent - k.events.length; const list = k.events.filter((e) => number(e.id) > n);
     if (n + 1 >= first) return list;
-    return [{ id: `evt_${first - 1}`, type: 'gap', source: { role: 'host' }, text: `${first - 1 - n} earlier events are no longer kept.`, createdAt: iso(this.#o.now()), relevance: 'you' }, ...list];
-  }
-  #listEvents(c: Call) {
-    const list = this.#since(this.#here(c), c.cursor); const limit = this.#limit(c); const items = list.slice(0, limit);
-    return { status: 200, body: { items, ...(list.length > limit ? { nextCursor: items.at(-1)!.id } : {}) } };
+    return [{ id: `evt_${first - 1}`, type: 'gap', source: { role: 'host' }, text: `${first - 1 - n} earlier events are no longer kept.`, createdAt: this.#iso(), relevance: 'you' }, ...list];
   }
   /** Sends the events after the cursor, and then each new one, until stopped or the visit is over. */
   follow(c: Call, to: Follower, requestId = newRequestId()): { reply: Reply; start: () => void; stop: () => void } {
+    const started = this.#o.now(); this.#actor = { role: 'unknown' }; let r: Reply; let start = () => {}; let stop = () => {};
     try {
-      this.tick();
-      const s = this.#here(c); const list = this.#since(s, c.cursor); let stopped = false;
+      this.#tick();
+      const { s, rate } = this.#here(c); const early: Event[] = this.#since(s, c.cursor); let live = false; let over = false; let stopped = false;
       // held until the reply is out, so that no event overtakes it
-      const early: Event[] = [...list]; let live = false; let over = false;
       const f: Follower = { event: (e) => { if (live) to.event(e); else early.push(e); }, ended: () => { over = true; if (live) to.ended(); } };
+      start = () => { if (stopped) return; for (const e of early) to.event(e); live = true; if (over) to.ended(); };
+      stop = () => { stopped = true; s.followers.delete(f); };
+      this.#commit();
       s.followers.add(f);
-      return {
-        reply: { status: 200, requestId, body: { items: [] } },
-        start: () => { if (stopped) return; for (const e of early) to.event(e); live = true; if (over) to.ended(); },
-        stop: () => { stopped = true; s.followers.delete(f); },
-      };
+      r = { status: 200, requestId, body: { items: [] }, rate };
     } catch (e) {
-      if (!(e instanceof CallError)) this.#o.log(`${requestId} follow failed: ${(e as Error).stack ?? e}`);
-      return { reply: problem(e instanceof CallError ? e : new CallError('host_failed'), requestId), start: () => {}, stop: () => {} };
+      r = this.#wrong(e, c.operation, requestId);
+      try { this.#record(c, r); this.#commit(); } catch (x) { r = this.#wrong(x, c.operation, requestId); }
     }
+    this.#trace(c, r, started);
+    return { reply: r, start, stop };
+  }
+
+  // --- invitations
+  #invited(worldId: string) { return [...this.#invitations.values()].filter((i) => !i.worldId || i.worldId === worldId).sort((a, b) => a.seq - b.seq); }
+  #invitation(c: Call): KeptInvitation {
+    const i = this.#invited(this.#game(c).world.id).find((x) => x.id === c.invitation);
+    if (!i) throw new CallError('not_found', 'There is no such invitation.');
+    return i;
+  }
+  #shown({ id, owner, createdAt, expiresAt, revokedAt, lastUsedAt }: KeptInvitation): Invitation {
+    return { id, owner, status: revokedAt ? 'revoked' : expiresAt && expiresAt <= this.#iso() ? 'expired' : 'active', createdAt, ...(expiresAt ? { expiresAt } : {}), ...(lastUsedAt ? { lastUsedAt } : {}) };
+  }
+  #invite(c: Call) {
+    const rate = this.#operator(c, 'invitations:write'); this.#valid('core#InvitationRequest', c.body);
+    const { world } = this.#game(c); const key = this.#key(c); const slot = key === undefined ? undefined : this.#slot('invite', world.id, c.principal!.clientId, key); const body = digest(canonical(c.body));
+    const before = this.#before(slot, body);
+    if (before) return { ...before, rate };
+    const { owner, expiresAt } = c.body as { owner: string; expiresAt?: string }; const id = newId('inv'); const of = `invitation ${id} 1`;
+    if (expiresAt && Date.parse(expiresAt) <= this.#o.now()) throw new CallError('invalid_request', undefined, { errors: [{ pointer: '/expiresAt', detail: 'is in the past' }] });
+    const i: KeptInvitation = { seq: ++this.#seq, id, owner, worldId: world.id, createdAt: this.#iso(), ...(expiresAt ? { expiresAt: this.#iso(Date.parse(expiresAt)) } : {}), keys: [{ hash: digest(this.#secret(of)!) }], made: 1 };
+    this.#keep('invitation', id, i);
+    return { ...this.#answer(slot, body, of, 'key', { status: 201, location: `/worlds/${world.id}/invitations/${id}`, body: { invitation: this.#shown(i) } }, { until: this.#o.now() + 86_400_000 }), rate };
+  }
+  #replaceKey(c: Call) {
+    const rate = this.#operator(c, 'invitations:write'); const i = this.#invitation(c); this.#valid('service#InvitationKeyRequest', c.body);
+    const key = this.#key(c); const slot = key === undefined ? undefined : this.#slot('key', i.id, c.principal!.clientId, key); const body = digest(canonical(c.body));
+    const before = this.#before(slot, body);
+    if (before) return { ...before, rate };
+    if (i.revokedAt) throw new CallError('not_found', 'That invitation was revoked.');
+    const overlap = (c.body as { overlapSeconds?: number }).overlapSeconds ?? 0; const now = this.#iso(); const until = this.#iso(this.#o.now() + overlap * 1000); const made = i.made + 1; const of = `invitation ${i.id} ${made}`;
+    // an older key that was already on its way out keeps its own end
+    const old = i.keys.filter((k) => !k.until || k.until > now).map((k) => ({ ...k, until: k.until && k.until < until ? k.until : until }));
+    this.#keep('invitation', i.id, { ...i, made, keys: [...(overlap ? old : []), { hash: digest(this.#secret(of)!) }] });
+    return { ...this.#answer(slot, body, of, 'key', { status: 201, body: { invitation: this.#shown(i), ...(overlap ? { previousKeyExpiresAt: until } : {}) } }, { until: this.#o.now() + 86_400_000 }), rate };
+  }
+
+  // --- erasing
+  #erase(c: Call) {
+    const gone = this.#gone.get(c.visit ?? '');
+    if (gone && gone.worldId === c.world) {
+      if (c.principal) this.#scoped(c, 'records:erase');
+      else if (c.credential === undefined || !same(gone.tokenHash, digest(c.credential))) this.#stranger(c, "That is not this visit's token.");
+      else this.#actor = { role: 'visitor', id: c.visit! };
+      return { status: 204, rate: this.#public(c) };
+    }
+    const { s, rate } = this.#stay(c, 'records:erase'); const { visit, guest, tokenHash } = s.kept; const { id } = visit;
+    if (!s.kept.recap) throw new CallError('visit_active', 'Leave first.');
+    this.#stays.delete(id); this.#touch('visit', id);
+    for (const [slot, r] of this.#retries) if (r.visit === id) { this.#retries.delete(slot); this.#touch('retry', slot); }
+    this.#keep('gone', id, { worldId: visit.worldId, tokenHash, until: this.#iso(this.#o.now() + this.#retention.visitSeconds * 1000) });
+    s.game.forget?.({ id, name: guest.name }); this.#played(s.game);
+    // PRIVACY-3: and out of what the others there were told
+    const unname = (t: string) => t.replaceAll(guest.name, REMOVED); const has = (v: unknown) => JSON.stringify(v).includes(id);
+    // a whole scene can be done without, so any that might name them goes
+    const quoted = JSON.stringify(guest.name).slice(1, -1); const names = (v: unknown) => has(v) || JSON.stringify(v).includes(quoted);
+    for (const o of this.#stays.values()) {
+      const k = o.kept; if (o.game !== s.game) continue;
+      k.events = k.events.map((e) => (e.source.id === id ? { ...e, source: { role: e.source.role, id }, text: e.type === 'speech' ? 'What was said here has been erased.' : `${REMOVED} was here.` } : k.mentions?.[e.id]?.includes(id) ? { ...e, text: unname(e.text) } : e));
+      for (const d of k.actions) if (d.mentions?.includes(id)) d.action.message = unname(d.action.message);
+      if (k.recap && k.recapMentions?.includes(id)) k.recap.text = unname(k.recap.text);
+      k.menus = k.menus.filter((m) => !has(m));
+      // an answer kept for a retry has a whole scene in it, which it can do without
+      for (const r of Object.values(k.retries)) { const { scene, ...rest } = r.answer.body; if (scene && names(scene)) r.answer = { ...r.answer, body: rest }; const d = k.actions.find((x) => x.action.id === rest.id); if (d?.mentions?.includes(id)) r.answer = { ...r.answer, body: { ...r.answer.body, message: d.action.message } }; }
+      this.#changed(o);
+    }
+    for (const [slot, r] of this.#retries) {
+      const { scene } = r.answer.body; if (!scene || !names(scene)) continue;
+      const summary = 'What was here then has been erased. Look again.';
+      r.answer = { ...r.answer, body: { ...r.answer.body, scene: { lastEventId: scene.lastEventId, createdAt: scene.createdAt, summary, menu: { id: scene.menu.id, items: [], emptyReason: summary } } } }; this.#touch('retry', slot);
+    }
+    return { status: 204, rate };
   }
 
   // --- time, and endings
   /** Moves the world on. A server calls it a few times a second. */
-  tick() {
+  tick() { try { this.#tick(); this.#commit(); } catch (e) { this.#o.log(`tick failed: ${(e as Error).stack ?? e}`); } }
+  #tick() {
     const now = this.#o.now();
     for (const s of this.#stays.values()) {
-      if (s.recap) continue;
-      if (now >= Date.parse(s.visit.expiresAt!)) { const { maxVisitSeconds } = s.game.world; this.#end(s, maxVisitSeconds !== undefined && now >= Date.parse(s.visit.createdAt) + maxVisitSeconds * 1000 ? 'time_limit' : 'idle_timeout'); }
-      else if (s.standing && now >= s.standing.next) {
-        s.standing.next = now + this.#o.keepEverySeconds * 1000;
-        const o = s.game.act(s.guest, s.standing.inner, this.#stage, s.standing.action.id);
+      const k = s.kept; if (k.recap) continue;
+      if (now >= Date.parse(k.visit.expiresAt!)) { const { maxVisitSeconds } = s.game.world; this.#end(s, maxVisitSeconds !== undefined && now >= Date.parse(k.visit.createdAt) + maxVisitSeconds * 1000 ? 'time_limit' : 'idle_timeout'); this.#log({ role: 'host' }, 'visitEnded', s.game.world.id, { visitId: k.visit.id }); }
+      else if (k.standing && now >= k.standing.next) {
+        k.standing.next = now + this.#o.keepEverySeconds * 1000;
+        const o = s.game.act(k.guest, k.standing.inner, this.#stage, k.standing.actionId);
+        this.#changed(s); this.#played(s.game);
         if (o.status !== 'done') this.#stopStanding(s, o.message);
       }
     }
     for (let i; (i = this.#due.findIndex((d) => d.at <= now)) >= 0;) {
       const [d] = this.#due.splice(i, 1);
-      if (d!.forGuest === undefined || !this.#stays.get(d!.forGuest)?.recap) try { d!.act(); } catch (e) { this.#o.log(`something due failed: ${(e as Error).stack ?? e}`); }
+      if (d!.forGuest !== undefined && this.#stays.get(d!.forGuest)?.kept.recap) continue;
+      try { d!.act(); } catch (e) { this.#o.log(`something due failed: ${(e as Error).stack ?? e}`); }
+      for (const g of this.#games.values()) this.#played(g);
     }
-    for (const [id, s] of this.#stays) if (s.recap && now > Date.parse(s.visit.endedAt!) + this.#o.readableSeconds * 1000) this.#stays.delete(id);
-    for (const [slot, a] of this.#arrivals) if (!this.#stays.has(a.visit)) this.#arrivals.delete(slot);
+    // PRIVACY-4: what is past its time
+    for (const [id, s] of this.#stays) if (s.kept.recap && now > Date.parse(s.kept.visit.endedAt!) + this.#retention.visitSeconds * 1000) { this.#stays.delete(id); this.#touch('visit', id); }
+    for (const [slot, r] of this.#retries) if (r.visit ? !this.#stays.has(r.visit) : r.until! <= this.#iso(now)) { this.#retries.delete(slot); this.#touch('retry', slot); }
+    for (const [id, g] of this.#gone) if (g.until <= this.#iso(now)) { this.#gone.delete(id); this.#touch('gone', id); }
+    while (this.#audit.length && now > Date.parse(this.#audit[0]!.createdAt) + this.#retention.auditSeconds * 1000) this.#touch('audit', this.#audit.shift()!.id.slice(4).padStart(12, '0'));
+    if (this.#buckets.size > 1000) for (const [b, calls] of this.#buckets) if (calls.at(-1)! <= now - 60_000) this.#buckets.delete(b);
   }
   /** Shows somebody out. */
-  remove(visitId: string) { const s = this.#stays.get(visitId); if (s) this.#end(s, 'removed'); }
-  #end(s: Stay, why: string) {
-    if (s.recap) return;
-    const now = iso(this.#o.now());
+  remove(visitId: string) { const s = this.#stays.get(visitId); if (s && !s.kept.recap) { this.#end(s, 'removed'); this.#log({ role: 'host' }, 'visitEnded', s.game.world.id, { visitId }); this.#commit(); } }
+  #end(s: Stay, why: string, how?: Pick<Recap, 'text'>) {
+    const k = s.kept; if (k.recap) return;
+    const now = this.#iso(); const { id } = k.visit;
     // VISIT-11: nothing it started goes on
-    s.standing = undefined;
-    this.#due = this.#due.filter((d) => d.forGuest !== s.visit.id);
-    for (const a of s.actions.values()) if (a.status === 'pending' || a.status === 'running') { a.status = 'stopped'; a.completedAt = now; }
-    const end = s.visit.role === 'audience' ? { text: 'You watched for a while.' } : s.game.leave(s.guest, this.#stage);
-    this.#send(s, { type: 'visit_ended', source: { role: 'host' }, text: end.text }, 'you');
-    s.recap = { visitId: s.visit.id, ...end, createdAt: now };
-    delete s.visit.expiresAt;
-    Object.assign(s.visit, { status: 'ended', endedAt: now, endReason: why });
-    for (const f of s.followers) f.ended();
-    s.followers.clear();
+    delete k.standing;
+    this.#due = this.#due.filter((d) => d.forGuest !== id);
+    for (const { action: a } of k.actions) if (a.status === 'pending' || a.status === 'running') { a.status = 'stopped'; a.completedAt = now; }
+    const { mentions, ...end } = how ? { ...how, mentions: undefined } : k.visit.role === 'audience' ? { text: 'You watched for a while.', mentions: undefined } : { mentions: undefined, ...s.game.leave(k.guest, this.#stage) };
+    this.#played(s.game);
+    this.#send(s, { type: 'visit_ended', source: { role: 'host' }, text: end.text }, 'you', mentions);
+    k.recap = { visitId: id, ...end, createdAt: now }; if (mentions) k.recapMentions = mentions;
+    delete k.visit.expiresAt;
+    Object.assign(k.visit, { status: 'ended', endedAt: now, endReason: why });
+    for (const f of s.followers) this.#outbox.push(() => f.ended());
+    s.followers.clear(); this.#changed(s);
+  }
+
+  // --- watching over it
+  #record(c: Call, r: Reply) {
+    const mine = this.#actor.role === 'visitor'; const bad = r.status === 401 || r.body?.code === 'insufficient_scope';
+    if (!this.#games.has(c.world ?? '') || r.status === 429 || !(CHANGES.has(c.operation) || PRIVATE.has(c.operation) || bad || (!mine && c.visit))) return;
+    const visitId = c.operation === 'createVisit' ? r.body?.visit?.id : this.#stays.has(c.visit ?? '') || this.#gone.has(c.visit ?? '') ? c.visit : undefined;
+    const invitationId = c.operation === 'createInvitation' ? r.body?.invitation?.id : this.#invitations.has(c.invitation ?? '') ? c.invitation : this.#invitations.has(this.#actor.id ?? '') ? this.#actor.id : undefined;
+    const no = r.status < 400 && c.operation === 'createAction' && r.body?.status === 'refused'; const code = r.status >= 400 || no ? r.body?.code : undefined; const traceId = trace(c.traceparent)?.traceId;
+    this.#log(this.#actor, c.operation, c.world!, { ...(visitId ? { visitId } : {}), ...(invitationId ? { invitationId } : {}), outcome: r.status >= 400 ? 'failed' : no ? 'refused' : 'succeeded', status: r.status, ...(code ? { code } : {}), requestId: r.requestId, ...(traceId ? { traceId } : {}) });
+  }
+  #log(actor: Actor, operation: string, worldId: string, more: Partial<AuditRecord>) {
+    const n = ++this.#seq;
+    this.#audit.push({ id: `aud_${n}`, createdAt: this.#iso(), actor, operation, worldId, outcome: 'succeeded', status: 200, requestId: newRequestId(), ...more });
+    this.#touch('audit', String(n).padStart(12, '0'));
+  }
+  #trace(c: Call, r: Reply, started: number) {
+    if (!this.#o.onSpan) return;
+    const from = trace(c.traceparent);
+    this.#o.onSpan({ traceId: from?.traceId ?? randomBytes(16).toString('hex'), spanId: randomBytes(8).toString('hex'), ...(from ? { parentSpanId: from.parentId } : {}), name: c.operation, startedAt: this.#iso(started), durationMs: this.#o.now() - started, status: r.status, ...(r.status >= 400 ? { code: r.body?.code } : {}), requestId: r.requestId });
   }
 
   // --- checking what came in
@@ -418,7 +710,11 @@ export class Host {
   }
 }
 
-const iso = (ms: number) => new Date(ms).toISOString();
+/** W3C Trace Context. Anything malformed is ignored, as it asks. */
+export function trace(header?: string) {
+  const m = header?.match(/^(?!ff)[0-9a-f]{2}-([0-9a-f]{32})-([0-9a-f]{16})-[0-9a-f]{2}(?:-|$)/);
+  return m && !/^0+$/.test(m[1]!) && !/^0+$/.test(m[2]!) ? { traceId: m[1]!, parentId: m[2]! } : undefined;
+}
 const refuse = (code: string, message: string) => ({ status: 'refused' as const, code, message });
 /** VISIT-2 and VISIT-3. */
 export function agree(world: Modules, visitor: Modules): Modules {
@@ -430,4 +726,3 @@ export function agree(world: Modules, visitor: Modules): Modules {
   }
   return out;
 }
-export type { Source };

@@ -25,12 +25,12 @@ export class HttpConnection implements Connection {
   request(c: Call, more: Record<string, string> = {}, signal?: AbortSignal): Promise<Response> {
     const o = operations.find((x) => x.id === c.operation);
     if (!o) throw new Error(`no such operation: ${c.operation}`);
-    const path = o.path.replace(/\{(\w+)\}/g, (_, k: 'world' | 'visit' | 'action') => encodeURIComponent(c[k] ?? '')); const q = new URLSearchParams();
-    if (c.cursor !== undefined) q.set('cursor', c.cursor);
+    const path = o.path.replace(/\{(\w+)\}/g, (_, k: 'world' | 'visit' | 'action' | 'invitation') => encodeURIComponent(c[k] ?? '')); const q = new URLSearchParams();
+    for (const k of ['cursor', 'status', 'visitId', 'invitationId'] as const) if (c[k] !== undefined) q.set(k, c[k]);
     if (c.limit !== undefined) q.set('limit', String(c.limit));
     return fetch(`${this.url}${path}${q.size ? `?${q}` : ''}`, {
       method: o.method, signal: signal ?? AbortSignal.timeout(30_000), redirect: 'error',
-      headers: { ...(c.credential === undefined ? {} : { Authorization: `Bearer ${c.credential}` }), ...(c.idempotencyKey === undefined ? {} : { 'Idempotency-Key': c.idempotencyKey }), ...(o.method === 'POST' ? { 'Content-Type': 'application/json' } : {}), ...more },
+      headers: { ...(c.credential === undefined ? {} : { Authorization: `Bearer ${c.credential}` }), ...(c.idempotencyKey === undefined ? {} : { 'Idempotency-Key': c.idempotencyKey }), ...(c.traceparent === undefined ? {} : { traceparent: c.traceparent }), ...(o.method === 'POST' ? { 'Content-Type': 'application/json' } : {}), ...more },
       ...(o.method === 'POST' ? { body: JSON.stringify(c.body ?? null) } : {}),
     });
   }
@@ -55,7 +55,7 @@ export class HttpConnection implements Connection {
 async function toReply(r: Response): Promise<Reply> {
   const text = await r.text(); let body: unknown; try { body = text ? JSON.parse(text) : undefined; } catch { body = text; }
   const wait = r.headers.get('retry-after'); const location = r.headers.get('location');
-  return { status: r.status, requestId: r.headers.get('x-request-id') ?? '', body, ...(location ? { location } : {}), ...(wait === null ? {} : { retryAfterSeconds: Number(wait) }) };
+  return { status: r.status, requestId: r.headers.get('x-request-id') ?? '', body, ...(location ? { location } : {}), ...(wait === null ? {} : { retryAfterSeconds: Number(wait) }), ...(r.headers.has('ratelimit-limit') ? { rate: { limit: Number(r.headers.get('ratelimit-limit')), remaining: Number(r.headers.get('ratelimit-remaining') ?? NaN), resetSeconds: Number(r.headers.get('ratelimit-reset') ?? NaN) } } : {}) };
 }
 
 export class WebSocketConnection implements Connection {
@@ -80,11 +80,11 @@ export class WebSocketConnection implements Connection {
     });
   }
   #send(id: string, c: Call, follow = false): Promise<Reply> {
-    const { operation, world, visit, action, cursor, limit, ...rest } = c;
+    const { operation, world, visit, action, invitation, cursor, limit, status, visitId, invitationId, ...rest } = c;
     return new Promise((ok, no) => {
       const late = setTimeout(() => { this.#waiting.delete(id); no(new Error(`${operation} got no reply`)); }, 30_000);
       this.#waiting.set(id, { ok: (r) => { clearTimeout(late); ok(r); }, no: (e) => { clearTimeout(late); no(e); } });
-      this.ws.send(JSON.stringify({ type: 'call', id, operation, path: { world, visit, action }, query: { cursor, limit }, ...(follow ? { follow } : {}), ...rest }));
+      this.ws.send(JSON.stringify({ type: 'call', id, operation, path: { world, visit, action, invitation }, query: { cursor, limit, status, visitId, invitationId }, ...(follow ? { follow } : {}), ...rest }));
     });
   }
   call(c: Call) { return this.#send(String(++this.#n), c); }

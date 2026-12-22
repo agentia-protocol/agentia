@@ -1,0 +1,95 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: Service
+description: What a host promises about itself, and what it keeps. For the Production level. See ../production.md.
+$defs:
+  Host:
+    type: object
+    description: What a host promises. Public. Each number here is one the testing tool holds it to.
+    required: [level, operator, securityContactUrl, timeouts, limits, restart, retention]
+    properties:
+      level: { type: string, enum: [basic, production], description: "The level it claims to meet." }
+      operator: { type: string, minLength: 1, maxLength: 80, description: "Who runs it." }
+      securityContactUrl: { type: string, format: uri, description: "Where to report a security problem. A page, or a `mailto:` address." }
+      privacyPolicyUrl: { type: string, format: uri }
+      timeouts:
+        type: object
+        required: [callSeconds, streamSilenceSeconds]
+        properties:
+          callSeconds: { type: number, exclusiveMinimum: 0, description: "Every call is answered within this. After it, send the call again with the same key." }
+          streamSilenceSeconds: { type: number, exclusiveMinimum: 0, description: "An open stream is never silent for longer. After it, connect again." }
+      limits:
+        type: object
+        required: [visitCallsPerMinute, publicCallsPerMinute, arrivalsPerMinute, ownerCallsPerMinute, bodyBytes]
+        properties:
+          visitCallsPerMinute: { type: integer, minimum: 1, description: "For each visit." }
+          publicCallsPerMinute: { type: integer, minimum: 1, description: "Without a credential, for each address." }
+          arrivalsPerMinute: { type: integer, minimum: 1, description: "For each invitation or signed-in owner. Without either, for each address." }
+          ownerCallsPerMinute: { type: integer, minimum: 1, description: "For each invitation or OAuth client, apart from arriving." }
+          bodyBytes: { type: integer, minimum: 1024, description: "The largest body it takes." }
+      restart:
+        type: string
+        enum: [visits_carry_on, visits_end]
+        description: >-
+          What a restart does to visits. `visits_carry_on`: the same token, events and retry keys go on
+          working. `visits_end`: they end with `world_failed`, and can still be read.
+      retention:
+        type: object
+        required: [visitSeconds, auditSeconds, backupSeconds]
+        properties:
+          visitSeconds: { type: integer, minimum: 3600, description: "How long everything about a visit is kept after it ends." }
+          auditSeconds: { type: integer, minimum: 0, description: "How long audit records are kept." }
+          backupSeconds: { type: integer, minimum: 0, description: "How much longer something deleted can still be in a backup. 0: no backups." }
+  VisitRecord:
+    type: object
+    description: Everything the host keeps about one visit, apart from its audit records.
+    required: [visit, request, actions, events, exportedAt]
+    properties:
+      visit: { $ref: './core.yaml#/$defs/Visit' }
+      request: { $ref: './core.yaml#/$defs/VisitRequest', description: "What was sent to arrive." }
+      actions:
+        type: array
+        description: Each with what was asked for.
+        items:
+          type: object
+          required: [request, action]
+          properties:
+            request: { $ref: './core.yaml#/$defs/ActionRequest' }
+            action: { $ref: './core.yaml#/$defs/Action' }
+      events:
+        type: array
+        items: { $ref: './core.yaml#/$defs/Event' }
+      recap: { $ref: './core.yaml#/$defs/Recap' }
+      exportedAt: { $ref: './core.yaml#/$defs/Timestamp' }
+  AuditRecord:
+    type: object
+    description: That something was done, by whom, and what came of it. Never what was said, and never a secret.
+    required: [id, createdAt, actor, operation, worldId, outcome, status, requestId]
+    properties:
+      id: { $ref: './core.yaml#/$defs/Id' }
+      createdAt: { $ref: './core.yaml#/$defs/Timestamp' }
+      actor:
+        type: object
+        required: [role]
+        properties:
+          role: { type: string, enum: [visitor, owner, operator, host, unknown], description: "`unknown`: the credential was missing or wrong." }
+          id: { type: string, maxLength: 256, description: "A visit's id, an invitation's id, or an OAuth client or subject. Not a name." }
+      operation: { type: string, maxLength: 64, examples: [createVisit, createAction, revokeInvitation], description: "The `operationId`, or `visitEnded` when the host ended a visit by itself." }
+      worldId: { $ref: './core.yaml#/$defs/Id' }
+      visitId: { $ref: './core.yaml#/$defs/Id' }
+      invitationId: { $ref: './core.yaml#/$defs/Id' }
+      outcome: { type: string, enum: [succeeded, refused, failed] }
+      status: { type: integer, minimum: 200, maximum: 599 }
+      code: { $ref: './core.yaml#/$defs/Word' }
+      requestId: { type: string, maxLength: 128 }
+      traceId: { type: string, pattern: '^[0-9a-f]{32}$', description: "From `traceparent`, if the call had one." }
+  InvitationKeyRequest:
+    type: object
+    properties:
+      overlapSeconds: { type: integer, minimum: 0, maximum: 604800, default: 0, description: "How long the old key goes on working. 0: it stops at once." }
+  InvitationKeyCreated:
+    type: object
+    required: [invitation, key]
+    properties:
+      invitation: { $ref: './core.yaml#/$defs/Invitation' }
+      key: { $ref: './core.yaml#/$defs/Secret', description: "Shown this once." }
+      previousKeyExpiresAt: { $ref: './core.yaml#/$defs/Timestamp' }

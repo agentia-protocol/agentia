@@ -8,14 +8,17 @@
     "types": "tsc",
     "conformance": "bun conformance/cli.ts",
     "landing": "bun examples/text-world/server.ts",
+    "production": "bun examples/production/check.ts",
+    "breaking": "bun scripts/breaking.ts",
     "visit": "bun examples/visitor/visit.ts",
-    "test": "bun run check && bun run lint && bun run types && bun test"
+    "test": "bun run check && bun run lint && bun run types && bun test && bun run production"
   },
   "devDependencies": {
     "@redocly/cli": "^2.97.0",
     "@types/bun": "^1.5.0",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
+    "jose": "6.3.1",
     "typescript": "^5.9.3",
     "yaml": "^2.9.1"
   }

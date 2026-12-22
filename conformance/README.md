@@ -3,15 +3,18 @@
 It visits a world, holds it against [the rules](../spec/rules.md), and names each one that is broken.
 
 ```sh
-bun run conformance <address> [world] [--no-speech] [--patience <seconds>] [--json]
+bun run conformance <address> [world] [--level basic|production] [--restart <command>] [--no-speech] [--patience <seconds>] [--json]
 ```
 
 | | |
 |---|---|
 | `world` | One world by its id. Left out: every world at that address |
+| `--level` | The level to hold it to. Left out: the one the host says it meets at `GET /host`, or Basic |
+| `--restart` | A command that stops the host dead and starts it again. Without it, nothing is known about restarts |
 | `--no-speech` | Say nothing to anyone. Use it where an answer costs money |
 | `--patience` | The longest it will wait to see an idle visit end. 5 seconds unless you say |
 | `VISIT_INVITATION` | An environment variable with the invitation, for a world that needs one |
+| `VISIT_ISSUER`, `VISIT_CLIENT_ID`, `VISIT_CLIENT_SECRET` | Environment variables for signing in as whoever runs the world. At Production, most rules need them |
 
 It exits with 1 if a rule is broken, and with 2 if the world can't be reached or described.
 
@@ -19,19 +22,31 @@ It exits with 1 if a rule is broken, and with 2 if the world can't be reached or
 "Checker". It says about a dozen short things, and does a few things from the menu that the world itself calls
 harmless.
 
+## At Production
+
+It needs an OAuth client that may ask for [every scope](../spec/production.md#signing-in). The secret is only ever
+sent to `VISIT_ISSUER`, whatever issuer the host names. On top of what it does at Basic, it:
+
+- makes about 65 visits in all, and erases a few of its own;
+- makes a few invitations for "Checker", and revokes them at the end;
+- reads the lists of visits, invitations and audit records;
+- goes over the limit of one of its own visits, if that is 600 calls a minute or fewer;
+- runs the `--restart` command twice. **That cuts off everybody else who is there**, so use a copy of the host.
+
+`bun run production` does all of this to the example, on this machine.
+
 ## What a pass means
 
-It passes what can be checked of the Basic level from outside. The report also lists:
+It passes what can be checked of that level from outside. The report also lists:
 
 - **Not checked:** rules that didn't apply, or that it couldn't get far enough to see, and why.
 - **Passed, but:** the part of a rule it couldn't see.
 - **For a person:** rules nobody can check from outside, such as whether the rule card is true.
 
-It checks `core`, `speech` and `intents`. It says so when a world has a module it has no checks for. There are
-no checks for the Production level yet.
+It checks `core`, `speech` and `intents`. It says so when a world has a module it has no checks for.
 
 ## How the tool is tested
 
-Every rule it checks has at least one [deliberately broken host](../test/conformance.test.ts) that it has to
-catch. It also has to find nothing wrong with worlds that are unusual and correct: by invitation, closed, with
+Every rule it checks has at least one deliberately broken host that it has to catch, for
+[Basic](../test/conformance.test.ts) and for [Production](../test/production.test.ts). It also has to find nothing wrong with worlds that are unusual and correct: by invitation, closed, with
 room for one, or with only `core`.

@@ -5,7 +5,7 @@ import { faults, vocabulary } from '../src/schemas.ts';
 import type { Reply } from '../src/types.ts';
 import { first, longKey, moduleOf, say, type Tester } from './tester.ts';
 
-type Check = (t: Tester) => Promise<string | void>;
+export type Check = (t: Tester) => Promise<string | void>;
 const NOBODY = { visit: 'vis_nobody', credential: 'n'.repeat(43) };
 const refused = (r: Reply, code?: string) => r.status === 201 && r.body?.status === 'refused' && (code === undefined ? typeof r.body.code === 'string' : r.body.code === code);
 

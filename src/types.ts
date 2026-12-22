@@ -41,9 +41,25 @@ export interface Problem { type: string; title: string; status: number; code: st
 
 /** One call, whichever connection it came by. */
 export interface Call {
-  operation: string; world?: string; visit?: string; action?: string; credential?: string; idempotencyKey?: string;
-  cursor?: string; limit?: number; body?: unknown;
+  operation: string; world?: string; visit?: string; action?: string; invitation?: string; credential?: string; idempotencyKey?: string;
+  cursor?: string; limit?: number; status?: string; visitId?: string; invitationId?: string; traceparent?: string; body?: unknown;
+  /** Set by the connection, never by the caller: who an access token speaks for, and the address the call came from. */
+  principal?: Principal; from?: string;
 }
+export interface Principal { issuer: string; subject: string; clientId: string; scopes: string[] }
+export interface Service {
+  level: 'basic' | 'production'; operator: string; securityContactUrl: string; privacyPolicyUrl?: string;
+  timeouts: { callSeconds: number; streamSilenceSeconds: number };
+  limits: { visitCallsPerMinute: number; publicCallsPerMinute: number; arrivalsPerMinute: number; ownerCallsPerMinute: number; bodyBytes: number };
+  restart: 'visits_carry_on' | 'visits_end'; retention: { visitSeconds: number; auditSeconds: number; backupSeconds: number };
+}
+export interface Invitation { id: string; owner: string; status: 'active' | 'expired' | 'revoked'; createdAt: string; expiresAt?: string; lastUsedAt?: string }
+export interface AuditRecord {
+  id: string; createdAt: string; actor: { role: 'visitor' | 'owner' | 'operator' | 'host' | 'unknown'; id?: string }; operation: string; worldId: string;
+  visitId?: string; invitationId?: string; outcome: 'succeeded' | 'refused' | 'failed'; status: number; code?: string; requestId: string; traceId?: string;
+}
+/** One call, for a tracing system. Nothing anybody said is in it. */
+export interface Span { traceId: string; spanId: string; parentSpanId?: string; name: string; startedAt: string; durationMs: number; status: number; code?: string; requestId: string }
 export interface Reply {
   status: number; requestId: string; body?: any; location?: string; retryAfterSeconds?: number;
   rate?: { limit: number; remaining: number; resetSeconds: number };

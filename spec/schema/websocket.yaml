@@ -17,12 +17,17 @@ $defs:
           world: { $ref: './core.yaml#/$defs/Id' }
           visit: { $ref: './core.yaml#/$defs/Id' }
           action: { $ref: './core.yaml#/$defs/Id' }
+          invitation: { $ref: './core.yaml#/$defs/Id' }
       query:
         type: object
         properties:
           cursor: { type: string, maxLength: 512 }
           limit: { type: integer, minimum: 1, maximum: 100 }
-      credential: { type: string, maxLength: 512, description: "What HTTP has in `Authorization`, without the word Bearer." }
+          status: { type: string, enum: [active, ended] }
+          visitId: { $ref: './core.yaml#/$defs/Id' }
+          invitationId: { $ref: './core.yaml#/$defs/Id' }
+      credential: { type: string, maxLength: 8192, description: "What HTTP has in `Authorization`, without the word Bearer." }
+      traceparent: { type: string, maxLength: 128, description: "W3C Trace Context, as in the HTTP header." }
       idempotencyKey: { type: string, minLength: 1, maxLength: 255 }
       follow: { type: boolean, default: false, description: "On `listEvents`: keep sending events as they happen." }
       body: true

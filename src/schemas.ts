@@ -36,10 +36,18 @@ export interface Operation {
   /** `/worlds/{world}/visits` */
   path: string;
   level: 'basic' | 'production';
+  /** Takes a body. */
+  body: boolean;
+  /** The statuses its page lists. */
+  statuses: number[];
+  /** Its 200s have the RateLimit headers. */
+  limited: boolean;
+  /** The scopes that will do, if it takes an access token. */
+  scopes: string[];
 }
 const api = yaml('bindings/http/openapi.yaml');
 export const operations: Operation[] = Object.entries(api.paths as Record<string, Record<string, any>>).flatMap(([path, item]) =>
-  ['get', 'post', 'delete'].filter((m) => item[m]).map((m) => ({ id: item[m].operationId, method: m.toUpperCase(), path, level: item[m]['x-level'] })));
+  ['get', 'post', 'delete'].filter((m) => item[m]).map((m) => ({ id: item[m].operationId, method: m.toUpperCase(), path, level: item[m]['x-level'], body: !!item[m].requestBody, statuses: Object.keys(item[m].responses).map(Number), limited: Object.entries(item[m].responses as Record<string, any>).some(([k, r]) => k.startsWith('2') && r.headers?.['RateLimit-Limit']), scopes: ((item[m].security ?? []) as Record<string, string[]>[]).flatMap((s) => s.oauth ?? []) })));
 
 export const vocabulary = {
   verbs: yaml('vocab/verbs.yaml') as Record<string, { means: string; or?: string; module?: string }>,

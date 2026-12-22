@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.0.0-draft.4 (2026-12-21)
+
+The Production level, for companies and big public worlds. Nothing changes for a visitor or for a world at Basic.
+
+- **[The Production rules](spec/production.md)**, and **[a threat model](spec/threat-model.md)**.
+- **Checks for them in the testing tool.** It holds a host to the level it says it meets.
+- **The Ferry Landing at Production:** kept in a file, with OAuth, HTTPS and restarts.
+- **`bun run breaking`** names every change that would break somebody who built on an earlier version.
+
+What is new in the messages:
+
+- `GET /host`: what the host promises, in timeouts, limits, restarts and how long things are kept.
+- `GET` and `DELETE /worlds/{world}/visits/{visit}/record`: everything kept about a visit, and erasing it.
+- `POST /worlds/{world}/invitations/{invitation}/keys`: a new key, with the old one good for a while longer.
+- `GET /worlds/{world}/audit-records`: who did what, with ids and no words.
+- `traceparent` is carried on, and `Deprecation` and `Sunset` announce the end of a version.
+- `insufficient_scope` (403), with the `requiredScope`.
+
+What breaks, for whoever runs a world: the `operator` key is gone. OAuth access tokens with scopes replace it, on
+the 11 calls that took it.
+
 ## 1.0.0-draft.3 (2026-12-21)
 
 The first draft with something running on it.

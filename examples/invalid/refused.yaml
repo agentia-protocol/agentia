@@ -19,3 +19,5 @@
 - { name: Pupil size sent with a pose, shape: live#FromVisitor, fails: additionalProperties, value: { type: pose, sequence: 1, head: { position: [0, 1.6, 0], rotation: [0, 0, 0, 1] }, pupil: 4.1 } }
 - { name: A gaze message, shape: live#FromVisitor, fails: oneOf, value: { type: gaze, yaw: 3, pitch: 1 } }
 - { name: An empty menu that doesn't say why, shape: core#Menu, fails: required, value: { id: menu_1, items: [] } }
+- { name: A host that promises to forget too soon, shape: service#Host, fails: minimum, value: { level: production, operator: X, securityContactUrl: 'https://host.example/security', timeouts: { callSeconds: 10, streamSilenceSeconds: 20 }, limits: { visitCallsPerMinute: 1, publicCallsPerMinute: 1, arrivalsPerMinute: 1, ownerCallsPerMinute: 1, bodyBytes: 65536 }, restart: visits_end, retention: { visitSeconds: 60, auditSeconds: 0, backupSeconds: 0 } } }
+- { name: A missing scope that isn't named, shape: core#Problem, fails: required, value: { type: 'https://visit.example/problems/insufficient-scope', title: No, status: 403, code: insufficient_scope, requestId: req_1 } }

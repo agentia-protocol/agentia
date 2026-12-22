@@ -39,13 +39,13 @@ export function ferryLanding({ pace = 1, world: changes = {} }: LandingOptions =
     rules: ['You can carry one pebble.', 'Maud hears you only on the landing.'], manners: ['Be kind to the cat.'], tempo: { mode: 'real_time', responseSeconds: { typical: 0.1, max: 5 } },
     ...changes,
   };
-  interface Here { at: Place; doing: string; facing?: string; pebble: boolean; lines: number; did: string[]; name: string; owner?: string }
+  interface Here { at: Place; doing: string; facing?: string; pebble: boolean; lines: number; did: { text: string; who?: string }[]; name: string; owner?: string }
   const guests = new Map<string, Here>();
   const nobody: Here = { at: 'landing', doing: 'watching', pebble: false, lines: 0, did: [], name: '' };
   const of = (g: Guest) => guests.get(g.id) ?? nobody;
   const others = (at: Place, but: string) => [...guests].filter(([id, h]) => h.at === at && id !== but);
   const said = (g: Guest) => ({ role: 'visitor' as const, id: g.id, name: of(g).name, ...(g.owner ? { owner: g.owner } : {}) });
-  const tellPlace = (stage: Stage, g: Guest, at: Place, type: string, text: string) => stage.tell({ to: others(at, g.id).map(([id]) => id), type, source: said(g), text });
+  const tellPlace = (stage: Stage, g: Guest, at: Place, type: string, text: string, mentions?: string[]) => stage.tell({ to: others(at, g.id).map(([id]) => id), type, source: said(g), text, ...(mentions ? { mentions } : {}) });
   const done = (message: string, more = {}): Outcome => ({ status: 'done', message, ...more });
   const no = (code: string, message: string): Outcome => ({ status: 'refused', code, message });
 
@@ -84,7 +84,7 @@ export function ferryLanding({ pace = 1, world: changes = {} }: LandingOptions =
       if (to === me.at) return done(`You're already at ${PLACES[to].name}.`);
       if (!PLACES[me.at].to.includes(to)) return no('out_of_reach', `You can't get to ${PLACES[to].name} from here. Go back to the landing first.`);
       tellPlace(stage, g, me.at, 'deed', `${me.name} goes to ${PLACES[to].name}.`);
-      Object.assign(me, { at: to, doing: 'standing', facing: undefined }); me.did.push(`went to ${PLACES[to].name}`);
+      Object.assign(me, { at: to, doing: 'standing', facing: undefined }); me.did.push({ text: `went to ${PLACES[to].name}` });
       tellPlace(stage, g, to, 'deed', `${me.name} comes in.`);
       return done(`You go to ${PLACES[to].name}. ${PLACES[to].about}`);
     }
@@ -93,23 +93,23 @@ export function ferryLanding({ pace = 1, world: changes = {} }: LandingOptions =
     if (!thing && !being && !guest) return no('unsupported_action', "There's nothing like that here.");
     if ((thing ?? being ?? guest)!.at !== me.at) return no('out_of_reach', "You can't reach that from here.");
     const name = (thing ?? being ?? guest)!.name;
-    if (a.verb === 'look') { me.facing = name; return done(thing?.about ?? (being === CAT ? 'A large grey cat, asleep, with one ear up.' : `${name} looks back at you.`)); }
+    if (a.verb === 'look') { me.facing = name; return done(thing?.about ?? (being === CAT ? 'A large grey cat, asleep, with one ear up.' : `${name} looks back at you.`), guest ? { mentions: [a.target!] } : {}); }
     if (a.verb === 'wave') {
       if (thing) return no('unsupported_action', `${name} doesn't wave back.`);
-      tellPlace(stage, g, me.at, 'deed', `${me.name} waves to ${name}.`); me.did.push(`waved to ${name}`);
-      return done(being === MAUD ? 'You wave. Maud lifts a hand.' : being === CAT ? 'You wave. One ear turns towards you.' : `You wave to ${name}.`);
+      tellPlace(stage, g, me.at, 'deed', `${me.name} waves to ${name}.`, guest ? [a.target!] : undefined); me.did.push({ text: `waved to ${name}`, ...(guest ? { who: a.target! } : {}) });
+      return done(being === MAUD ? 'You wave. Maud lifts a hand.' : being === CAT ? 'You wave. One ear turns towards you.' : `You wave to ${name}.`, guest ? { mentions: [a.target!] } : {});
     }
     if (a.verb === 'give') {
       if (being !== MAUD) return no('unsupported_action', "They don't want anything.");
       if (!me.pebble) return no('not_now', 'You have nothing to give.');
-      me.pebble = false; me.did.push('gave Maud a pebble');
+      me.pebble = false; me.did.push({ text: 'gave Maud a pebble' });
       return done('Maud turns it over twice and puts it in her apron. "That\'s a good one."');
     }
     if (!thing?.verbs.includes(a.verb)) return no('unsupported_action', `You can't do that with ${name}.`);
-    if (a.verb === 'sit') { me.doing = 'sitting on the bench'; me.did.push('sat on the bench'); tellPlace(stage, g, me.at, 'deed', `${me.name} sits on the bench.`); return done('You sit. The river goes by.'); }
-    if (a.verb === 'take') { me.pebble = true; me.did.push('took a pebble'); return done('You pick one out: grey, with a white line all the way round.'); }
-    if (thing.id === 'kettle') { me.did.push('had a mug of tea'); return done('You make a mug of tea and drink it by the stove.'); }
-    tellPlace(stage, g, me.at, 'deed', `${me.name} rings the bell.`); me.did.push('rang the bell');
+    if (a.verb === 'sit') { me.doing = 'sitting on the bench'; me.did.push({ text: 'sat on the bench' }); tellPlace(stage, g, me.at, 'deed', `${me.name} sits on the bench.`); return done('You sit. The river goes by.'); }
+    if (a.verb === 'take') { me.pebble = true; me.did.push({ text: 'took a pebble' }); return done('You pick one out: grey, with a white line all the way round.'); }
+    if (thing.id === 'kettle') { me.did.push({ text: 'had a mug of tea' }); return done('You make a mug of tea and drink it by the stove.'); }
+    tellPlace(stage, g, me.at, 'deed', `${me.name} rings the bell.`); me.did.push({ text: 'rang the bell' });
     return { status: 'pending', message: 'The bell carries over the water. Something stirs on the far bank.', seconds: 3 * pace, finish: () => ({ status: 'done', message: 'The ferry bumps against the landing, empty, and waits.' }) };
   }
 
@@ -143,9 +143,12 @@ export function ferryLanding({ pace = 1, world: changes = {} }: LandingOptions =
       const me = of(g);
       tellPlace(stage, g, me.at, 'departure', `${me.name} leaves.`);
       guests.delete(g.id);
-      const did = [...new Set(me.did)]; const last = did.pop();
-      return { text: last ? `You ${did.length ? `${did.join(', ')} and ${last}` : last}.`.slice(0, 1000) : 'You stood on the landing for a while.', ...(me.pebble ? { keepsake: { name: 'A river pebble', description: 'Grey, with a white line all the way round.' } } : {}) };
+      const did = [...new Set(me.did.map((d) => d.text))]; const last = did.pop(); const mentions = [...new Set(me.did.flatMap((d) => d.who ?? []))];
+      return { text: last ? `You ${did.length ? `${did.join(', ')} and ${last}` : last}.`.slice(0, 1000) : 'You stood on the landing for a while.', ...(me.pebble ? { keepsake: { name: 'A river pebble', description: 'Grey, with a white line all the way round.' } } : {}), ...(mentions.length ? { mentions } : {}) };
     },
+    save: () => [...guests],
+    restore(state) { for (const [id, h] of state as [string, Here][]) guests.set(id, h); },
+    forget({ id, name }) { for (const h of guests.values()) { h.did = h.did.map((d) => (d.who === id ? { ...d, text: d.text.replaceAll(name, 'somebody') } : d)); if (h.facing === name) h.facing = undefined; } },
   };
 }
 

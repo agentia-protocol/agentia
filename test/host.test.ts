@@ -65,7 +65,7 @@ test('a host that breaks says so, and keeps what went wrong to itself', () => {
   expect(host.call({ operation: 'endVisit', ...me }).status).toBe(200);
 });
 test('too many calls are turned away, and leaving never is', () => {
-  const { host, arrive, act, wait } = open({ callsPerMinute: 3 }); const me = arrive();
+  const { host, arrive, act, wait } = open({ limits: { visitCallsPerMinute: 3 } }); const me = arrive();
   for (let i = 0; i < 3; i++) expect(act(me, { verb: 'wave', target: 'maud' }).status).toBe(201);
   const r = act(me, { verb: 'wave', target: 'maud' }); expect(r).toMatchObject({ status: 429, retryAfterSeconds: 60 });
   wait(60); expect(act(me, { verb: 'wave', target: 'maud' }).status).toBe(201);
