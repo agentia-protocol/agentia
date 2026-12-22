@@ -25,7 +25,7 @@ hearing, speech, live sound and pictures.
 | [`ROADMAP.md`](ROADMAP.md) | What gets built, in order |
 | [`examples/`](examples) | Messages that must be accepted, and messages that must not |
 
-**Not here yet:** the MCP and live bindings as documents of their own, the conformance tool, the SDKs, an
+**Not here yet:** the MCP and live bindings as documents of their own, the testing tool, the SDKs, an
 example space, and adapters for other kinds of world.
 
 ## Checking it

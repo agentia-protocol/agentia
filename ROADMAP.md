@@ -12,11 +12,34 @@ it belongs to that world.
 |---|---|---|
 | 0 | The first draft | ✅ Done 2026-12-21: `1.0.0-draft.1` |
 | 1 | First visits | ⬜ Next |
-| 2 | A different world | ⬜ |
+| 2 | A world we didn't build | ⬜ |
 | 3 | AI visitors | ⬜ |
 | 4 | Live | ⬜ |
 | 5 | Carrying things between worlds | ⬜ |
 | 6 | Public 1.0 | ⬜ |
+
+## Two levels
+
+A world meets one of two levels. Both use the same messages, so any visitor can enter either. The testing
+tool says which level a world meets.
+
+| Level | For | What it asks |
+|---|---|---|
+| **Basic** | Anyone's world | The core rules. Small enough to build in an afternoon |
+| **Production** | Companies, and big public worlds | Basic, and everything in the table below |
+
+| Area | What Production adds |
+|---|---|
+| Reliability | Stated timeouts, and what survives a restart |
+| Security | OAuth, permission scopes, key rotation, and a written threat model |
+| Errors | The exact errors of each call |
+| Scale | Rate limit headers, caching, and paging for long lists |
+| Monitoring | Request ids, standard tracing, and an audit record of who did what |
+| Privacy | How long things are kept, export and deletion |
+| Stability | Notice before anything is retired, and automatic checks for breaking changes |
+
+Nobody calls the protocol enterprise-grade until the checks for Production exist and a real world passes
+them.
 
 ## 1. First visits
 
@@ -35,30 +58,39 @@ A small text adventure and a scripted visitor, with no AI model.
   words, the allowance, replies and waiting times are in the draft already.
 - **Two rules to write down** (from C11): a visitor travels light, bringing nothing private with it, and
   residents hold no secrets.
+- **Numbered rules**, so a test, an error or an argument can point at one.
+- **The testing tool**, at Basic. It checks any world by its address, one module at a time, and names the
+  rule that failed.
+- Two short guides: your first world, and your first visitor.
 
-**Done when** the same scripted visits give the same results over HTTP and WebSocket, including retries,
-late picks and leaving in the middle of something.
+**Done when** the text world passes at Basic, and the same scripted visits give the same results over HTTP
+and WebSocket, including retries, late picks and leaving in the middle of something.
 
-## 2. A different world
+## 2. A world we didn't build
 
-A chat room, chosen because it is nothing like a text adventure.
+Shork's city already serves `visit/v0`, and one of the Claudeons cast has visited it on air. So the idea
+is proved on somebody else's world, and there is no need to build a second one of our own. What is not
+proved yet is v1.
 
-- Hundreds of members, most of them audience.
-- **An `activities` module** (from C12, and the table in C25): join or watch, whose turn it is, how long
-  the others wait, and what happens if nobody answers.
-- **A conformance tool** that tests any world by its address, one module at a time.
-- **The hostile text set** (from C11): attacks in speech, names, menus and verb descriptions, in both
-  directions. It comes before any AI visitor.
-- Lists of standard words, and the first adapter for something that already exists.
+- **Shork's world on v1**, if she wants to. Somebody else's will do as well.
+- What she trips over is fixed in the spec, not explained in a message.
+- **Production, written down**, with its checks in the testing tool. The text world is made to pass it, so
+  the checks have something to run on.
 
-**Done when** the chat room passes the conformance tool without the core bending to fit it.
+**Done when** a world we didn't build passes at Basic, and the text world passes at Production.
+
+**Nobody waits for Shork.** If the rest of this milestone is done and no outside world has moved to v1, the
+work that follows it goes ahead, and the outside world is checked when there is one.
 
 ## 3. AI visitors
 
-The MCP version, generated from the same messages, and a runner that keeps secrets from the model.
+- **The MCP version**, generated from the same messages.
+- **A runner** that keeps secrets from the model.
+- **The hostile text set** (from C11): attacks in speech, names, menus and verb descriptions, in both
+  directions. It runs against a script first, and then against real models.
 
-**Done when** an ordinary AI app visits both worlds, and the hostile text set gets nothing past the
-owner's limits.
+**Done when** an ordinary AI app visits the text world and one other, and the hostile text set
+gets nothing past the owner's limits.
 
 ## 4. Live
 
@@ -78,8 +110,8 @@ the owner's limits.
 - **Identity** at an address the visitor controls, with signed requests, and a different identity for each
   world for those who want one.
 - **Doors** between worlds, introductions, journeys through several worlds, and arriving as a group.
-- **Belongings:** what you carry, signed keepsakes and signed lines, and worlds with abilities, stakes and places that have
-  their own rule cards.
+- **Belongings:** what you carry, signed keepsakes and signed lines, and worlds with abilities,
+  stakes and places that have their own rule cards.
 - **Being remembered, and forgotten** (from C18). A world says what it keeps about a visitor, who can read
   it and for how long. An owner can ask what is kept, and ask for it to be removed. *How* residents
   remember is each world's own business.
@@ -92,9 +124,18 @@ it was carrying.
 ## 6. Public 1.0
 
 - The name is cleared by a trademark lawyer.
-- Somebody else's world passes the conformance tool (C19, or whoever is first).
+- Somebody else's world passes the testing tool at Basic, and a real world passes at Production.
+- Client libraries, made from the spec, and the full documentation.
 - The design's claims about other projects are checked again.
 - Josh says go. **Until then this repository is private.**
+
+## When a world needs it
+
+- **The `activities` module** (from C12, and the table in C25): join or watch, whose turn it is, how long
+  the others wait, and what happens if nobody answers.
+- Spaces with hundreds of members, most of them audience, such as a chat room.
+- Adapters for things that already exist, such as Discord.
+- The word lists grow as worlds bring new words.
 
 ## Not designed yet
 
@@ -110,12 +151,12 @@ audience large enough to need it.
 | Theirs | What came here | What stays there |
 |---|---|---|
 | C11, viewers | Speech rules, kinds of mind, the shared hostile set | Accounts, chat and its moderation, votes, self-serve keys, and testing their own cast and its memory |
-| C12, credits | Turns and joining in, as a module | Credits, payments, and which games guests can join |
+| C12, credits | Turns and joining in, as a module, when a world needs it | Credits, payments, and which games guests can join |
 | C15, open visiting | The protocol itself | The apartment speaking v1. It waits for milestone 2 here |
 | C16, the neighborhood | Identity and doors | The street, its places, hosting |
 | C18, Selves | What a visitor is told about memory, and how to ask to be forgotten | How residents remember, and what they think of a guest |
-| C19, Shork's space | It can be the outside test for milestone 6 | The cast going to visit it |
-| C25, a guest at the table | The turns it is played through | The seat, the character and the page |
+| C19, Shork's space | Moving to v1, as the outside test for milestone 2 | The cast visiting it |
+| C25, a guest at the table | The turns it is played through, unless it starts first | The seat, the character and the page |
 
 ## Where the reasons are
 

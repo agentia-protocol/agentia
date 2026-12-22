@@ -5,6 +5,8 @@
 - The [roadmap](ROADMAP.md). The protocol's milestones moved here from the Claudeons and Dragons roadmap,
   including the shared halves of its milestones 11, 12, 16, 18, 19 and 25.
 - `activities` and `memory` join the planned modules.
+- Two levels, Basic and Production, planned. Milestone 2 is now a world we didn't build, on v1, in place of a
+  chat room.
 
 ## 1.0.0-draft.1 (2026-12-21)
 
