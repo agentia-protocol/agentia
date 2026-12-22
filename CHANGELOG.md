@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+The second step of [Live](plans/live.md): sound. The spec doesn't change, and nothing is sent to visitors yet.
+
+- **Sound in [the Radio Room](examples/live-room/world.ts):** a mix for each visitor, from where its ears are. Two ears
+  get left and right, and one ear, or an AI, gets one channel that doesn't tell where a voice comes from. The residents'
+  lines are [recorded](examples/live-room/voices/README.md).
+- `bun run room:hear` makes a page to listen to on headphones, which asks where each voice was.
+- The example host tells a world which modules a visitor agreed to.
+
 ## 1.0.0-draft.8 (2026-12-22)
 
 The first step of [Live](plans/live.md): where things are, and a room to see it in. Nothing breaks for anyone on draft 7.

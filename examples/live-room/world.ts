@@ -7,7 +7,9 @@ import { serve } from '../../src/http.ts';
 import type { Being, Perception, Placement, Point, Thing, VerbAction } from '../../src/types.ts';
 import { fit, type Rig } from '../senses/world.ts';
 import { draw, WIDEST, type Picture } from './picture.ts';
-import { along, apart, BOUNDS, canStand, DOOR, figure, FIXED, headingTo, length, marks, placed, resident, RESIDENTS, shapesOf, TALK, THINGS, tidy, turned, way, wayTo, type Figure, type Pose, type Resident, type Spot } from './room.ts';
+import { along, ANSWERS, apart, BOUNDS, canStand, DOOR, figure, FIXED, headingTo, length, marks, placed, resident, RESIDENTS, shapesOf, TALK, THINGS, tidy, turned, way, wayTo, type Figure, type Pose, type Resident, type Spot } from './room.ts';
+import { BLOCK, earsOf, Mixer, RATE, type Clip, type Layout, type Source } from './sound.ts';
+import { radio, voice } from './voices.ts';
 import { between, minus, unit, type Colour, type Shape } from './shapes.ts';
 
 const SAFE = { destructiveHint: false, openWorldHint: false }; const READ = { ...SAFE, readOnlyHint: true }; const AGAIN = { ...SAFE, idempotentHint: true };
@@ -24,21 +26,25 @@ export interface RoomOptions {
 export interface Radio extends Game {
   /** What this visitor sees now. It is nobody else's to ask for. */
   picture(guest: string, width?: number, height?: number): Picture | undefined;
+  /** This visitor's ears, from now on. Nothing for somebody who didn't agree to `hearing`. One ear always gets one channel, or it would tell where a voice comes from. */
+  listen(guest: string, layout?: Layout): Hearing | undefined;
   /** Where somebody is now. */
   pose(id: string): Pose | undefined;
 }
+export interface Hearing { channels: 1 | 2; /** The next 10 ms, or nothing if that hasn't happened yet. */ next(): Float32Array[] | undefined }
 
 export function radioRoom({ now = Date.now, pace = 1 }: RoomOptions = {}): Radio {
-  interface Here { guest: Guest; name: string; rig: Rig; figure: Figure; from: number; path: Spot[]; look?: { heading: number; pitch: number }; doing: string; trip: number; lines: number; did: string[] }
+  interface Here { guest: Guest; name: string; rig: Rig; figure: Figure; from: number; path: Spot[]; look?: { heading: number; pitch: number }; doing: string; trip: number; lines: number; did: string[]; hears: boolean }
   const guests = new Map<string, Here>(); const opened = now(); let talking = false;
   const clock = () => (now() - opened) / 1000; const speed = 1.2 / pace;
+  let aloud: { who: string; clip: Clip; began: number }[] = [];
 
   // --- where everybody is
-  function poseOf(h: Here): Pose {
-    const metres = (clock() - h.from) * speed; const whole = length(h.path); const step = along(h.path, metres);
+  function poseOf(h: Here, t = clock()): Pose {
+    const metres = (t - h.from) * speed; const whole = length(h.path); const step = along(h.path, metres);
     return { at: step.at, heading: h.look?.heading ?? step.heading, pitch: h.look?.pitch ?? 0, walking: metres < whole };
   }
-  const pose = (id: string): Pose | undefined => { const h = guests.get(id); const r = RESIDENTS.find((x) => x.id === id); return h ? poseOf(h) : r && resident(r, clock()); };
+  const pose = (id: string, t = clock()): Pose | undefined => { const h = guests.get(id); const r = RESIDENTS.find((x) => x.id === id); return h ? poseOf(h, t) : r && resident(r, t); };
   const drawn = (r: Resident): Figure => ({ id: r.id, height: r.height, ...(r.id === 'otto' ? { colour: [0.35, 0.45, 0.5], plan: 'robot' } : { colour: [0.55, 0.3, 0.15] }) });
   /** Everybody's shapes, but for one: nobody sees their own. */
   const people = (but?: string): Map<string, Shape[]> => new Map([...RESIDENTS.map((r) => [r.id, drawn(r)] as const), ...[...guests].map(([id, h]) => [id, h.figure] as const)].filter(([id]) => id !== but).map(([id, f]) => [id, figure(f, pose(id)!, clock())]));
@@ -66,11 +72,26 @@ export function radioRoom({ now = Date.now, pace = 1 }: RoomOptions = {}): Radio
   /** Tells everybody else, each as it reaches them. */
   function tell(stage: Stage, who: string, e: Omit<Parameters<Stage['tell']>[0], 'to' | 'perception'>) { for (const [id, h] of guests) if (id !== who) stage.tell({ ...e, to: [id], perception: sense(h, who, people(id)) }); }
 
+  // --- what can be heard
+  /** Somebody says it aloud, from now. */
+  function speak(who: string, text: string) { const t = clock(); aloud = [...aloud.filter((a) => t - a.began < a.clip.length / RATE + 1), { who, clip: voice(who, text), began: t }]; }
+  const mouth = (id: string, t: number): Point => { const p = pose(id, t)!; return [p.at[0], heightOf(id) * 0.9, p.at[1]]; };
+  const heardAt = (t: number): Source[] => [{ id: 'radio', at: [3.1, 0.82, 2.58], clip: radio(), began: 0, loops: true, level: 0.35 }, ...aloud.filter((a) => pose(a.who)).map((a) => ({ id: `${a.who} ${a.began}`, at: mouth(a.who, t), clip: a.clip, began: a.began }))];
+  function listen(id: string, layout?: Layout): Hearing | undefined {
+    const h = guests.get(id); if (!h?.hears) return undefined;
+    const mixer = new Mixer(earsOf(h.guest.body, h.figure.height), layout); const start = clock(); let blocks = 0; let heading = poseOf(h).heading;
+    return { channels: mixer.channels, next() {
+      const from = start + blocks * BLOCK / RATE; const to = from + BLOCK / RATE; if (to > clock() + 1e-6 || !guests.has(id)) return undefined; blocks++;
+      // a head takes a moment to turn, even when its owner only said which way
+      const p = poseOf(h, to); heading = turned(heading + Math.max(-4, Math.min(4, turned(p.heading - heading)))); return mixer.next(from, { listener: { at: [p.at[0], 0, p.at[1]], heading }, sources: heardAt(to) });
+    } };
+  }
+
   // --- the residents talk while anybody is there to hear it
   function talk(stage: Stage) {
     talking = guests.size > 0; if (!talking) return;
     const t = clock() % TALK.seconds; const next = TALK.lines.find((l) => l.at > t + 0.01) ?? TALK.lines[0]!; const wait = (next.at - t + TALK.seconds) % TALK.seconds || TALK.seconds;
-    stage.later(wait, () => { const r = RESIDENTS.find((x) => x.id === next.who)!; tell(stage, r.id, { type: 'speech', source: { role: 'resident', id: r.id, name: r.name }, text: next.text }); talk(stage); });
+    stage.later(wait, () => { const r = RESIDENTS.find((x) => x.id === next.who)!; tell(stage, r.id, { type: 'speech', source: { role: 'resident', id: r.id, name: r.name }, text: next.text }); speak(r.id, next.text); talk(stage); });
   }
 
   // --- what a visitor does
@@ -102,14 +123,14 @@ export function radioRoom({ now = Date.now, pace = 1 }: RoomOptions = {}): Radio
     me.lines++; me.did.push('talked'); tell(stage, id, { type: 'speech', source: from(me), text: text.trim() });
     const asked = Array.isArray(a.arguments?.recipientIds) ? a.arguments.recipientIds : []; const { at } = poseOf(me); const near = (r: Resident) => apart(at, pose(r.id)!.at);
     const r = RESIDENTS.find((x) => asked.includes(x.id)) ?? [...RESIDENTS].sort((x, y) => near(x) - near(y))[0]!; const source = { role: 'resident' as const, id: r.id, name: r.name };
-    const answer = r.id === 'otto' ? (/ball/i.test(text) ? 'Is it lower than me? I do not look lower than me.' : 'Hello. I am working. It is going well.') : /radio|hear|station/i.test(text) ? 'Weather, mostly. And a man who reads out the tides.' : /ball/i.test(text) ? "It's under the table. Don't tell him, he's enjoying himself." : 'Mind the cup, would you?';
+    const answer = ANSWERS[r.id]!.find((x) => !x.to || x.to.test(text))!.text;
     const feels = () => sense(me, r.id, people(id));
     stage.tell({ to: [id], type: 'thinking', source, text: `${r.name} looks up.`, recipientIds: [id], waitSeconds: 1.5 * pace, perception: feels() });
-    stage.later(1.5 * pace, () => { for (const [g, h] of guests) stage.tell({ to: [g], type: 'speech', source, text: answer, recipientIds: [id], perception: sense(h, r.id, people(g)) }); }, id);
+    stage.later(1.5 * pace, () => { speak(r.id, answer); for (const [g, h] of guests) stage.tell({ to: [g], type: 'speech', source, text: answer, recipientIds: [id], perception: sense(h, r.id, people(g)) }); }, id);
     return done(`You say it. ${r.name} looks up.`, { remainingAllowance: MAX_LINES - me.lines });
   }
 
-  const nobody = (guest: Guest): Here => ({ guest, name: '', rig: fit(undefined), figure: { id: guest.id, height: 1.7, colour: [0.5, 0.5, 0.5] }, from: 0, path: [DOOR, DOOR], doing: 'watching', trip: 0, lines: 0, did: [] });
+  const nobody = (guest: Guest): Here => ({ guest, name: '', rig: fit(undefined), figure: { id: guest.id, height: 1.7, colour: [0.5, 0.5, 0.5] }, from: 0, path: [DOOR, DOOR], doing: 'watching', trip: 0, lines: 0, did: [], hears: false });
   return {
     world: {
       protocol: 'visit/1', id: 'radio-room', name: 'The Radio Room', description: 'A small room with a radio, a radio operator called Marta, and Otto, a robot who has lost a ball.', owner: 'The visit examples', open: true, access: 'anyone', idleTimeoutSeconds: 600, maxVisitors: 8,
@@ -119,7 +140,7 @@ export function radioRoom({ now = Date.now, pace = 1 }: RoomOptions = {}): Radio
       },
       ruleCard: { appearanceChanges: 'never', conflict: 'none', atStake: 'nothing', retention: 'nothing', contentRating: 'general', audience: { access: 'none', recorded: false }, allowedMinds: ['ai', 'person', 'script', 'mixed'], externalEffects: 'none' },
     },
-    verbs: ['go', 'look', 'say'], pose,
+    verbs: ['go', 'look', 'say'], pose, listen,
     picture(id, width, height) {
       const me = guests.get(id); if (!me) return undefined;
       const { at, heading, pitch } = poseOf(me); return draw([...FIXED, ...[...people(id).values()].flat()], { at: [at[0], me.rig.eye, at[1]], heading, pitch, across: Math.min(me.rig.view, WIDEST) }, width, height);
@@ -130,9 +151,10 @@ export function radioRoom({ now = Date.now, pace = 1 }: RoomOptions = {}): Radio
       const f: Figure = { id: g.id, height, colour: hex ? colour(hex) : COLOURS[guests.size % COLOURS.length]!, ...(shapes.includes('quadruped') ? { plan: 'quadruped' as const } : {}), ears: has(/\bears?\b/i), tail: has(/\btail\b/i) };
       const taken = [...RESIDENTS.map((r) => r.name), ...[...guests.values()].map((h) => h.name)].map((n) => n.toLowerCase()); let name = g.name; for (let n = 2; taken.includes(name.normalize('NFKC').trim().toLowerCase()); n++) name = `${g.name.slice(0, 74)} (${n})`;
       const rig = fit(g.body); if (rig.fit && rig.view > WIDEST) rig.fit = rig.fit.map((l) => (l.part.startsWith('eye') ? { ...l, outcome: 'translated', description: `${l.description} A picture shows ${WIDEST} of them.` } : l));
+      const { ears, apart: wide, middle, fitted } = earsOf(g.body, height); if (rig.fit && ears) rig.fit = rig.fit.map((l) => (l.part.startsWith('ear') ? { ...l, outcome: fitted ? 'works' : 'translated', description: `Your ears are ${Math.round(wide * 100)} cm apart and ${middle[1].toFixed(2)} m up. ${l.description}` } : l));
       // whoever is by the door already, the next one stands beside them
       const free = [0, 1, -1, 2, -2, 3, -3, 4, -4].map((i): Spot => [i * 0.6, DOOR[1]]).find((s) => canStand(s) && [...guests.values()].every((h) => apart(poseOf(h).at, s) > 0.5)) ?? DOOR;
-      const me: Here = { guest: g, name, rig, figure: f, from: clock(), path: [free, free], doing: 'standing', trip: 0, lines: 0, did: [] }; guests.set(g.id, me);
+      const me: Here = { guest: g, name, rig, figure: f, from: clock(), path: [free, free], doing: 'standing', trip: 0, lines: 0, did: [], hears: !!g.modules?.hearing }; guests.set(g.id, me);
       tell(stage, g.id, { type: 'arrival', source: from(me), text: `${name} comes in.` }); if (!talking) talk(stage);
       return { appearance: `${name}, drawn as a plain ${f.plan === 'quadruped' ? 'four-legged animal' : 'figure'}, ${height} m tall${f.ears || f.tail ? `, with ${[f.ears && 'ears', f.tail && 'a tail'].filter(Boolean).join(' and ')}` : ''}.`, ...(rig.fit ? { bodyFit: rig.fit } : {}) };
     },

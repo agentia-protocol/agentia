@@ -10,6 +10,8 @@
     "landing": "bun examples/text-world/server.ts",
     "room": "bun examples/live-room/world.ts",
     "room:look": "bun examples/live-room/look.ts",
+    "room:hear": "bun examples/live-room/hear.ts",
+    "room:record": "bun examples/live-room/record.ts",
     "production": "bun examples/production/check.ts",
     "breaking": "bun scripts/breaking.ts",
     "visit": "bun examples/visitor/visit.ts",

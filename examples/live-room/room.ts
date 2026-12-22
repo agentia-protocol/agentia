@@ -152,6 +152,11 @@ export const TALK = { seconds: 60, lines: [
   { at: 25, who: 'marta', text: 'Have you looked in the places you can\'t?' }, { at: 30, who: 'otto', text: 'That is a much longer list.' },
   { at: 47, who: 'marta', text: 'Rain by the evening, it says.' },
 ] };
+/** What they answer: the first that fits what was said. The last fits anything. */
+export const ANSWERS: Record<string, { to?: RegExp; text: string }[]> = {
+  marta: [{ to: /radio|hear|station/i, text: 'Weather, mostly. And a man who reads out the tides.' }, { to: /ball/i, text: "It's under the table. Don't tell him, he's enjoying himself." }, { text: 'Mind the cup, would you?' }],
+  otto: [{ to: /ball/i, text: 'Is it lower than me? I do not look lower than me.' }, { text: 'Hello. I am working. It is going well.' }],
+};
 
 // --- drawing somebody. A body is as high as it says, faces where it faces, and has no writing on it.
 export interface Figure { id: string; height: number; colour: Colour; plan?: 'robot' | 'quadruped'; ears?: boolean; tail?: boolean }

@@ -10,7 +10,7 @@ import type { Action, AuditRecord, Being, Body, BodyFit, Call, Effect, Event, In
 
 // --- what a game is ---------------------------------------------------------------------------
 export type { BodyFit };
-export interface Guest { id: string; name: string; owner?: string; request: VisitRequest; /** What they sent, if the `body` module was agreed. */ body?: Body }
+export interface Guest { id: string; name: string; owner?: string; request: VisitRequest; /** What they sent, if the `body` module was agreed. */ body?: Body; /** What was agreed. Missing for a visit kept by an older version. */ modules?: Visit['modules'] }
 export interface Offer extends Omit<MenuItem, 'number' | 'action'> { action: VerbAction }
 export interface GameScene {
   summary: string;
@@ -466,7 +466,7 @@ export class Host {
     const modules = agree(world.modules, request.modules ?? {});
     const missing = Object.entries(world.modules).filter(([id, m]) => m.required && !modules[id]).map(([id]) => id);
     const id = newId('vis'); const of = `visit ${id}`; const now = this.#iso();
-    const guest: Guest = { id, name: request.character.name.trim() || 'Somebody', owner: owner?.name ?? request.owner, request, ...(modules.body && request.body ? { body: request.body } : {}) };
+    const guest: Guest = { id, name: request.character.name.trim() || 'Somebody', owner: owner?.name ?? request.owner, request, modules, ...(modules.body && request.body ? { body: request.body } : {}) };
     const visit: Omit<Visit, 'worldUrl'> = { id, worldId: world.id, status: 'active', role: missing.length ? 'audience' : 'visitor', characterName: guest.name, appearance: '', modules, createdAt: now, expiresAt: now };
     const s: Stay = { game, followers: new Set(), kept: { seq: ++this.#seq, visit, guest, tokenHash: digest(this.#secret(of)!), ownerKey: owner?.key ?? '', menus: [], events: [], nextEvent: 1, actions: [], retries: {} } };
     const entered = visit.role === 'audience' ? `You're watching. Nobody here can see you. Acting needs ${missing.join(' and ')}.` : game.enter(guest, this.#stage);

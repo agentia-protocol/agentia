@@ -1,6 +1,6 @@
 # Plan: Live (milestone 4)
 
-Written 2026-12-22. Step 1 is built, and nothing else is. The rules it builds on are in [`modules/live.md`](../modules/live.md).
+Written 2026-12-22. Step 1 is built. So is step 2, which nobody has listened to yet. The rules it builds on are in [`modules/live.md`](../modules/live.md).
 
 ## What we're making
 
@@ -53,6 +53,9 @@ The server makes one mix for each visitor, from where their ears are.
   behind poorly. A fuller head model comes later, if listening shows it's needed.
 - **How we check it:** a test measures which ear a voice reaches first and by how much, for voices all round
   the visitor. Then somebody listens on headphones and points at each voice with their eyes shut.
+- **What building it showed:** five seconds of sound for one visitor take about 30 ms to mix, so sound is cheap and
+  pictures are not. With a head held still, a voice in front and one behind reach the ears alike, so the mix can't tell
+  them apart. Turning the head does.
 
 ## How an AI talks
 
@@ -82,7 +85,7 @@ Checked on the makers' own pages on 2026-12-22.
 | | Step | Done when |
 |---|---|---|
 | 1 | ✅ **The room, its pictures and its positions** (2026-12-22). Adds positions to the spec, in a frame the world states | A visitor of 0.4 m and one of 1.8 m see different pictures from one spot, and the tall one sees over the table |
-| 2 | **Sound.** The two mixes, and voices for the residents | The ear test passes, and somebody has listened |
+| 2 | 🟡 **Sound.** The two mixes, and voices for the residents | The ear test passes, and somebody has listened |
 | 3 | **Live over WebSocket.** Tickets, resuming, limits, actions, pictures and sound. Adds this connection to the spec | A scripted visitor walks round, sees, hears and talks, and loses its connection and picks up again |
 | 4 | **The hostile script.** It replaces the model and tries everything in the list below | Nothing gets through, on every run, in the ordinary tests |
 | 5 | **WebRTC, for people in a browser.** The same messages, with sound on its own tracks | A person walks round in headphones beside a scripted visitor, and step 4 passes over WebRTC too |
