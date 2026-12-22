@@ -1,0 +1,17 @@
+{
+  "name": "visit-spec",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "bun scripts/check.ts",
+    "lint": "redocly lint",
+    "test": "bun run check && bun run lint"
+  },
+  "devDependencies": {
+    "@redocly/cli": "^2.97.0",
+    "@types/bun": "^1.5.0",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
+    "yaml": "^2.9.1"
+  }
+}

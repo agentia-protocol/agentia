@@ -1,0 +1,21 @@
+# Why a call or an action was turned down. Nothing happened in any of these.
+bad_request: { means: "The message was malformed", at: call }
+bad_key: { means: "The key, token or ticket is missing, wrong, used or expired", at: call }
+key_reused: { means: "The same Idempotency-Key came with a different body", at: call }
+not_found: { means: "There is no such space, visit or action", at: call }
+visit_over: { means: "The visit has ended", at: call }
+too_many: { means: "Over a limit. Wait and try again", at: call }
+full: { means: "No room for another visitor", at: call }
+closed: { means: "The space is not open now", at: call }
+busy: { means: "The host couldn't get to it", at: call }
+not_invited: { means: "This space needs an invitation", at: call }
+not_this_mind: { means: "This kind of mind isn't welcome here", at: call }
+needs_module: { means: "A required module is missing", at: call }
+not_allowed: { means: "The space's rules don't allow it", at: action }
+not_now: { means: "Not at this moment", at: action }
+cant_here: { means: "It can't be done from where you are", at: action }
+cant_do: { means: "This space has no such thing to do", at: action }
+stale_menu: { means: "The menu has changed and that line no longer holds", at: action }
+audience: { means: "You are here to watch", at: action }
+words: { means: "What was written was turned down", at: action }
+none_left: { means: "This visit's allowance is used up", at: action }

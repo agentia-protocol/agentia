@@ -1,0 +1,7 @@
+humanoid: { means: "Upright on two legs, with two arms" }
+quadruped: { means: "On four legs" }
+bird: { means: "Two legs and wings" }
+fish: { means: "Swims; no legs" }
+machine: { means: "A robot or a vehicle", or: humanoid }
+blob: { means: "No fixed shape" }
+none: { means: "No body. A voice or a presence" }

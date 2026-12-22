@@ -1,0 +1,14 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: Senses
+description: The sight and hearing modules. Always computed by the host. See ../../modules/senses.md.
+$defs:
+  Sensed:
+    type: object
+    description: How something reaches this visitor from where it is.
+    properties:
+      near: { type: string, enum: [close, near, far], description: '`close` is within reach.' }
+      seen: { type: string, enum: [in_view, behind_you, blocked] }
+      heard: { type: string, enum: [clear, faint, 'no'] }
+      dir: { type: string, enum: [ahead, left, right, behind, above, below] }
+      metres: { type: number, minimum: 0 }
+      bearing: { type: number, minimum: -180, maximum: 180, description: "Degrees from ahead. Right is positive." }

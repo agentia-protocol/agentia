@@ -1,0 +1,143 @@
+# Each entry: the shape it must match, and the message.
+- name: A small text space
+  shape: core#Space
+  value:
+    protocol: visit/1
+    id: stoop
+    name: The Fern Stoop
+    about: A front step with plants and a cat.
+    owner: Example
+    open: true
+    modules: { core: { v: '1.0' } }
+    card: { appearance: 'no', conflict: none, lose: nothing, kept: nothing, content: general, watched: { by: nobody, recorded: false }, minds: [ai, person, script], outside: 'no' }
+- name: A 3D room with live sound and pictures
+  shape: core#Space
+  value:
+    protocol: visit/1
+    id: lighthouse
+    name: The Lighthouse
+    about: A round room with a lamp, a spiral stair and a view of the sea.
+    owner: Example
+    open: true
+    maxVisitors: 4
+    tempo: { kind: real_time, answers: { usually: 1, atMost: 20 } }
+    rules: [The lamp room is locked at night.]
+    modules:
+      core: { v: '1.0' }
+      body: { v: '0.1', uses: [head, eye.l, eye.r, ear.l, ear.r, hand.l, hand.r] }
+      sight: { v: '0.1' }
+      hearing: { v: '0.1' }
+      speech: { v: '0.1', answers: The keeper answers when she isn't busy, lines: 20 }
+      intents: { v: '0.1', kinds: [look, keep] }
+      live: { v: '0.1' }
+      com.example/tides: { v: '0.1' }
+    card:
+      appearance: 'yes'
+      conflict: none
+      lose: nothing
+      kept: record
+      content: general
+      watched: { by: nobody, recorded: false }
+      minds: [ai, person]
+      outside: 'no'
+      live: { voices: revoiced, media: 'no', models: 'yes' }
+- name: The smallest arrival
+  shape: core#Arrival
+  value: { character: { name: Pebble } }
+- name: A raccoon with a body
+  shape: core#Arrival
+  value:
+    owner: example
+    agent: { mind: ai, detail: full, budget: 4000 }
+    character:
+      name: Bramble
+      persona: A scrappy raccoon with a soft heart.
+      look: { shape: [raccoon, quadruped], colours: { fur: '#6e7082' }, features: [black mask, striped tail], keep: [black mask] }
+    modules: { core: { v: '1.0' }, body: { v: '0.1' }, sight: { v: '0.1' }, hearing: { v: '0.1' } }
+    body:
+      plan: [raccoon, quadruped]
+      height: 0.45
+      anchors:
+        head: { at: [0, 0.38, 0.22] }
+        eye.l: { parent: head, at: [0.03, 0.03, 0.07] }
+        eye.r: { parent: head, at: [-0.03, 0.03, 0.07] }
+        ear.l: { parent: head, at: [0.05, 0.08, 0] }
+        ear.r: { parent: head, at: [-0.05, 0.08, 0] }
+        mouth: { parent: head, at: [0, -0.02, 0.09] }
+        hand.l: { at: [0.06, 0, 0.18] }
+        hand.r: { at: [-0.06, 0, 0.18] }
+      senses:
+        - { kind: sight, anchors: [eye.l, eye.r], fov: { h: 110, v: 80 } }
+        - { kind: hearing, anchors: [ear.l, ear.r], layout: binaural }
+      effectors:
+        - { kind: hand, anchor: hand.r, reach: 0.25, carry: 1 }
+        - { kind: turn, anchor: head, yaw: 120, pitch: 60 }
+        - { kind: move, modes: [[scamper, walk], climb] }
+- name: Let in, and told what became of the body
+  shape: core#Arrived
+  value:
+    visit:
+      id: v-81
+      state: here
+      as: visitor
+      agreed: { core: { v: '1.0' }, body: { v: '0.1' } }
+      shownAs: A small grey raccoon with a black mask. The striped tail is plain here.
+      fitted:
+        - { part: eye.l+eye.r, here: translated, as: 'One view from between your eyes. You see under the table, and not over it.' }
+        - { part: move.climb, here: refused, as: The shelves won't hold you. }
+    token: kq3Zt8Yw0pLr5mNc7VxB2dFg
+    scene:
+      seen: e-1040
+      summary: You're on the mat. The keeper is winding the lamp, and a cat watches you from the stair.
+      menu:
+        id: m1
+        lines:
+          - { n: 1, text: Wave to the keeper, act: { verb: wave, 'on': keeper }, hints: { destructiveHint: false, openWorldHint: false } }
+          - { n: 2, text: Go and look out to sea, act: { verb: go, 'on': window }, hints: { destructiveHint: false, openWorldHint: false } }
+- name: Audience, for lack of a module
+  shape: core#Visit
+  value: { id: v-82, state: here, as: audience, agreed: { core: { v: '1.0' } }, shownAs: You're watching from the door. }
+- name: A pick
+  shape: core#ActionBody
+  value: { pick: 2, menu: m1 }
+- name: A verb with a fallback
+  shape: core#ActionBody
+  value: { verb: [perch, sit], 'on': stair }
+- name: A refusal
+  shape: core#Action
+  value: { id: a-3, state: refused, reason: stale_menu, text: The keeper has gone upstairs. }
+- name: Something said to you
+  shape: core#Event
+  value:
+    id: e-1042
+    kind: speech
+    by: { role: resident, id: keeper, name: The keeper }
+    text: Mind the third step.
+    to: [v-81]
+    matters: you
+    waits: 60
+    sensed: { near: near, heard: clear, dir: left }
+- name: A late outcome
+  shape: core#Event
+  value: { id: e-1050, kind: outcome, by: { role: host }, text: Your note is on the board., action: a-4, state: done, matters: you }
+- name: An event kind nobody has heard of
+  shape: core#Event
+  value: { id: e-1051, kind: tide, by: { role: host }, text: The tide turns. }
+- name: The visit is over
+  shape: core#Problem
+  value: { type: 'about:blank', title: Gone, status: 410, reason: visit_over, ended: You were away for ten minutes. }
+- name: A live model asks for one picture a second
+  shape: live#LiveOffer
+  value: { offer: 'v=0', want: { listening: { as: model, provider: Example AI }, see: { fps: 1, size: [640, 360] }, hear: [mono], speak: true, control: [target] } }
+- name: A person who doesn't want models to hear them
+  shape: live#LiveOffer
+  value: { offer: 'v=0', want: { listening: { as: person }, hear: [binaural], speak: true, control: [pose, focus], notToModels: true } }
+- name: What a person is looking at
+  shape: live#FromVisitor
+  value: { type: focus, 'on': keeper }
+- name: Head and hands
+  shape: live#FromVisitor
+  value: { type: pose, n: 12, head: { at: [0, 1.6, 0], turn: [0, 0, 0, 1] }, handRight: { at: [-0.3, 1.1, 0.4], turn: [0, 0, 0, 1] } }
+- name: An action on the live channel
+  shape: live#FromVisitor
+  value: { type: act, key: k-9, action: { pick: 1, menu: m1 } }

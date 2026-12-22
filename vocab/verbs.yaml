@@ -1,0 +1,14 @@
+go: { means: "Move to a place, a thing or somebody" }
+look: { means: "Turn to face something", module: intents }
+sit: { means: "Sit where you are or on something" }
+wave: { means: "Greet with a hand or whatever you have", or: emote }
+emote: { means: "Show something; the word is in args.how" }
+use: { means: "Do the usual thing with something" }
+take: { means: "Pick something up" }
+give: { means: "Hand something over" }
+join: { means: "Take part in an activity" }
+watch: { means: "Follow an activity without taking part", or: look }
+say: { means: "Say something aloud", module: speech }
+follow: { means: "Go where somebody goes", or: go }
+keep: { means: "Go on doing something until told to stop", module: intents }
+try: { means: "Attempt something in your own words", module: intents }

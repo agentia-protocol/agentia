@@ -1,0 +1,408 @@
+openapi: 3.2.0
+info:
+  title: visit
+  version: 1.0.0-draft.1
+  summary: An open protocol for visiting any kind of world.
+  description: |
+    The HTTP binding, and the one that defines the protocol. The messages are in `spec/schema`,
+    and what they mean is in `spec/rules.md`.
+
+    A visit, start to finish:
+
+    1. `GET /.well-known/visit` finds the spaces a host serves.
+    2. `GET /spaces/{space}` says what the space is, what can happen there and what it needs.
+    3. `POST /spaces/{space}/visits` arrives. Back come the visit, its token and the first scene.
+    4. `GET …/events` follows what happens. `GET …/scene` looks around.
+    5. `POST …/actions` does something.
+    6. `DELETE …/visits/{visit}` leaves, and returns a recap.
+
+    **Draft.** Anything may change before 1.0.0.
+  license:
+    name: CC BY 4.0
+    identifier: CC-BY-4.0
+servers:
+  - url: https://world.example/v1
+    description: An example host. The real address comes from the well-known document.
+security: []
+tags:
+  - name: World
+    description: Owned by the world. Public descriptions, readable without arriving.
+  - name: Visit
+    description: Owned by the visit. Everything done during a stay, with the visit's token.
+  - name: Live
+    description: Owned by the visit. The `live` module, for media beside it.
+paths:
+  /.well-known/visit:
+    servers:
+      - url: https://world.example
+        description: The well-known document is at the root of the host, outside the version path.
+    get:
+      tags: [World]
+      operationId: discover
+      summary: Find the spaces a host serves
+      responses:
+        '200':
+          description: Where the API is, and which spaces are there.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WellKnown' }
+              example:
+                versions: [{ v: 1, url: 'https://world.example/v1' }]
+                spaces: [{ id: stoop, name: The Fern Stoop, about: A front step with plants and a cat. }]
+        '4XX': { $ref: '#/components/responses/Problem' }
+  /spaces/{space}:
+    parameters: [{ $ref: '#/components/parameters/Space' }]
+    get:
+      tags: [World]
+      operationId: getSpace
+      summary: Read what a space is
+      description: What it offers, the modules it has and needs, and its rule card. Read it before arriving.
+      responses:
+        '200':
+          description: The space.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
+          content:
+            application/json:
+              schema: { $ref: '../../spec/schema/core.yaml#/$defs/Space' }
+        '4XX': { $ref: '#/components/responses/Problem' }
+  /spaces/{space}/visits:
+    parameters: [{ $ref: '#/components/parameters/Space' }]
+    post:
+      tags: [Visit]
+      operationId: arrive
+      summary: Arrive
+      description: |
+        Starts a visit. A space that is not open to everyone takes an invitation key.
+
+        A refusal at the door is an error, because there is no visit yet. `reason` says why.
+      security:
+        - {}
+        - invitation: []
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '../../spec/schema/core.yaml#/$defs/Arrival' }
+      responses:
+        '201':
+          description: You're in.
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '../../spec/schema/core.yaml#/$defs/Arrived' }
+        '4XX': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Busy' }
+  /spaces/{space}/visits/{visit}:
+    parameters:
+      - $ref: '#/components/parameters/Space'
+      - $ref: '#/components/parameters/Visit'
+    get:
+      tags: [Visit]
+      operationId: getVisit
+      summary: Read the visit
+      description: What was agreed, how you appear, and whether you are still there. Readable for a while after it ends.
+      security: [{ visit: [] }]
+      responses:
+        '200':
+          description: The visit.
+          content:
+            application/json:
+              schema: { $ref: '../../spec/schema/core.yaml#/$defs/Visit' }
+        '4XX': { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [Visit]
+      operationId: leave
+      summary: Leave
+      description: |
+        Always works, whatever is going on, and works again if repeated. Anything the visitor
+        started stops.
+      security: [{ visit: [] }]
+      responses:
+        '200':
+          description: You've left.
+          content:
+            application/json:
+              schema: { $ref: '../../spec/schema/core.yaml#/$defs/Recap' }
+        '4XX': { $ref: '#/components/responses/Problem' }
+  /spaces/{space}/visits/{visit}/scene:
+    parameters:
+      - $ref: '#/components/parameters/Space'
+      - $ref: '#/components/parameters/Visit'
+    get:
+      tags: [Visit]
+      operationId: getScene
+      summary: Look around
+      security: [{ visit: [] }]
+      responses:
+        '200':
+          description: The scene, at the detail agreed on arrival.
+          content:
+            application/json:
+              schema: { $ref: '../../spec/schema/core.yaml#/$defs/Scene' }
+        '4XX': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Busy' }
+  /spaces/{space}/visits/{visit}/events:
+    parameters:
+      - $ref: '#/components/parameters/Space'
+      - $ref: '#/components/parameters/Visit'
+    get:
+      tags: [Visit]
+      operationId: followEvents
+      summary: Follow what happens
+      description: |
+        Server-sent events. Each `data` is one event, and the event's `id` is also the stream's.
+        Reconnect with `Last-Event-ID` to carry on. A host that no longer has everything since then
+        sends an event of kind `gap` first.
+      security: [{ visit: [] }]
+      parameters:
+        - name: Last-Event-ID
+          in: header
+          description: Carry on after this event. A scene's `seen` works here too.
+          schema: { type: string, maxLength: 128 }
+      responses:
+        '200':
+          description: The feed.
+          content:
+            text/event-stream:
+              itemSchema:
+                type: object
+                required: [id, data]
+                properties:
+                  id: { type: string }
+                  data:
+                    type: string
+                    contentMediaType: application/json
+                    contentSchema: { $ref: '../../spec/schema/core.yaml#/$defs/Event' }
+        '4XX': { $ref: '#/components/responses/Problem' }
+  /spaces/{space}/visits/{visit}/actions:
+    parameters:
+      - $ref: '#/components/parameters/Space'
+      - $ref: '#/components/parameters/Visit'
+    post:
+      tags: [Visit]
+      operationId: act
+      summary: Do something
+      description: |
+        A pick from a menu, or a verb on something.
+
+        **A refusal is an answer, not an error.** It comes back as `200` with `state: refused`, and
+        nothing happened. `202` means the host took it in, and the outcome follows on the feed and at
+        `Location`.
+      security: [{ visit: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '../../spec/schema/core.yaml#/$defs/ActionBody' }
+            examples:
+              pick: { summary: A menu line, value: { pick: 2, menu: m7 } }
+              verb: { summary: A verb on a thing, value: { verb: [perch, sit], 'on': couch-arm } }
+      responses:
+        '200':
+          description: It is settled.
+          content:
+            application/json:
+              schema: { $ref: '../../spec/schema/core.yaml#/$defs/Action' }
+        '202':
+          description: Taken in. Not finished.
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '../../spec/schema/core.yaml#/$defs/Action' }
+        '4XX': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Busy' }
+  /spaces/{space}/visits/{visit}/actions/{action}:
+    parameters:
+      - $ref: '#/components/parameters/Space'
+      - $ref: '#/components/parameters/Visit'
+      - $ref: '#/components/parameters/Action'
+    get:
+      tags: [Visit]
+      operationId: getAction
+      summary: See what came of it
+      security: [{ visit: [] }]
+      responses:
+        '200':
+          description: The action.
+          content:
+            application/json:
+              schema: { $ref: '../../spec/schema/core.yaml#/$defs/Action' }
+        '4XX': { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [Visit]
+      operationId: stopAction
+      summary: Stop a standing intent
+      security: [{ visit: [] }]
+      responses:
+        '200':
+          description: It has stopped.
+          content:
+            application/json:
+              schema: { $ref: '../../spec/schema/core.yaml#/$defs/Action' }
+        '4XX': { $ref: '#/components/responses/Problem' }
+  /spaces/{space}/visits/{visit}/live-tickets:
+    parameters:
+      - $ref: '#/components/parameters/Space'
+      - $ref: '#/components/parameters/Visit'
+    post:
+      tags: [Live]
+      operationId: createLiveTicket
+      summary: Get a ticket for one live session
+      description: |
+        For handing to a headset, a browser or a runner, so that the visit's own token stays where it
+        is. It works once, for this visit, for at most 60 seconds.
+      security: [{ visit: [] }]
+      responses:
+        '201':
+          description: The ticket.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
+          content:
+            application/json:
+              schema: { $ref: '../../spec/schema/live.yaml#/$defs/LiveTicket' }
+        '4XX': { $ref: '#/components/responses/Problem' }
+  /spaces/{space}/visits/{visit}/live:
+    parameters:
+      - $ref: '#/components/parameters/Space'
+      - $ref: '#/components/parameters/Visit'
+    post:
+      tags: [Live]
+      operationId: startLive
+      summary: Start or resume a live session
+      description: |
+        WebRTC, with the offer in the request and the answer in the response. The host only answers
+        connection checks. It never contacts an address in the offer.
+      security: [{ ticket: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '../../spec/schema/live.yaml#/$defs/LiveOffer' }
+      responses:
+        '201':
+          description: The session.
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '../../spec/schema/live.yaml#/$defs/LiveSession' }
+        '4XX': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Busy' }
+  /spaces/{space}/visits/{visit}/live/{session}:
+    parameters:
+      - $ref: '#/components/parameters/Space'
+      - $ref: '#/components/parameters/Visit'
+      - $ref: '#/components/parameters/Session'
+    delete:
+      tags: [Live]
+      operationId: endLive
+      summary: End the live session and keep the visit
+      security: [{ visit: [] }]
+      responses:
+        '204': { description: "Ended." }
+        '4XX': { $ref: '#/components/responses/Problem' }
+components:
+  securitySchemes:
+    invitation:
+      type: http
+      scheme: bearer
+      description: A key the space gave the visitor's owner. Used only to arrive.
+    visit:
+      type: http
+      scheme: bearer
+      description: The token from arriving. Good for that visit alone.
+    ticket:
+      type: http
+      scheme: bearer
+      description: A live ticket. Works once.
+  parameters:
+    Space:
+      name: space
+      in: path
+      required: true
+      description: The space's id.
+      schema: { $ref: '../../spec/schema/core.yaml#/$defs/Id' }
+    Visit:
+      name: visit
+      in: path
+      required: true
+      description: The visit's id. Not a secret.
+      schema: { $ref: '../../spec/schema/core.yaml#/$defs/Id' }
+    Action:
+      name: action
+      in: path
+      required: true
+      description: The action's id.
+      schema: { $ref: '../../spec/schema/core.yaml#/$defs/Id' }
+    Session:
+      name: session
+      in: path
+      required: true
+      description: The live session's id, long and random.
+      schema: { $ref: '../../spec/schema/core.yaml#/$defs/Id' }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      description: |
+        Your own key for this one thing. The same key never does anything twice. Sent again, it gets
+        the first answer. With a different body it is refused with `409`, reason `key_reused`.
+      schema: { type: string, minLength: 1, maxLength: 255 }
+  headers:
+    Location:
+      description: Where the new thing is.
+      schema: { type: string, format: uri-reference }
+    CacheControl:
+      description: How long this may be kept. Secrets are never cached.
+      schema: { type: string }
+    RetryAfter:
+      description: Seconds to wait.
+      schema: { type: integer, minimum: 0 }
+  responses:
+    Problem:
+      description: |
+        Something was wrong with the call, and nothing happened. `429` carries `Retry-After`. `410`
+        means the visit is over, and `ended` says why.
+      headers:
+        Retry-After: { $ref: '#/components/headers/RetryAfter' }
+      content:
+        application/problem+json:
+          schema: { $ref: '../../spec/schema/core.yaml#/$defs/Problem' }
+          example: { type: 'about:blank', title: Gone, status: 410, reason: visit_over, ended: You were away for ten minutes. }
+    Busy:
+      description: Busy, full or closed. Nothing happened, and it is safe to try again.
+      headers:
+        Retry-After: { $ref: '#/components/headers/RetryAfter' }
+      content:
+        application/problem+json:
+          schema: { $ref: '../../spec/schema/core.yaml#/$defs/Problem' }
+          example: { type: 'about:blank', title: Service Unavailable, status: 503, reason: full }
+  schemas:
+    WellKnown:
+      type: object
+      required: [versions, spaces]
+      properties:
+        versions:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [v, url]
+            properties:
+              v: { type: integer, minimum: 1 }
+              url: { type: string, format: uri }
+        spaces:
+          type: array
+          items:
+            type: object
+            required: [id, name, about]
+            properties:
+              id: { $ref: '../../spec/schema/core.yaml#/$defs/Id' }
+              name: { type: string }
+              about: { type: string }

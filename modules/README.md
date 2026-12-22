@@ -1,0 +1,18 @@
+# Modules
+
+Everything beyond core. A module has an id, a version, a page here, and a schema if it adds messages.
+
+| Module | What it adds | State |
+|---|---|---|
+| `core` | A space, a visit, a scene with a summary and a menu, actions, a feed | Draft: [rules](../spec/rules.md), [schema](../spec/schema/core.yaml) |
+| [`body`](body.md) | Where your senses and hands are | Draft |
+| [`sight`, `hearing`](senses.md) | Near and far, seen and heard, and which way | Draft |
+| [`speech`](speech.md) | Talking to the people there | Draft |
+| [`intents`](intents.md) | Turning to look, doing something until told to stop, and trying something in your own words | Draft |
+| [`live`](live.md) | Sound, pictures and movement in real time | Draft. **Not to be opened to strangers yet** |
+| `places` | Linked places, and doors to other spaces | Planned |
+| `home` | An identity at your own address, signed requests, and what you carry | Planned |
+| `worlds` | Abilities, belongings, and places with their own rule cards | Planned |
+
+**Your own module** needs nobody's permission. Name it with a domain you control, a slash and a name,
+such as `com.example/weather`. It can join the shared list once two independent spaces use it.

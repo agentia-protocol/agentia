@@ -1,0 +1,14 @@
+# Each of these must fail. `fails` is the keyword that must be the reason.
+- { name: A space without core, shape: core#Space, fails: required, value: { protocol: visit/1, id: x, name: X, about: x, owner: x, open: true, modules: { sight: { v: '0.1' } }, card: { appearance: 'no', conflict: none, lose: nothing, kept: nothing, content: general, watched: { by: nobody, recorded: false }, minds: [ai], outside: 'no' } } }
+- { name: A live space whose card doesn't say who listens, shape: core#Space, fails: required, value: { protocol: visit/1, id: x, name: X, about: x, owner: x, open: true, modules: { core: { v: '1.0' }, live: { v: '0.1' } }, card: { appearance: 'no', conflict: none, lose: nothing, kept: nothing, content: general, watched: { by: nobody, recorded: false }, minds: [ai], outside: 'no' } } }
+- { name: A module with a made-up short name in capitals, shape: core#Modules, fails: pattern, value: { Weather: { v: '1.0' } } }
+- { name: A pick and a verb at once, shape: core#ActionBody, fails: oneOf, value: { pick: 1, menu: m1, verb: sit } }
+- { name: A pick from no menu, shape: core#ActionBody, fails: required, value: { pick: 1 } }
+- { name: A refusal with no reason, shape: core#Action, fails: required, value: { id: a-1, state: refused, text: No. } }
+- { name: An outcome that doesn't say which action, shape: core#Event, fails: required, value: { id: e-1, kind: outcome, by: { role: host }, text: Done., state: done } }
+- { name: Words from nobody, shape: core#Event, fails: required, value: { id: e-1, kind: speech, text: Hello. } }
+- { name: An ended visit that doesn't say why, shape: core#Visit, fails: required, value: { id: v-1, state: ended, as: visitor, agreed: { core: { v: '1.0' } }, shownAs: x } }
+- { name: A model that hides whose it is, shape: live#Listening, fails: required, value: { as: model } }
+- { name: Gaze sent with a focus, shape: live#FromVisitor, fails: additionalProperties, value: { type: focus, 'on': keeper, direction: [0, 0, 1] } }
+- { name: Pupil size sent with a pose, shape: live#FromVisitor, fails: additionalProperties, value: { type: pose, n: 1, head: { at: [0, 1.6, 0], turn: [0, 0, 0, 1] }, pupil: 4.1 } }
+- { name: A gaze message, shape: live#FromVisitor, fails: oneOf, value: { type: gaze, yaw: 3, pitch: 1 } }

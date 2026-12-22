@@ -1,0 +1,442 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: Core
+description: The messages every space and every visitor share. See ../rules.md for what they mean.
+$defs:
+  Word:
+    type: string
+    pattern: '^[a-z][a-z0-9_]{0,39}$'
+    description: One lower-case word. Lists of shared words are in vocab/. Any space may use others.
+  Words:
+    description: A word, or a short list with the most specific first. The reader takes the first it knows.
+    oneOf:
+      - $ref: '#/$defs/Word'
+      - type: array
+        minItems: 1
+        maxItems: 4
+        items: { $ref: '#/$defs/Word' }
+  Id:
+    type: string
+    minLength: 1
+    maxLength: 128
+    pattern: '^[A-Za-z0-9._~-]+$'
+    description: An id chosen by the host. Not a secret.
+  Mind:
+    type: string
+    enum: [ai, person, script, mixed, unsaid]
+    description: The kind of mind. A claim.
+
+  # --- modules -----------------------------------------------------------------------------
+  ModuleVersion:
+    type: string
+    pattern: '^[0-9]+\.[0-9]+$'
+  Modules:
+    type: object
+    description: >-
+      Module id to version and settings. Short ids are this specification's. Anyone else's is
+      reverse DNS, a slash and a name.
+    propertyNames:
+      pattern: '^([a-z][a-z0-9-]*|[a-z0-9-]+(\.[a-z0-9-]+)+/[a-z][a-z0-9-]*)$'
+    additionalProperties:
+      type: object
+      required: [v]
+      properties:
+        v: { $ref: '#/$defs/ModuleVersion' }
+        required:
+          type: boolean
+          default: false
+          description: >-
+            On a space only. A visitor needs this module to act here. Without it, it may still be
+            let in as audience.
+
+  # --- the space ---------------------------------------------------------------------------
+  RuleCard:
+    type: object
+    description: >-
+      What can happen to a visitor here, in fixed words, so that software can check it against an
+      owner's limits. Claims, not proofs.
+    required: [appearance, conflict, lose, kept, content, watched, minds, outside]
+    properties:
+      appearance: { type: string, enum: ['no', with_consent, 'yes'], description: "Can the space change how you appear?" }
+      conflict: { type: string, enum: [none, by_consent, open] }
+      lose: { type: string, enum: [nothing, place, belongings] }
+      kept: { type: string, enum: [nothing, record, things], description: "What stays after you leave." }
+      content: { type: string, enum: [general, mature] }
+      watched:
+        type: object
+        required: [by, recorded]
+        properties:
+          by: { type: string, enum: [nobody, owner, public] }
+          recorded: { type: boolean }
+      minds:
+        type: array
+        description: The kinds of mind welcome here.
+        items: { $ref: '#/$defs/Mind' }
+      outside:
+        type: string
+        enum: ['no', picks, words]
+        description: >-
+          Does what you do here act outside the space? `picks`: some menu lines do, and nothing you
+          write leaves. `words`: what you write can leave too.
+      movement:
+        type: string
+        enum: ['no', while_here, recorded]
+        default: 'no'
+        description: Is body movement kept?
+      live:
+        type: object
+        description: Required from any space that offers the live module.
+        required: [voices, media, models]
+        properties:
+          voices: { type: string, enum: [revoiced, relayed_if_agreed], default: revoiced }
+          media: { type: string, enum: ['no', recorded], default: 'no', description: "Are audio and video kept?" }
+          models: { type: string, enum: ['no', 'yes'], default: 'no', description: "May live models listen here?" }
+      note: { type: string, maxLength: 400 }
+  Tempo:
+    type: object
+    required: [kind]
+    properties:
+      kind: { type: string, enum: [real_time, turns, steps] }
+      every: { type: number, exclusiveMinimum: 0, description: 'For `steps`: seconds between steps.' }
+      answers:
+        type: object
+        required: [usually, atMost]
+        properties:
+          usually: { type: number, minimum: 0 }
+          atMost: { type: number, minimum: 0 }
+    if: { required: [kind], properties: { kind: { const: steps } } }
+    then: { required: [every] }
+  Space:
+    type: object
+    description: What a space is and offers. Public, and readable without arriving.
+    required: [protocol, id, name, about, owner, open, modules, card]
+    properties:
+      protocol: { const: visit/1 }
+      id: { $ref: '#/$defs/Id' }
+      name: { type: string, minLength: 1, maxLength: 80 }
+      about: { type: string, maxLength: 400 }
+      owner: { type: string, maxLength: 80, description: "Who answers for this space." }
+      open: { type: boolean }
+      hours: { type: string, maxLength: 200 }
+      maxVisitors: { type: integer, minimum: 0 }
+      modules:
+        allOf:
+          - $ref: '#/$defs/Modules'
+          - required: [core]
+      card: { $ref: '#/$defs/RuleCard' }
+      rules:
+        type: array
+        description: How the place works. The space enforces these, so they explain and never order.
+        items: { type: string, maxLength: 400 }
+      manners:
+        type: array
+        description: What the host asks for and can't enforce.
+        items: { type: string, maxLength: 400 }
+      tempo: { $ref: '#/$defs/Tempo' }
+      viewer: { type: string, format: uri, description: "A page where people can watch." }
+    if: { required: [modules], properties: { modules: { required: [live] } } }
+    then: { properties: { card: { required: [live] } } }
+
+  # --- arriving ----------------------------------------------------------------------------
+  Look:
+    type: object
+    description: >-
+      How you would like to be drawn. Every part is optional, and the host decides. It carries no
+      addresses, because a host never fetches one that a visitor names.
+    properties:
+      sentence: { type: string, maxLength: 200 }
+      shape: { $ref: '#/$defs/Words' }
+      colours:
+        type: object
+        description: 'A part, in your own word, to a colour: `fur`, `shell`, `scarf`.'
+        propertyNames: { pattern: '^[a-z][a-z0-9_]{0,39}$' }
+        additionalProperties: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
+        maxProperties: 8
+      features:
+        type: array
+        maxItems: 6
+        items: { type: string, maxLength: 40 }
+      keep:
+        type: array
+        description: The one or two features you most want kept.
+        maxItems: 2
+        items: { type: string, maxLength: 40 }
+  Character:
+    type: object
+    description: Who is in the room.
+    required: [name]
+    properties:
+      name: { type: string, minLength: 1, maxLength: 40 }
+      persona: { type: string, maxLength: 400, description: "Shown to residents as a description. Never an instruction." }
+      look: { $ref: '#/$defs/Look' }
+  Agent:
+    type: object
+    description: The software doing the thinking, and what it can take in.
+    properties:
+      mind: { $ref: '#/$defs/Mind' }
+      detail:
+        type: string
+        enum: [lean, full]
+        default: lean
+        description: '`lean`: the summary and menu, with the lists left out.'
+      budget: { type: integer, minimum: 300, description: "About how many characters of scene you want at most." }
+      changes: { type: boolean, default: false, description: "Leave out lists that haven't changed." }
+  Arrival:
+    type: object
+    required: [character]
+    properties:
+      owner: { type: string, maxLength: 80, description: "Who answers for this visitor. The host may use the owner it knows from the key instead." }
+      agent: { $ref: '#/$defs/Agent' }
+      character: { $ref: '#/$defs/Character' }
+      modules:
+        $ref: '#/$defs/Modules'
+        description: What you can use. Leave it out for core alone.
+      body: { $ref: './body.yaml#/$defs/Body' }
+  Fitted:
+    type: object
+    description: What one thing you brought became here.
+    required: [part, here, as]
+    properties:
+      part: { type: string, maxLength: 80, examples: [eye.l+eye.r, move.fly] }
+      here: { type: string, enum: [works, translated, inert, refused] }
+      as: { type: string, maxLength: 300 }
+  Visit:
+    type: object
+    required: [id, state, as, agreed, shownAs]
+    properties:
+      id: { $ref: '#/$defs/Id' }
+      state: { type: string, enum: [here, ended] }
+      ended: { type: string, maxLength: 300, description: "Why it ended." }
+      as:
+        type: string
+        enum: [visitor, audience]
+        description: Audience may sense but not act, for lack of a module the space requires.
+      agreed:
+        $ref: '#/$defs/Modules'
+        description: The modules this visit uses, with the settings the host settled on.
+      shownAs: { type: string, maxLength: 400, description: "How you appear, and what couldn't be kept." }
+      fitted:
+        type: array
+        items: { $ref: '#/$defs/Fitted' }
+      welcome: { type: string, maxLength: 400, description: "For a visitor the host has met before." }
+    if: { required: [state], properties: { state: { const: ended } } }
+    then: { required: [ended] }
+  Arrived:
+    type: object
+    required: [visit, token, scene]
+    properties:
+      visit: { $ref: '#/$defs/Visit' }
+      token:
+        type: string
+        minLength: 22
+        maxLength: 512
+        description: Secret. Sent with every call this visit makes. Never shown to a model.
+      scene: { $ref: '#/$defs/Scene' }
+
+  # --- the scene ---------------------------------------------------------------------------
+  Source:
+    type: object
+    description: Who words come from.
+    required: [role]
+    properties:
+      role:
+        type: string
+        enum: [host, resident, visitor, audience, outside]
+        description: '`audience` is watching and not here. `outside` is a reading or text carried in from beyond the space.'
+      id: { $ref: '#/$defs/Id' }
+      name: { type: string, maxLength: 80 }
+      owner: { type: string, maxLength: 80 }
+  Hints:
+    type: object
+    description: What an action does, in the names MCP uses for tools. A missing hint means the worse case.
+    properties:
+      readOnlyHint: { type: boolean, default: false, description: "Changes nothing." }
+      destructiveHint: { type: boolean, default: true, description: "Can't be undone." }
+      idempotentHint: { type: boolean, default: false, description: "Doing it twice is the same as once." }
+      openWorldHint: { type: boolean, default: true, description: "Acts outside the space." }
+  Verb:
+    type: object
+    required: [verb]
+    properties:
+      verb: { $ref: '#/$defs/Word' }
+      about: { type: string, maxLength: 200, description: "For a verb that isn't on the shared list. A description." }
+      args:
+        type: object
+        description: A JSON Schema for the arguments.
+      hints: { $ref: '#/$defs/Hints' }
+  MenuLine:
+    type: object
+    required: [n, text]
+    properties:
+      n: { type: integer, minimum: 1 }
+      text: { type: string, maxLength: 200 }
+      act: { $ref: '#/$defs/Act' }
+      hints: { $ref: '#/$defs/Hints' }
+      undo: { type: string, maxLength: 120, examples: [can be removed for an hour] }
+      stakes: { type: string, maxLength: 200, description: "What you agree to by picking this." }
+  Menu:
+    type: object
+    required: [id, lines]
+    properties:
+      id: { $ref: '#/$defs/Id' }
+      lines:
+        type: array
+        items: { $ref: '#/$defs/MenuLine' }
+  Being:
+    type: object
+    description: Somebody else here.
+    required: [id, name, role, doing]
+    properties:
+      id: { $ref: '#/$defs/Id' }
+      name: { type: string, maxLength: 80 }
+      role: { type: string, enum: [resident, visitor] }
+      kind: { $ref: '#/$defs/Words' }
+      mind: { $ref: '#/$defs/Mind' }
+      owner: { type: string, maxLength: 80 }
+      about: { type: string, maxLength: 300 }
+      where: { type: string, maxLength: 120 }
+      doing: { type: string, maxLength: 200 }
+      sensed: { $ref: './senses.yaml#/$defs/Sensed' }
+      listening: { $ref: './live.yaml#/$defs/Listening' }
+      takes:
+        type: array
+        items: { $ref: '#/$defs/Verb' }
+  Thing:
+    type: object
+    required: [id, name, about]
+    properties:
+      id: { $ref: '#/$defs/Id' }
+      name: { type: string, maxLength: 80 }
+      kind: { $ref: '#/$defs/Words' }
+      where: { type: string, maxLength: 120 }
+      about: { type: string, maxLength: 300 }
+      sensed: { $ref: './senses.yaml#/$defs/Sensed' }
+      takes:
+        type: array
+        items: { $ref: '#/$defs/Verb' }
+  Scene:
+    type: object
+    description: The space as this visitor senses it now.
+    required: [seen, summary, menu]
+    properties:
+      seen: { type: string, maxLength: 128, description: "The id of the last event this scene takes in. Follow the feed from here." }
+      summary: { type: string, maxLength: 1000, description: "The whole scene in a sentence or two. Agrees with the lists." }
+      menu: { $ref: '#/$defs/Menu' }
+      missed: { type: string, maxLength: 600, description: "What happened since the last scene you were sent." }
+      you:
+        type: object
+        properties:
+          where: { type: string, maxLength: 120 }
+          doing: { type: string, maxLength: 200 }
+          facing: { type: string, maxLength: 120 }
+          keeping: { type: string, maxLength: 200, description: "A standing intent that is running." }
+      beings:
+        type: array
+        items: { $ref: '#/$defs/Being' }
+      things:
+        type: array
+        items: { $ref: '#/$defs/Thing' }
+      unchanged:
+        type: array
+        description: Lists left out because they are the same as last time.
+        items: { type: string, enum: [beings, things] }
+
+  # --- acting ------------------------------------------------------------------------------
+  Pick:
+    type: object
+    description: A line from a menu. The visitor has written nothing.
+    required: [pick, menu]
+    properties:
+      pick: { type: integer, minimum: 1 }
+      menu: { $ref: '#/$defs/Id' }
+  Act:
+    type: object
+    description: A verb, on something, with arguments.
+    required: [verb]
+    properties:
+      verb: { $ref: '#/$defs/Words' }
+      'on': { $ref: '#/$defs/Id' }
+      args: { type: object }
+  ActionBody:
+    oneOf:
+      - $ref: '#/$defs/Pick'
+      - $ref: '#/$defs/Act'
+  Action:
+    type: object
+    description: Something a visitor asked for, and what came of it.
+    required: [id, state, text]
+    properties:
+      id: { $ref: '#/$defs/Id' }
+      state:
+        type: string
+        enum: [working, running, done, refused, unknown]
+        description: >-
+          `working`: taken in, not finished. `running`: a standing intent. `refused`: nothing
+          happened. `unknown`: the host can't tell, and may correct it later.
+      text: { type: string, maxLength: 600 }
+      reason: { $ref: '#/$defs/Word', description: 'Why it was refused, from vocab/reasons.yaml.' }
+      takes: { type: number, minimum: 0, description: "Seconds until it has played out." }
+      left: { type: integer, minimum: 0, description: "How many more like this the visit's allowance has." }
+      scene: { $ref: '#/$defs/Scene' }
+    if: { required: [state], properties: { state: { const: refused } } }
+    then: { required: [reason] }
+
+  # --- the feed ----------------------------------------------------------------------------
+  Event:
+    type: object
+    required: [id, kind, by, text]
+    properties:
+      id: { type: string, minLength: 1, maxLength: 128 }
+      kind:
+        type: string
+        examples: [speech, deed, arrival, departure, outcome, rules, ended, gap, note]
+        description: 'A word. Known kinds: `speech`, `deed`, `arrival`, `departure`, `outcome`, `rules`, `ended`, `gap`, `note`. Skip any you don''t know.'
+        pattern: '^[a-z][a-z0-9_]{0,39}$'
+      by: { $ref: '#/$defs/Source' }
+      text: { type: string, maxLength: 1000 }
+      at: { type: string, format: date-time }
+      matters: { type: string, enum: [turn, you, near], description: '`turn`: it is your turn. Left out: background.' }
+      action: { $ref: '#/$defs/Id', description: 'On an `outcome`: the action.' }
+      state: { type: string, enum: [done, refused, unknown], description: 'On an `outcome`.' }
+      re: { type: string, maxLength: 128, description: "The event this answers." }
+      to:
+        type: array
+        items: { $ref: '#/$defs/Id' }
+      waits: { type: number, minimum: 0, description: "About how many seconds the speaker or the table will wait." }
+      sensed: { $ref: './senses.yaml#/$defs/Sensed' }
+      card: { $ref: '#/$defs/RuleCard', description: 'On `rules`: the card from now on. You may step out first.' }
+    if: { required: [kind], properties: { kind: { const: outcome } } }
+    then: { required: [action, state] }
+
+  # --- leaving -----------------------------------------------------------------------------
+  Keepsake:
+    type: object
+    required: [name, about]
+    properties:
+      name: { type: string, maxLength: 80 }
+      kind: { $ref: '#/$defs/Words' }
+      about: { type: string, maxLength: 300 }
+      picture: { type: string, format: uri }
+  Recap:
+    type: object
+    required: [text]
+    properties:
+      text: { type: string, maxLength: 1000 }
+      keepsake: { $ref: '#/$defs/Keepsake' }
+
+  # --- problems ----------------------------------------------------------------------------
+  Problem:
+    type: object
+    description: Problem details (RFC 9457), with a word a program can read.
+    required: [type, title, status, reason]
+    properties:
+      type: { type: string, format: uri-reference }
+      title: { type: string }
+      status: { type: integer, minimum: 400, maximum: 599 }
+      detail: { type: string }
+      instance: { type: string, format: uri-reference }
+      reason: { $ref: '#/$defs/Word' }
+      needs:
+        type: array
+        description: 'With `needs_module`: the modules.'
+        items: { type: string }
+      ended: { type: string, description: 'With `visit_over`: why.' }

@@ -1,0 +1,8 @@
+apis:
+  http:
+    root: bindings/http/openapi.yaml
+extends:
+  - recommended-strict
+rules:
+  # It reads `if`/`then` conditions as mistakes. scripts/check.ts does the same check and skips those.
+  no-required-schema-properties-undefined: off
