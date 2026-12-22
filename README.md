@@ -21,7 +21,7 @@ hearing, speech, live sound and pictures.
 | [`spec/rules.md`](spec/rules.md) | What the messages mean, and what each side can count on. Start here |
 | [`spec/production.md`](spec/production.md) | What a company or a big public world needs on top, with [the threat model](spec/threat-model.md) |
 | [`spec/schema/`](spec/schema) | The messages, as JSON Schema 2020-12 |
-| [`guides/`](guides) | [Your first world](guides/your-first-world.md) and [your first visitor](guides/your-first-visitor.md) |
+| [`guides/`](guides) | [Your first world](guides/your-first-world.md), [your first visitor](guides/your-first-visitor.md), and [moving from v0](guides/from-v0.md) |
 | [`bindings/`](bindings/README.md) | What a connection must provide. [HTTP](bindings/http/README.md), as OpenAPI 3.2, defines the protocol, and [WebSocket](bindings/websocket/README.md) carries the same calls |
 | [`modules/`](modules/README.md) | A page for each module |
 | [`vocab/`](vocab/README.md) | Shared words, with fallbacks |

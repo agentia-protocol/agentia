@@ -193,7 +193,8 @@ export const checks: Record<string, Check> = {
     t.expect(new Set(got.map((r) => r.body.id)).size === 1, 'the same key gave a second action');
     if (!talk || typeof got[0]!.body.remainingAllowance !== 'number') return;
     const next = await t.act(me, { verb: 'say', arguments: { text: 'Hello again.' } }, longKey());
-    t.expect(next.body.remainingAllowance === got[0]!.body.remainingAllowance - 1, 'sending the same key again used up more of the allowance');
+    // (one line at most: a world may let a line go free, say when nobody heard it)
+    t.expect(next.body.remainingAllowance >= got[0]!.body.remainingAllowance - 1, 'sending the same key again used up more of the allowance');
   },
   async 'ACTION-4'(t: Tester) {
     const { me } = await t.arrive(); const key = longKey(); await t.act(me, { verb: 'unheard_of' }, key);

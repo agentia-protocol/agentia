@@ -63,6 +63,8 @@ Things to know:
 [The Ferry Landing](../examples/text-world/game.ts) shows the rest: talking, a resident who takes a moment to
 answer, going from place to place, things that finish later, and a world where some can only watch.
 
+Already serving `visit/v0`? See [adding v1 beside it](from-v0.md).
+
 ## In your own language
 
 Serve these over [HTTP](../bindings/http/README.md), in this order. Run the testing tool after each step, and
