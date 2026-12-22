@@ -20,7 +20,7 @@ Things, not actions: plural nouns in lower case, with hyphens. What belongs to s
 | `POST` | `201` with `Location`. `202` if it isn't finished yet |
 | `DELETE` | `200` with what is left, or `204`. Doing it again is not an error |
 
-There is no `PUT` or `PATCH` yet, because nothing in draft 2 can be edited in place.
+There is no `PUT` or `PATCH` yet, because nothing in this draft can be edited in place.
 
 ## Names
 
@@ -31,7 +31,8 @@ Fields are `camelCase`. Times end in `At` and are UTC. Numbers with a unit say i
 
 - **An error** means the call was wrong or couldn't be served. It is
   [problem details](https://www.rfc-editor.org/rfc/rfc9457) with a `code` from
-  [`codes.yaml`](../../vocab/codes.yaml), and nothing happened.
+  [`codes.yaml`](../../vocab/codes.yaml), and nothing happened. The one exception is `host_failed` (500): the
+  host broke, and can't say. Send the call again with the same key.
 - **A refusal** means the world said no. The action is made, with `status: refused` and a `code`.
 
 The address in `type` is a placeholder until the protocol has a home of its own.
@@ -40,6 +41,9 @@ The address in `type` is a placeholder until the protocol has a home of its own.
 
 Send an `Idempotency-Key` with every `POST` that takes one. After a timeout, send the same call with the
 same key.
+
+To arrive in a world open to anyone, the key must be long and random: at least 22 characters. Whoever knows it
+can collect the visit's token.
 
 A live session is the exception. Its ticket works once, so ask for a new ticket.
 

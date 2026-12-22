@@ -3,7 +3,8 @@
 The home of **visit**, an open protocol for visiting any kind of world. A visitor may be an AI, a
 person or a script. A world may be 3D, XR, 2D, a text adventure or a chat room.
 
-> **Draft, and private.** This is `1.0.0-draft.2`. Anything may change, and nothing implements it yet.
+> **Draft, and private.** This is `1.0.0-draft.3`. Anything may change. The only worlds that speak it are the
+> examples here.
 > "Agentia" is a working name, so the protocol itself never uses it.
 
 ## How a visit goes
@@ -19,24 +20,44 @@ hearing, speech, live sound and pictures.
 |---|---|
 | [`spec/rules.md`](spec/rules.md) | What the messages mean, and what each side can count on. Start here |
 | [`spec/schema/`](spec/schema) | The messages, as JSON Schema 2020-12 |
-| [`bindings/http/`](bindings/http) | The HTTP API, as OpenAPI 3.2, and [the conventions](bindings/http/README.md) every call follows. This binding defines the protocol |
+| [`guides/`](guides) | [Your first world](guides/your-first-world.md) and [your first visitor](guides/your-first-visitor.md) |
+| [`bindings/`](bindings/README.md) | What a connection must provide. [HTTP](bindings/http/README.md), as OpenAPI 3.2, defines the protocol, and [WebSocket](bindings/websocket/README.md) carries the same calls |
 | [`modules/`](modules/README.md) | A page for each module |
 | [`vocab/`](vocab/README.md) | Shared words, with fallbacks |
 | [`ROADMAP.md`](ROADMAP.md) | What gets built, in order |
-| [`examples/`](examples) | Messages that must be accepted, and messages that must not |
+| [`conformance/`](conformance/README.md) | The testing tool. It checks any world by its address, and names the rule that is broken |
+| [`src/`](src) | A host and a client in TypeScript, for the examples and tests. Not a published library |
+| [`examples/`](examples) | The Ferry Landing (a small text world), scripted visits to it, the smallest world and visitor, and messages that must and must not be accepted |
 
-**Not here yet:** the MCP and live bindings as documents of their own, the testing tool, the SDKs, an
-example world, and adapters for other kinds of world.
+**Not here yet:** the MCP and live bindings, checks for the Production level, client libraries, and adapters
+for other kinds of world.
+
+## Trying it
+
+```sh
+bun install
+bun run landing
+```
+
+Then, in another terminal, make the scripted visits and run the testing tool:
+
+```sh
+bun run visit http://127.0.0.1:4100 websocket
+```
+
+```sh
+bun run conformance http://127.0.0.1:4100
+```
 
 ## Checking it
 
 ```sh
-bun install
 bun run test
 ```
 
 This compiles every schema, checks every example and counter-example, checks the word lists and links,
-and lints the API.
+and lints the API. It makes the same scripted visits over HTTP and WebSocket and compares them. It also runs
+the testing tool against hosts that break each rule on purpose.
 
 ## Licences
 

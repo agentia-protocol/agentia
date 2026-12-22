@@ -1,0 +1,62 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: WebSocket
+description: What goes over a WebSocket. See ../../bindings/websocket/README.md.
+$defs:
+  Call:
+    type: object
+    description: One call, the same as over HTTP.
+    required: [type, id, operation]
+    properties:
+      type: { const: call }
+      id: { type: string, minLength: 1, maxLength: 64, description: "Yours, to match the reply to the call." }
+      operation: { type: string, maxLength: 64, examples: [createVisit, getScene, createAction], description: "An `operationId` from the HTTP API." }
+      path:
+        type: object
+        description: What HTTP has in the address.
+        properties:
+          world: { $ref: './core.yaml#/$defs/Id' }
+          visit: { $ref: './core.yaml#/$defs/Id' }
+          action: { $ref: './core.yaml#/$defs/Id' }
+      query:
+        type: object
+        properties:
+          cursor: { type: string, maxLength: 512 }
+          limit: { type: integer, minimum: 1, maximum: 100 }
+      credential: { type: string, maxLength: 512, description: "What HTTP has in `Authorization`, without the word Bearer." }
+      idempotencyKey: { type: string, minLength: 1, maxLength: 255 }
+      follow: { type: boolean, default: false, description: "On `listEvents`: keep sending events as they happen." }
+      body: true
+  Reply:
+    type: object
+    required: [type, id, status, requestId]
+    properties:
+      type: { const: reply }
+      id: { type: string, description: "The call's." }
+      status: { type: integer, minimum: 200, maximum: 599, description: "The status HTTP would have given." }
+      requestId: { type: string, maxLength: 128 }
+      location: { type: string, format: uri-reference }
+      retryAfterSeconds: { type: integer, minimum: 0 }
+      body: { description: "The body HTTP would have given. On an error, the problem details." }
+  EventMessage:
+    type: object
+    required: [type, callId, event]
+    properties:
+      type: { const: event }
+      callId: { type: string, description: "The `listEvents` call it belongs to." }
+      event: { $ref: './core.yaml#/$defs/Event' }
+  Unfollow:
+    type: object
+    description: Stop sending events for a call. The visit goes on.
+    required: [type, callId]
+    properties:
+      type: { const: unfollow }
+      callId: { type: string, maxLength: 64 }
+  FollowEnded:
+    type: object
+    description: No more events will come for this call, because the visit is over.
+    required: [type, callId]
+    properties:
+      type: { const: follow_ended }
+      callId: { type: string }
+  FromVisitor: { oneOf: [{ $ref: '#/$defs/Call' }, { $ref: '#/$defs/Unfollow' }] }
+  FromHost: { oneOf: [{ $ref: '#/$defs/Reply' }, { $ref: '#/$defs/EventMessage' }, { $ref: '#/$defs/FollowEnded' }] }

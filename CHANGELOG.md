@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.0.0-draft.3 (2026-12-21)
+
+The first draft with something running on it.
+
+- **A host, a text world and a scripted visitor**, over HTTP and WebSocket.
+- **The WebSocket binding:** the same calls, keys, statuses and errors, over one open connection.
+- **What any connection must provide** is written down, in `bindings/README.md`.
+- **Every rule has a number**, and says whether the tool or a person checks it.
+- **The testing tool**, at Basic, for `core`, `speech` and `intents`.
+- **Two guides:** your first world, and your first visitor.
+
+What changed in the messages:
+
+- A world says who may arrive: `access` is `anyone` or `invitation`.
+- An empty menu must say why, in `emptyReason`. Audience gets one, in place of things it can't do.
+- A host must never offer something from a module the visitor doesn't have.
+- A retry key belongs to the invitation it came with. In a world open to anyone, a key for arriving must be at
+  least 22 characters, because a guessed one would hand over the visit.
+- `thinking` events, while somebody works out an answer.
+- New codes: `host_failed` (500), for a host that broke and can't say what happened, and `method_not_allowed`.
+- Reading events as pages can carry on after any event, so polling works.
+- Two rules: a visitor travels light, and residents hold no secrets.
+
 ## 1.0.0-draft.2 (2026-12-21)
 
 The same protocol, with the shape and names of an API that other people can build on. Nothing implemented

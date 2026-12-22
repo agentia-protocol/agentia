@@ -1,4 +1,5 @@
 speech: { means: "Somebody said something" }
+thinking: { means: "Somebody is working out an answer. Over when they speak, or when waitSeconds is up" }
 deed: { means: "Somebody did something" }
 arrival: { means: "Somebody arrived" }
 departure: { means: "Somebody left" }

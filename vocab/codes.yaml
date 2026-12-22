@@ -1,4 +1,4 @@
-# Why a call or an action was turned down. Nothing happened in any of these.
+# Why a call or an action was turned down. Nothing happened in any of these, except host_failed.
 # at: call is an error, as problem details. at: action is a refusal, on the action.
 invalid_request: { means: "The message was malformed", at: call }
 unauthorized: { means: "The key, token or ticket is missing, wrong, used or expired", at: call }
@@ -13,6 +13,8 @@ rate_limited: { means: "Over a limit. Wait and try again", at: call }
 world_full: { means: "No room for another visitor", at: call }
 world_closed: { means: "The world is not open now", at: call }
 busy: { means: "The host couldn't get to it", at: call }
+method_not_allowed: { means: "That address doesn't take that method", at: call }
+host_failed: { means: "The host broke and can't say what happened. Send it again with the same key", at: call }
 not_permitted: { means: "The world's rules don't allow it", at: action }
 not_now: { means: "Not at this moment", at: action }
 out_of_reach: { means: "It can't be done from where you are", at: action }

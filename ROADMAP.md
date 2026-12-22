@@ -11,8 +11,8 @@ it belongs to that world.
 | | Milestone | Status |
 |---|---|---|
 | 0 | The first draft | ✅ Done 2026-12-21: `1.0.0-draft.2` |
-| 1 | First visits | ⬜ Next |
-| 2 | A world we didn't build | ⬜ |
+| 1 | First visits | ✅ Done 2026-12-21: `1.0.0-draft.3` |
+| 2 | A world we didn't build | ⬜ Next |
 | 3 | AI visitors | ⬜ |
 | 4 | Live | ⬜ |
 | 5 | Carrying things between worlds | ⬜ |
@@ -43,27 +43,26 @@ them.
 
 ## 1. First visits
 
-A small text adventure and a scripted visitor, with no AI model.
+✅ **Done 2026-12-21**, as `1.0.0-draft.3`. A small text adventure, the Ferry Landing, and a scripted visitor,
+with no AI model.
 
-- **Five fixes to the draft.** Two are done, in draft 2: the idle limit is a number
-  (`idleTimeoutSeconds`), and leaving a visit that has already ended returns the recap again. Left:
-  - Tie retry keys to the invitation, and require long random ones in open worlds. Today a guessed key
-    could hand over somebody's visit.
-  - Give watchers an empty menu that says why. Today they must be offered something they can't do.
-  - Never offer something from a module the visitor doesn't have.
-- **What any connection must provide:** ask and answer; events in order; newest wins, for movement; and
-  media. HTTP is always offered. WebSocket carries the same messages.
-- **Speech, finished** (from C11): a sign that somebody is thinking about an answer. Typed and attributed
-  words, the allowance, replies and waiting times are in the draft already.
-- **Two rules to write down** (from C11): a visitor travels light, bringing nothing private with it, and
-  residents hold no secrets.
-- **Numbered rules**, so a test, an error or an argument can point at one.
-- **The testing tool**, at Basic. It checks any world by its address, one module at a time, and names the
-  rule that failed.
-- Two short guides: your first world, and your first visitor.
+- **The five fixes to the draft.** The idle limit is a number. Leaving again returns the recap. Retry keys
+  belong to the invitation, and must be long in open worlds. Watchers get an empty menu that says why. Nothing
+  is offered from a module the visitor doesn't have.
+- **[What any connection must provide](bindings/README.md)**, and WebSocket with the same messages as HTTP.
+- **Speech, finished** (from C11): a sign that somebody is thinking about an answer.
+- **Two rules** (from C11): a visitor travels light (SAFE-6), and residents hold no secrets (SAFE-7).
+- **[Numbered rules](spec/rules.md)**, and **[the testing tool](conformance/README.md)** at Basic.
+- **Two guides:** [your first world](guides/your-first-world.md), and
+  [your first visitor](guides/your-first-visitor.md).
 
-**Done when** the text world passes at Basic, and the same scripted visits give the same results over HTTP
-and WebSocket, including retries, late picks and leaving in the middle of something.
+**How we know:** the landing passes at Basic, by day and by night. Seven scripted visits give the same results
+over HTTP and WebSocket, including retries, late picks and leaving in the middle of something. The tool
+catches a deliberately broken host for every rule it checks.
+
+**What it doesn't show:** the host, the world, the visitor and the tool were all written together, so a
+misreading they share would go unnoticed. That is what milestone 2 is for. The rules marked Review have not
+been checked by anyone else.
 
 ## 2. A world we didn't build
 

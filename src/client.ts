@@ -1,0 +1,99 @@
+/** A visitor's side of a connection: the same calls over HTTP or WebSocket. */
+import { operations } from './schemas.ts';
+import type { Call, Event, Reply } from './types.ts';
+
+export interface Connection {
+  kind: 'http' | 'websocket';
+  call(c: Call): Promise<Reply>;
+  /** Events after `cursor`, and then new ones. `done` settles when the host says there will be no more. */
+  follow(c: Call, on: (e: Event) => void): Promise<{ reply: Reply; stop: () => void; done: Promise<void> }>;
+  close(): void;
+}
+
+export async function discover(root: string): Promise<{ url: string; webSocketUrl?: string }> {
+  const r = await fetch(new URL('/.well-known/visit', root), { signal: AbortSignal.timeout(10_000) });
+  if (!r.ok) throw new Error(`${root} doesn't answer at /.well-known/visit (${r.status})`);
+  const v = ((await r.json()) as { versions: { version: string; url: string; webSocketUrl?: string }[] }).versions.find((x) => x.version === '1');
+  if (!v) throw new Error(`${root} doesn't speak version 1`);
+  return v;
+}
+
+export class HttpConnection implements Connection {
+  readonly kind = 'http';
+  readonly #open = new Set<AbortController>();
+  constructor(readonly url: string) {}
+  request(c: Call, more: Record<string, string> = {}, signal?: AbortSignal): Promise<Response> {
+    const o = operations.find((x) => x.id === c.operation);
+    if (!o) throw new Error(`no such operation: ${c.operation}`);
+    const path = o.path.replace(/\{(\w+)\}/g, (_, k: 'world' | 'visit' | 'action') => encodeURIComponent(c[k] ?? '')); const q = new URLSearchParams();
+    if (c.cursor !== undefined) q.set('cursor', c.cursor);
+    if (c.limit !== undefined) q.set('limit', String(c.limit));
+    return fetch(`${this.url}${path}${q.size ? `?${q}` : ''}`, {
+      method: o.method, signal: signal ?? AbortSignal.timeout(30_000), redirect: 'error',
+      headers: { ...(c.credential === undefined ? {} : { Authorization: `Bearer ${c.credential}` }), ...(c.idempotencyKey === undefined ? {} : { 'Idempotency-Key': c.idempotencyKey }), ...(o.method === 'POST' ? { 'Content-Type': 'application/json' } : {}), ...more },
+      ...(o.method === 'POST' ? { body: JSON.stringify(c.body ?? null) } : {}),
+    });
+  }
+  async call(c: Call): Promise<Reply> { return toReply(await this.request(c)); }
+  async follow(c: Call, on: (e: Event) => void) {
+    const stop = new AbortController(); this.#open.add(stop); const { cursor, ...rest } = c;
+    const r = await this.request(rest, { Accept: 'text/event-stream', ...(cursor === undefined ? {} : { 'Last-Event-ID': cursor }) }, stop.signal);
+    if (!r.ok) return { reply: await toReply(r), stop: () => {}, done: Promise.resolve() };
+    const done = (async () => {
+      let rest = ''; const text = new TextDecoder();
+      try {
+        for await (const chunk of r.body as unknown as AsyncIterable<Uint8Array>) {
+          rest += text.decode(chunk, { stream: true }); const parts = rest.split('\n\n'); rest = parts.pop()!;
+          for (const p of parts) { const data = p.split('\n').filter((l) => l.startsWith('data:')).map((l) => l.slice(5).trimStart()).join('\n'); if (data) on(JSON.parse(data)); }
+        }
+      } catch (e) { if (!stop.signal.aborted) throw e; }
+    })();
+    return { reply: { status: 200, requestId: r.headers.get('x-request-id') ?? '' }, stop: () => stop.abort(), done };
+  }
+  close() { for (const o of this.#open) o.abort(); }
+}
+async function toReply(r: Response): Promise<Reply> {
+  const text = await r.text(); let body: unknown; try { body = text ? JSON.parse(text) : undefined; } catch { body = text; }
+  const wait = r.headers.get('retry-after'); const location = r.headers.get('location');
+  return { status: r.status, requestId: r.headers.get('x-request-id') ?? '', body, ...(location ? { location } : {}), ...(wait === null ? {} : { retryAfterSeconds: Number(wait) }) };
+}
+
+export class WebSocketConnection implements Connection {
+  readonly kind = 'websocket';
+  #n = 0;
+  readonly #waiting = new Map<string, { ok: (r: Reply) => void; no: (e: Error) => void }>();
+  readonly #following = new Map<string, { on: (e: Event) => void; done: () => void }>();
+  private constructor(readonly ws: WebSocket) {
+    ws.onmessage = ({ data }) => {
+      const m = JSON.parse(String(data));
+      if (m.type === 'reply') { const { type: _, id, ...r } = m; this.#waiting.get(id)?.ok(r); this.#waiting.delete(id); }
+      if (m.type === 'event') this.#following.get(m.callId)?.on(m.event);
+      if (m.type === 'follow_ended') { this.#following.get(m.callId)?.done(); this.#following.delete(m.callId); }
+    };
+    ws.onclose = () => { for (const w of this.#waiting.values()) w.no(new Error('the connection closed')); for (const f of this.#following.values()) f.done(); this.#waiting.clear(); this.#following.clear(); };
+  }
+  static open(url: string): Promise<WebSocketConnection> {
+    return new Promise((ok, no) => {
+      const ws = new WebSocket(url, 'visit.1'); const late = setTimeout(() => { ws.close(); no(new Error(`${url} didn't open`)); }, 10_000);
+      ws.onopen = () => { clearTimeout(late); ok(new WebSocketConnection(ws)); };
+      ws.onerror = () => { clearTimeout(late); no(new Error(`${url} didn't open`)); };
+    });
+  }
+  #send(id: string, c: Call, follow = false): Promise<Reply> {
+    const { operation, world, visit, action, cursor, limit, ...rest } = c;
+    return new Promise((ok, no) => {
+      const late = setTimeout(() => { this.#waiting.delete(id); no(new Error(`${operation} got no reply`)); }, 30_000);
+      this.#waiting.set(id, { ok: (r) => { clearTimeout(late); ok(r); }, no: (e) => { clearTimeout(late); no(e); } });
+      this.ws.send(JSON.stringify({ type: 'call', id, operation, path: { world, visit, action }, query: { cursor, limit }, ...(follow ? { follow } : {}), ...rest }));
+    });
+  }
+  call(c: Call) { return this.#send(String(++this.#n), c); }
+  async follow(c: Call, on: (e: Event) => void) {
+    const id = String(++this.#n); let end = () => {}; const done = new Promise<void>((ok) => { end = ok; });
+    this.#following.set(id, { on, done: end });
+    const reply = await this.#send(id, c, true);
+    if (reply.status !== 200) { this.#following.delete(id); end(); }
+    return { reply, stop: () => { this.#following.delete(id); if (this.ws.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ type: 'unfollow', callId: id })); end(); }, done };
+  }
+  close() { this.ws.close(); }
+}

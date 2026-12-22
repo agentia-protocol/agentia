@@ -8,6 +8,7 @@
     description: A front step with plants and a cat.
     owner: Example
     open: true
+    access: anyone
     idleTimeoutSeconds: 600
     modules: { core: { version: '1.0' } }
     ruleCard: { appearanceChanges: never, conflict: none, atStake: nothing, retention: nothing, contentRating: general, audience: { access: none, recorded: false }, allowedMinds: [ai, person, script], externalEffects: none }
@@ -20,6 +21,7 @@
     description: A round room with a lamp, a spiral stair and a view of the sea.
     owner: Example
     open: true
+    access: invitation
     maxVisitors: 4
     idleTimeoutSeconds: 600
     maxVisitSeconds: 7200
@@ -108,6 +110,12 @@
 - name: A visit that ran out
   shape: core#Visit
   value: { id: vis_82, worldId: lighthouse, status: ended, role: visitor, characterName: Pebble, modules: { core: { version: '1.0' } }, appearance: A small round stone., createdAt: '2026-12-22T02:40:11Z', endedAt: '2026-12-22T02:50:11Z', endReason: idle_timeout }
+- name: A menu for somebody who can only watch
+  shape: core#Menu
+  value: { id: menu_2, items: [], emptyReason: You're here to watch. Acting needs the body module. }
+- name: Somebody is thinking
+  shape: core#Event
+  value: { id: evt_1041, type: thinking, source: { role: resident, id: keeper, name: The keeper }, text: The keeper is thinking., createdAt: '2026-12-22T02:40:11Z', inReplyTo: evt_1039, waitSeconds: 20 }
 - name: An item from a menu
   shape: core#ActionRequest
   value: { menuId: menu_1, item: 2 }

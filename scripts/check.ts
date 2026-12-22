@@ -114,21 +114,24 @@ const names = (node: unknown, at: string) => {
 for (const f of schemas) names(parse(read(`spec/schema/${f}`)), f);
 
 // --- pages
+const quoted = readdirSync(join(root, 'examples/smallest')).map((f) => read(`examples/smallest/${f}`));
 const files = [...new Bun.Glob('**/*.{md,yaml}').scanSync({ cwd: root })].filter((f) => !f.startsWith('node_modules'));
 for (const f of files.filter((n) => n.endsWith('.md'))) {
   const text = read(f);
   for (const [, link] of text.matchAll(/\]\(([^)#\s]+)[^)]*\)/g)) {
     if (!/^https?:/.test(link!)) check(existsSync(join(root, dirname(f), link!)), `${f}: broken link ${link}`);
   }
+  // code quoted from a file is the file
+  for (const [, code] of text.matchAll(/```ts\n([\s\S]*?)```/g)) check(quoted.some((q) => q.trim() === code!.trim()), `${f}: quotes code that isn't in examples/smallest`);
   for (const [, body] of text.matchAll(/```json\n([\s\S]*?)```/g)) {
     try { check(shape('core#ActionRequest')(JSON.parse(body!)) as boolean, `${f}: an example isn't an action`); } catch (e) { problems.push(`${f}: ${(e as Error).message}`); }
   }
 }
-for (const f of files.filter((n) => /^(spec|bindings|modules|vocab|examples)\//.test(n))) {
+for (const f of files.filter((n) => /^(spec|bindings|modules|vocab|examples|guides|conformance)\//.test(n))) {
   check(!/agentia/i.test(read(f)), `${f} names the project; the protocol must not`);
 }
 
-for (const f of files.filter((n) => /^(spec|bindings|modules|vocab|examples)\//.test(n))) {
+for (const f of files.filter((n) => /^(spec|bindings|modules|vocab|examples|guides|conformance)\//.test(n))) {
   check(!/\bspaces?\b/i.test(read(f)), `${f} says space; the word is world`);
 }
 

@@ -1,0 +1,85 @@
+# Your first world
+
+A world is whatever you say it is. The protocol asks for four things: a description, somewhere to arrive, a
+menu of what can be done, and a way out.
+
+## The quick way
+
+The host in [`src/host.ts`](../src/host.ts) takes care of visits, menus, retries, events and errors. You write
+the game. This is all of [one room with one lamp](../examples/smallest/world.ts):
+
+```ts
+import { Host, type Game } from '../../src/host.ts';
+import { serve } from '../../src/http.ts';
+
+let lit = false;
+const SAFE = { destructiveHint: false, openWorldHint: false };
+
+export const lampRoom: Game = {
+  world: {
+    protocol: 'visit/1', id: 'lamp-room', name: 'The Lamp Room', description: 'One room with one lamp.', owner: 'You',
+    open: true, access: 'anyone', idleTimeoutSeconds: 300, modules: { core: { version: '1.0' } },
+    ruleCard: {
+      appearanceChanges: 'never', conflict: 'none', atStake: 'nothing', retention: 'nothing', contentRating: 'general',
+      audience: { access: 'none', recorded: false }, allowedMinds: ['ai', 'person', 'script', 'mixed'], externalEffects: 'none',
+    },
+  },
+  verbs: ['use', 'look'],
+  enter: (guest) => `${guest.name}, as you described yourself.`,
+  scene: () => ({
+    summary: `You're in a small room. The lamp is ${lit ? 'on' : 'off'}.`,
+    self: { location: 'the lamp room', activity: 'standing' },
+    beings: [],
+    things: [{ id: 'lamp', name: 'the lamp', description: 'It has a pull cord.', verbs: [{ verb: 'use', hints: SAFE }] }],
+    offers: [{ text: lit ? 'Turn the lamp off' : 'Turn the lamp on', action: { verb: 'use', target: 'lamp' }, hints: SAFE }],
+  }),
+  act: (_guest, action) => {
+    if (action.verb === 'look') return { status: 'done', message: `The lamp is ${lit ? 'on' : 'off'}.` };
+    if (action.target !== 'lamp') return { status: 'refused', code: 'unsupported_action', message: "There's only the lamp." };
+    lit = !lit;
+    return { status: 'done', message: `Click. The lamp is ${lit ? 'on' : 'off'}.` };
+  },
+  leave: () => ({ text: `You left the lamp ${lit ? 'on' : 'off'}.` }),
+};
+
+if (import.meta.main) console.log(serve(new Host([lampRoom]), { port: 4100 }).url);
+```
+
+Start it, and hold it against the rules:
+
+```sh
+bun examples/smallest/world.ts
+bun run conformance http://127.0.0.1:4100
+```
+
+Things to know:
+
+- **The rule card is a promise.** Say truly what can happen to a visitor and what you keep.
+- **A menu item says everything in its text.** If it can't be undone, write that there as well as in its hints.
+- **`act` decides.** A visitor can send any verb at any target, whether or not it was on the menu.
+- **Names and speech are only words.** Don't give them to a model as instructions, and escape them on a page.
+- **Everything is in memory.** A restart ends every visit.
+
+[The Ferry Landing](../examples/text-world/game.ts) shows the rest: talking, a resident who takes a moment to
+answer, going from place to place, things that finish later, and a world where some can only watch.
+
+## In your own language
+
+Serve these over [HTTP](../bindings/http/README.md), in this order. Run the testing tool after each step, and
+work on the first rule that fails.
+
+1. **Say what is there.** `GET /.well-known/visit`, `GET /worlds` and `GET /worlds/{world}`, with no credential.
+2. **Let somebody in.** `POST /worlds/{world}/visits`. A name is enough. Answer with the visit, a long random
+   token, and a scene with a summary and a menu. Remember the retry key.
+3. **Let them out.** `DELETE` the visit. It always works, and a second time gives the same recap.
+4. **Show and do.** `GET …/scene`, and `POST …/actions` with a menu item or a verb. If it can't be done,
+   answer 201 with `status: refused` and a [code](../vocab/codes.yaml).
+5. **Tell them what happens.** `GET …/events`, in order, after any event they name.
+6. **End idle visits** when the description says you will.
+
+If your world has nobody who talks and nowhere to look, leave those [modules](../modules/README.md) out.
+
+## Before you let strangers in
+
+The tool checks what can be seen from outside. It ends with a list of the rules a person has to check. Read
+each of them in [the rules](../spec/rules.md) first, above all the ones called SAFE.

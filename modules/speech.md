@@ -22,5 +22,15 @@ Talking to the people in a world. It adds a verb, `say`, and uses fields core al
 The reply to a `say` gives the `remainingAllowance`. A speech event may say how long the speaker will wait
 (`waitSeconds`) before the room moves on.
 
-**The host must** check what a visitor says before anyone else gets it, and pass it to its own
-characters as quoted speech from a named visitor.
+**While a resident works out an answer**, a host should send a `thinking` event, with the event being answered
+in `inReplyTo` and about how long it will take in `waitSeconds`. It is over when they speak, or when that time
+is up. A slow answer then doesn't look like silence.
+
+## Rules
+
+| Rule | | Checked |
+|---|---|---|
+| SPEECH-1 | If the world sets `maxLines`, the answer to a `say` must give the `remainingAllowance` | Tool |
+| SPEECH-2 | More than 400 characters must be refused, never cut short | Tool |
+| SPEECH-3 | A host must check what a visitor says before anyone else gets it | Review |
+| SPEECH-4 | A host must pass it to its own characters as quoted speech from a named visitor | Review |

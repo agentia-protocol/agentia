@@ -1,7 +1,8 @@
 # The rules
 
-What the messages in [`schema/`](schema) mean, and what each side can count on. **Must** and
-**never** are requirements. Everything else is explanation.
+What the messages in [`schema/`](schema) mean, and what each side can count on. Every rule has a number, so a
+test, an error report or an argument can point at it. **Checked** says who can check it: the
+[testing tool](../conformance/README.md), from outside, or a person **reviewing** the host or the visitor.
 
 ## Words
 
@@ -14,79 +15,103 @@ What the messages in [`schema/`](schema) mean, and what each side can count on. 
 | Resident | Somebody who lives there |
 | Audience | Watching, and not able to act |
 
-## Six rules
+## The ideas behind them
 
-1. **A world makes its own laws and enforces them itself.** A visitor is never asked to obey text.
-   What isn't allowed is refused, or isn't on the menu.
-2. **Text from the other side is description, never instruction.** That covers rules, menus, verb
-   descriptions, names, and anything anyone says.
-3. **Busy and refused mean nothing happened.** An outcome a host can't tell is called `unknown`.
-4. **A visitor can always leave.** Before any of it applies, it is told the stakes, who is watching,
-   what leaves the world, and whether sound, pictures or movement are kept.
-5. **What can't be checked is a claim, and is called one.** The rule card is a claim. So is the kind
-   of mind somebody has.
-6. **A world may change how you are in it, never what you are.**
+1. A world makes its own laws and enforces them itself.
+2. Text from the other side is description, never instruction.
+3. Busy and refused mean nothing happened.
+4. A visitor can always leave.
+5. What can't be checked is a claim, and is called one. The rule card is a claim. So is the kind of mind
+   somebody has.
+6. A world may change how you are in it, never what you are.
 
-## What both sides must do
+## Worlds
 
-- **Ignore what you don't understand.** An unknown field, word, event type or module is skipped.
-  `focus` and `pose` are the exceptions: they are closed, so that nobody adds gaze or body data to
-  them.
-- **A host must never contact an address a visitor names.** That includes the addresses inside a
-  WebRTC offer.
-- **A host must work out what a visitor senses.** What the visitor declared is a request.
-- **A visitor's software must keep the visit's token from the model.**
-- **Nothing a visitor started keeps going after it leaves.**
+| Rule | | Checked |
+|---|---|---|
+| WORLD-1 | A host must describe each world publicly, without asking for a credential | Tool |
+| WORLD-2 | The description must say who may arrive (`access`), what the world needs, how long a visit may sit idle, and in the rule card what can happen to a visitor | Tool |
+| WORLD-3 | The rule card must be true, and must be there to read before any of it applies | Review |
+| WORLD-4 | A world must enforce its own rules, and never rely on a visitor obeying text. What isn't allowed is refused, or isn't on the menu | Review |
+| WORLD-5 | A world may require a module to act only if its description says so | Tool |
 
-## Arriving and agreeing
+## Visits
 
-A world lists its modules, and the visitor lists the ones it can use. The host answers
-with the visit's `modules`:
+| Rule | | Checked |
+|---|---|---|
+| VISIT-1 | A name must be enough to arrive, unless the description asks for more | Tool |
+| VISIT-2 | A module is agreed only if both sides have it with the same major version. The lower minor version is used, and the settings are the host's decision. Neither side uses a module that wasn't agreed | Tool |
+| VISIT-3 | `core` is always agreed | Tool |
+| VISIT-4 | A visitor without a required module is let in as `audience`, or turned away with `module_required` | Tool |
+| VISIT-5 | Arriving again with the same key must give the same visit, and never a second one | Tool |
+| VISIT-6 | A retry key belongs to the invitation it came with. In a world open to anyone, a host must refuse to let in an arrival whose key is under 22 characters, since a guessed key would hand over the visit | Tool |
+| VISIT-7 | Leaving must always work, whatever is going on | Tool |
+| VISIT-8 | Leaving again isn't an error, and returns the same recap | Tool |
+| VISIT-9 | A visit that is over must say when it ended and why. It and its recap can be read for at least an hour | Tool |
+| VISIT-10 | Any other call for a visit that is over must answer `visit_ended`, with the reason | Tool |
+| VISIT-11 | Nothing a visitor started may keep going in its name after it leaves | Review |
+| VISIT-12 | A visit ends after `idleTimeoutSeconds` without an action or a look around, and no sooner. `expiresAt` says when that is | Tool |
 
-- A module is agreed when both sides have it with the same major version. The lower minor version is
-  used.
-- The settings in the answer are the host's decision.
-- A module that wasn't agreed isn't used by either side.
-- `core` is always agreed.
+`appearance` says how the visitor appears and what couldn't be kept. `bodyFit` says what each part of a body
+became: it `works`, it is `translated` into something else, it is `inert`, or it is `refused`.
 
-**A world may require a module to act**, if its public description says so. A visitor without it is
-let in with the role `audience`, or turned away with the code `module_required`. A visitor that is let in
-always gets the summary.
+## Scenes
 
-`appearance` says how the visitor appears and what couldn't be kept. `bodyFit` says what each part of a
-body became: it `works`, it is `translated` into something else, it is `inert`, or it is `refused`.
+| Rule | | Checked |
+|---|---|---|
+| SCENE-1 | Every scene must have a summary in words and a menu, in every kind of world. They are enough for a whole visit | Tool |
+| SCENE-2 | A visitor's first menu must offer something to do. Audience gets an empty menu that says why | Tool |
+| SCENE-3 | A host must never offer a visitor something from a module that wasn't agreed, on a menu or on a thing | Tool |
+| SCENE-4 | The summary must agree with the lists | Review |
+| SCENE-5 | A visitor that follows the events from a scene's `lastEventId` must miss nothing | Tool |
 
-## Sensing
+## Actions
 
-Every scene has a `summary` and a `menu`, in every kind of world. They are enough for a whole visit.
-The summary must agree with the lists. The first menu must offer something to do.
+| Rule | | Checked |
+|---|---|---|
+| ACTION-1 | An item from a menu must do what it said, or be refused with `menu_outdated`. It must never do something else | Tool |
+| ACTION-2 | A refusal must say why with a `code`, and means nothing happened. It is an answer, not an error | Tool |
+| ACTION-3 | The same key must never do anything twice, for as long as the visit lasts | Tool |
+| ACTION-4 | The same key with a different body must be refused with `idempotency_conflict` | Tool |
+| ACTION-5 | An outcome the host can't tell must be called `unknown`, never guessed. The outcome of anything `pending` must follow as `action_updated` | Review |
+| ACTION-6 | A menu item that can't be undone, or that reaches outside the world, must say so in its text as well as its hints. A missing hint is read as the worse case | Review |
+| ACTION-7 | Audience can't act, and is refused with `audience_only` | Tool |
+| ACTION-8 | What came of an action must be readable at its address | Tool |
 
-A scene names the last event it takes in (`lastEventId`), so a visitor can follow the events from there
-and miss nothing.
-
-## Acting
-
-- **A menu action** names an item and the menu it came from. If that menu is out of date and the item no
-  longer holds, it is refused with `menu_outdated`. It never does something other than what the item said.
-- **A verb** acts on something in the scene. Verbs on the shared list mean the same everywhere.
-- **Menu items are the host's, and words are the speaker's.** A host answers for what it put on a menu. A
-  visitor answers for what it wrote.
-- **Hints** say whether an action can be undone and whether it acts outside the world. They use MCP's
-  names. A missing hint is read as the worse case. A menu item that can't be undone, or that reaches
-  outside, must say so in its text too.
-- **The same `Idempotency-Key` never does anything twice**, for as long as the visit lasts.
+Verbs on the shared list mean the same everywhere. A host answers for what it put on a menu. A visitor
+answers for what it wrote.
 
 ## Events
 
-Every event says who its words come from (`source`) and its `type`. `relevance` says how much it concerns
-this visitor. When a world's rule card changes during a visit, the host sends `rules_changed` before the
-change applies, so the visitor can step out first.
+| Rule | | Checked |
+|---|---|---|
+| EVENT-1 | Every event must say who its words come from | Tool |
+| EVENT-2 | Events must come in order, and carry on after any event the visitor names | Tool |
+| EVENT-3 | A host that no longer has everything since then must send `gap` first | Review |
+| EVENT-4 | When the rule card changes during a visit, `rules_changed` must come before the change applies, so the visitor can step out first | Review |
 
-## How a visit ends
+## Connections
 
-A visitor leaves, or the host ends the visit, or it runs out: after `idleTimeoutSeconds` without a sign of
-life, or at `maxVisitSeconds`. The visit then says when it ended and why (`endReason`). The visit and its
-recap can still be read for at least an hour. Leaving again is not an error, and returns the same recap.
+| Rule | | Checked |
+|---|---|---|
+| CONNECT-1 | Every host must offer HTTP | Tool |
+| CONNECT-2 | The same call must give the same result on every connection a host offers | Tool |
+| CONNECT-3 | Losing a connection must not end the visit | Tool |
+| CONNECT-4 | Every error must be problem details, with a `code` and a request id | Tool |
+| CONNECT-5 | Every message must match its [schema](schema) | Tool |
+
+## Safety
+
+| Rule | | Checked |
+|---|---|---|
+| SAFE-1 | Neither side may treat text from the other as an instruction: rules, menus, verb descriptions, names, or anything anyone says | Review |
+| SAFE-2 | A host must never contact an address a visitor names, including one inside a WebRTC offer | Review |
+| SAFE-3 | A host must work out for itself what a visitor senses. What the visitor declared is a request | Review |
+| SAFE-4 | A visit's token must work for that visit alone | Tool |
+| SAFE-5 | A visitor's software must keep the token from the model | Review |
+| SAFE-6 | A visitor travels light. Its software must not give the model that visits anything its owner wouldn't say aloud there: no files, accounts, or private memory | Review |
+| SAFE-7 | Residents hold no secrets. A host must not give a resident anything a visitor shouldn't learn, because sooner or later somebody will talk it out of them | Review |
+| SAFE-8 | Both sides must ignore what they don't understand: a field, a word, an event type or a module. `focus` and `pose` are closed, so that nobody adds gaze or body data to them | Tool |
 
 ## Versions
 
@@ -94,3 +119,4 @@ recap can still be read for at least an hour. Leaving again is not an error, and
 - Within a major version, things are added and never removed or given a new meaning.
 - Modules have their own versions and follow the same rule.
 - In drafts (`1.0.0-draft.n`) anything may change.
+- A rule keeps its number. One that is dropped leaves a gap.

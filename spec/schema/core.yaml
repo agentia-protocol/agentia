@@ -124,14 +124,15 @@ $defs:
   World:
     type: object
     description: What a world is and offers. Public, and readable without arriving.
-    required: [protocol, id, name, description, owner, open, idleTimeoutSeconds, modules, ruleCard]
+    required: [protocol, id, name, description, owner, open, access, idleTimeoutSeconds, modules, ruleCard]
     properties:
       protocol: { const: visit/1 }
       id: { $ref: '#/$defs/Id' }
       name: { type: string, minLength: 1, maxLength: 80 }
       description: { type: string, maxLength: 400 }
       owner: { type: string, maxLength: 80, description: "Who answers for this world." }
-      open: { type: boolean }
+      open: { type: boolean, description: "Is it open now?" }
+      access: { type: string, enum: [anyone, invitation], description: "Who may arrive." }
       openingHours: { type: string, maxLength: 200 }
       maxVisitors: { type: integer, minimum: 0 }
       idleTimeoutSeconds: { type: integer, minimum: 1, description: "A visit ends after this long without an action or a call to look around." }
@@ -302,6 +303,9 @@ $defs:
       items:
         type: array
         items: { $ref: '#/$defs/MenuItem' }
+      emptyReason: { type: string, maxLength: 200, description: "Why there is nothing to do. Required when there are no items." }
+    if: { properties: { items: { maxItems: 0 } } }
+    then: { required: [emptyReason] }
   Being:
     type: object
     description: Somebody else here.
@@ -417,7 +421,7 @@ $defs:
       type:
         type: string
         pattern: '^[a-z][a-z0-9_]{0,39}$'
-        examples: [speech, deed, arrival, departure, action_updated, rules_changed, visit_ended, gap, note]
+        examples: [speech, thinking, deed, arrival, departure, action_updated, rules_changed, visit_ended, gap, note]
         description: From vocab/events.yaml, or the world's own. Skip any you don't know.
       source: { $ref: '#/$defs/Source' }
       text: { type: string, maxLength: 1000 }
@@ -427,7 +431,7 @@ $defs:
         type: array
         items: { $ref: '#/$defs/Id' }
       inReplyTo: { type: string, maxLength: 128, description: "The event this answers." }
-      waitSeconds: { type: number, minimum: 0, description: "About how long the speaker or the table will wait." }
+      waitSeconds: { type: number, minimum: 0, description: "On `speech`: about how long the speaker will wait for an answer. On `thinking`: about how long the answer will take." }
       perception: { $ref: './senses.yaml#/$defs/Perception' }
       actionId: { $ref: '#/$defs/Id', description: "On `action_updated`." }
       actionStatus: { type: string, enum: [done, stopped, refused, unknown], description: "On `action_updated`." }

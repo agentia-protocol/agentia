@@ -1,7 +1,7 @@
 openapi: 3.2.0
 info:
   title: visit
-  version: 1.0.0-draft.2
+  version: 1.0.0-draft.3
   summary: An open protocol for visiting any kind of world.
   description: |
     The HTTP binding, and the one that defines the protocol. The messages are in `spec/schema`, what
@@ -64,6 +64,7 @@ paths:
               schema: { $ref: '#/components/schemas/Discovery' }
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/HostFailed' }
   /worlds:
     get:
       tags: [Worlds]
@@ -93,6 +94,7 @@ paths:
         '304': { $ref: '#/components/responses/NotModified' }
         '400': { $ref: '#/components/responses/InvalidRequest' }
         '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/HostFailed' }
         '503': { $ref: '#/components/responses/Unavailable' }
   /worlds/{world}:
     parameters:
@@ -123,6 +125,7 @@ paths:
         '304': { $ref: '#/components/responses/NotModified' }
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/HostFailed' }
         '503': { $ref: '#/components/responses/Unavailable' }
   /worlds/{world}/visits:
     parameters:
@@ -155,6 +158,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/HostFailed' }
         '503': { $ref: '#/components/responses/Unavailable' }
     post:
       tags: [Visits]
@@ -192,6 +196,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/HostFailed' }
         '503': { $ref: '#/components/responses/Unavailable' }
   /worlds/{world}/visits/{visit}:
     parameters:
@@ -220,6 +225,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/HostFailed' }
     delete:
       tags: [Visits]
       operationId: endVisit
@@ -242,6 +248,7 @@ paths:
               schema: { $ref: '../../spec/schema/core.yaml#/$defs/Recap' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/HostFailed' }
   /worlds/{world}/visits/{visit}/recap:
     parameters:
       - $ref: '#/components/parameters/World'
@@ -270,6 +277,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/HostFailed' }
   /worlds/{world}/visits/{visit}/scene:
     parameters:
       - $ref: '#/components/parameters/World'
@@ -296,6 +304,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '410': { $ref: '#/components/responses/Gone' }
         '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/HostFailed' }
         '503': { $ref: '#/components/responses/Unavailable' }
   /worlds/{world}/visits/{visit}/events:
     parameters:
@@ -310,14 +319,15 @@ paths:
 
         - `text/event-stream` stays open and sends each event as it happens. Each `data` is one event, and
           its `id` is also the stream's. Reconnect with `Last-Event-ID` to carry on.
-        - `application/json` returns a page of past events, oldest first.
+        - `application/json` returns a page of events, oldest first. To ask again later, send the last event's
+          `id` as `cursor`.
 
         A host that no longer has everything since then sends an event of type `gap` first.
       x-level: basic
       security: [{ visit: [] }]
       parameters:
         - $ref: '#/components/parameters/LastEventId'
-        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/EventCursor'
         - $ref: '#/components/parameters/Limit'
       responses:
         '200':
@@ -346,6 +356,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '410': { $ref: '#/components/responses/Gone' }
         '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/HostFailed' }
   /worlds/{world}/visits/{visit}/actions:
     parameters:
       - $ref: '#/components/parameters/World'
@@ -378,6 +389,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '410': { $ref: '#/components/responses/Gone' }
         '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/HostFailed' }
     post:
       tags: [Actions]
       operationId: createAction
@@ -431,6 +443,7 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '410': { $ref: '#/components/responses/Gone' }
         '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/HostFailed' }
         '503': { $ref: '#/components/responses/Unavailable' }
   /worlds/{world}/visits/{visit}/actions/{action}:
     parameters:
@@ -459,6 +472,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '410': { $ref: '#/components/responses/Gone' }
         '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/HostFailed' }
     delete:
       tags: [Actions]
       operationId: stopAction
@@ -483,6 +497,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '410': { $ref: '#/components/responses/Gone' }
         '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/HostFailed' }
   /worlds/{world}/visits/{visit}/live-tickets:
     parameters:
       - $ref: '#/components/parameters/World'
@@ -513,6 +528,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '410': { $ref: '#/components/responses/Gone' }
         '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/HostFailed' }
   /worlds/{world}/visits/{visit}/live-sessions:
     parameters:
       - $ref: '#/components/parameters/World'
@@ -550,6 +566,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '410': { $ref: '#/components/responses/Gone' }
         '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/HostFailed' }
         '503': { $ref: '#/components/responses/Unavailable' }
   /worlds/{world}/visits/{visit}/live-sessions/{session}:
     parameters:
@@ -572,6 +589,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/HostFailed' }
   /worlds/{world}/invitations:
     parameters:
       - $ref: '#/components/parameters/World'
@@ -601,6 +619,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/HostFailed' }
     post:
       tags: [Invitations]
       operationId: createInvitation
@@ -635,6 +654,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/HostFailed' }
   /worlds/{world}/invitations/{invitation}:
     parameters:
       - $ref: '#/components/parameters/World'
@@ -661,6 +681,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/HostFailed' }
     delete:
       tags: [Invitations]
       operationId: revokeInvitation
@@ -685,6 +706,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/HostFailed' }
 components:
   securitySchemes:
     invitation:
@@ -739,6 +761,11 @@ components:
       in: query
       description: "`nextCursor` from the last page. Not to be taken apart."
       schema: { type: string, maxLength: 512 }
+    EventCursor:
+      name: cursor
+      in: query
+      description: "Only events after this one: any event's `id`, or a scene's `lastEventId`."
+      schema: { type: string, maxLength: 128 }
     Limit:
       name: limit
       in: query
@@ -764,7 +791,8 @@ components:
       in: header
       description: |
         Your own key for this one thing, new and random each time (a UUID is ideal). The same key never
-        does anything twice. Sent again, it gets the first answer. With a different body it is refused
+        does anything twice. Sent again, it gets the first answer. To arrive in a world open to anyone, it must
+        be at least 22 characters, because whoever knows the key can collect the visit's token. With a different body it is refused
         with `409`, code `idempotency_conflict`.
       schema: { type: string, minLength: 1, maxLength: 255 }
   headers:
@@ -870,6 +898,16 @@ components:
         application/problem+json:
           schema: { $ref: '../../spec/schema/core.yaml#/$defs/Problem' }
           example: { type: 'https://visit.example/problems/rate-limited', title: Too many requests, status: 429, code: rate_limited, requestId: req_9f3k }
+    HostFailed:
+      description: |
+        The host broke, and can't say whether anything happened. It is the one error that can't promise
+        nothing did. Send the same call again with the same key.
+      headers:
+        X-Request-Id: { $ref: '#/components/headers/RequestId' }
+      content:
+        application/problem+json:
+          schema: { $ref: '../../spec/schema/core.yaml#/$defs/Problem' }
+          example: { type: 'https://visit.example/problems/host-failed', title: Something went wrong here, status: 500, code: host_failed, requestId: req_9f3k }
     Unavailable:
       description: |
         Busy, full or closed. Nothing happened, and it is safe to try again.
@@ -893,7 +931,8 @@ components:
             required: [version, url]
             properties:
               version: { type: string, examples: ['1'] }
-              url: { type: string, format: uri }
+              url: { type: string, format: uri, description: "The HTTP API. Always there." }
+              webSocketUrl: { type: string, format: uri, description: "The same calls over one open connection, if the host offers it." }
               retiresAt: { $ref: '../../spec/schema/core.yaml#/$defs/Timestamp', description: "When this version stops being served, once that is decided." }
     WorldPage:
       type: object
