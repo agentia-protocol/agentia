@@ -1,173 +1,336 @@
 openapi: 3.2.0
 info:
   title: visit
-  version: 1.0.0-draft.1
+  version: 1.0.0-draft.2
   summary: An open protocol for visiting any kind of world.
   description: |
-    The HTTP binding, and the one that defines the protocol. The messages are in `spec/schema`,
-    and what they mean is in `spec/rules.md`.
+    The HTTP binding, and the one that defines the protocol. The messages are in `spec/schema`, what
+    they mean is in `spec/rules.md`, and the conventions every call follows are in this folder's
+    `README.md`.
 
     A visit, start to finish:
 
-    1. `GET /.well-known/visit` finds the spaces a host serves.
-    2. `GET /spaces/{space}` says what the space is, what can happen there and what it needs.
-    3. `POST /spaces/{space}/visits` arrives. Back come the visit, its token and the first scene.
-    4. `GET …/events` follows what happens. `GET …/scene` looks around.
-    5. `POST …/actions` does something.
-    6. `DELETE …/visits/{visit}` leaves, and returns a recap.
+    1. `GET /.well-known/visit` finds the API, and `GET /worlds` lists what a host serves.
+    2. `GET /worlds/{world}` says what a world is, what can happen there and what it needs.
+    3. `POST /worlds/{world}/visits` arrives. Back come the visit, its token and the first scene.
+    4. `GET .../events` follows what happens. `GET .../scene` looks around.
+    5. `POST .../actions` does something.
+    6. `DELETE /worlds/{world}/visits/{visit}` leaves, and returns a recap.
+
+    `x-level` on each call says which level of host must serve it: `basic` or `production`. The calls
+    under Live sessions are only for worlds with the `live` module.
 
     **Draft.** Anything may change before 1.0.0.
   license:
     name: CC BY 4.0
     identifier: CC-BY-4.0
 servers:
-  - url: https://world.example/v1
+  - url: https://host.example/v1
     description: An example host. The real address comes from the well-known document.
 security: []
 tags:
-  - name: World
-    description: Owned by the world. Public descriptions, readable without arriving.
-  - name: Visit
-    description: Owned by the visit. Everything done during a stay, with the visit's token.
-  - name: Live
-    description: Owned by the visit. The `live` module, for media beside it.
+  - name: Worlds
+    description: Public descriptions, readable without arriving.
+  - name: Visits
+    description: A stay in a world, and what the visitor senses there.
+  - name: Actions
+    description: What a visitor does.
+  - name: Live sessions
+    description: The `live` module. Sound, pictures and movement beside a visit.
+  - name: Invitations
+    description: For whoever runs the world.
 paths:
   /.well-known/visit:
     servers:
-      - url: https://world.example
+      - url: https://host.example
         description: The well-known document is at the root of the host, outside the version path.
     get:
-      tags: [World]
-      operationId: discover
-      summary: Find the spaces a host serves
-      responses:
-        '200':
-          description: Where the API is, and which spaces are there.
-          headers:
-            Cache-Control: { $ref: '#/components/headers/CacheControl' }
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/WellKnown' }
-              example:
-                versions: [{ v: 1, url: 'https://world.example/v1' }]
-                spaces: [{ id: stoop, name: The Fern Stoop, about: A front step with plants and a cat. }]
-        '4XX': { $ref: '#/components/responses/Problem' }
-  /spaces/{space}:
-    parameters: [{ $ref: '#/components/parameters/Space' }]
-    get:
-      tags: [World]
-      operationId: getSpace
-      summary: Read what a space is
-      description: What it offers, the modules it has and needs, and its rule card. Read it before arriving.
-      responses:
-        '200':
-          description: The space.
-          headers:
-            Cache-Control: { $ref: '#/components/headers/CacheControl' }
-          content:
-            application/json:
-              schema: { $ref: '../../spec/schema/core.yaml#/$defs/Space' }
-        '4XX': { $ref: '#/components/responses/Problem' }
-  /spaces/{space}/visits:
-    parameters: [{ $ref: '#/components/parameters/Space' }]
-    post:
-      tags: [Visit]
-      operationId: arrive
-      summary: Arrive
+      tags: [Worlds]
+      operationId: discoverApi
+      summary: "Find the API"
       description: |
-        Starts a visit. A space that is not open to everyone takes an invitation key.
+        The versions a host serves and where each one is. Everything else starts from there.
+      x-level: basic
+      security: []
+      responses:
+        '200':
+          description: "The versions served."
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Discovery' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /worlds:
+    get:
+      tags: [Worlds]
+      operationId: listWorlds
+      summary: "List worlds"
+      description: |
+        The public worlds this host serves.
+      x-level: basic
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/IfNoneMatch'
+      responses:
+        '200':
+          description: "A page of worlds."
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
+            ETag: { $ref: '#/components/headers/ETag' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorldPage' }
+        '304': { $ref: '#/components/responses/NotModified' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /worlds/{world}:
+    parameters:
+      - $ref: '#/components/parameters/World'
+    get:
+      tags: [Worlds]
+      operationId: getWorld
+      summary: "Get a world"
+      description: |
+        What it offers, the modules it has and needs, and its rule card. Read it before arriving.
+      x-level: basic
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/IfNoneMatch'
+      responses:
+        '200':
+          description: "The world."
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
+            ETag: { $ref: '#/components/headers/ETag' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+          content:
+            application/json:
+              schema: { $ref: '../../spec/schema/core.yaml#/$defs/World' }
+        '304': { $ref: '#/components/responses/NotModified' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /worlds/{world}/visits:
+    parameters:
+      - $ref: '#/components/parameters/World'
+    get:
+      tags: [Visits]
+      operationId: listVisits
+      summary: "List visits"
+      description: |
+        With an invitation, the visits made with it. With the operator's credential, every visit.
+      x-level: production
+      security: [{ invitation: [] }, { operator: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/VisitStatus'
+      responses:
+        '200':
+          description: "A page of visits."
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VisitPage' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      tags: [Visits]
+      operationId: createVisit
+      summary: "Arrive"
+      description: |
+        Starts a visit. A world that isn't open to everyone takes an invitation.
 
-        A refusal at the door is an error, because there is no visit yet. `reason` says why.
-      security:
-        - {}
-        - invitation: []
-      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+        A refusal at the door is an error, because there is no visit yet. `code` says why.
+      x-level: basic
+      security: [{}, { invitation: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '../../spec/schema/core.yaml#/$defs/Arrival' }
+            schema: { $ref: '../../spec/schema/core.yaml#/$defs/VisitRequest' }
       responses:
         '201':
-          description: You're in.
+          description: "You're in."
           headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
             Location: { $ref: '#/components/headers/Location' }
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
           content:
             application/json:
-              schema: { $ref: '../../spec/schema/core.yaml#/$defs/Arrived' }
-        '4XX': { $ref: '#/components/responses/Problem' }
-        '503': { $ref: '#/components/responses/Busy' }
-  /spaces/{space}/visits/{visit}:
+              schema: { $ref: '../../spec/schema/core.yaml#/$defs/VisitCreated' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /worlds/{world}/visits/{visit}:
     parameters:
-      - $ref: '#/components/parameters/Space'
+      - $ref: '#/components/parameters/World'
       - $ref: '#/components/parameters/Visit'
     get:
-      tags: [Visit]
+      tags: [Visits]
       operationId: getVisit
-      summary: Read the visit
-      description: What was agreed, how you appear, and whether you are still there. Readable for a while after it ends.
-      security: [{ visit: [] }]
+      summary: "Get a visit"
+      description: |
+        What was agreed, how you appear, and whether it is still going. Readable for a while after it ends.
+      x-level: basic
+      security: [{ visit: [] }, { operator: [] }]
       responses:
         '200':
-          description: The visit.
+          description: "The visit."
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
           content:
             application/json:
               schema: { $ref: '../../spec/schema/core.yaml#/$defs/Visit' }
-        '4XX': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
     delete:
-      tags: [Visit]
-      operationId: leave
-      summary: Leave
+      tags: [Visits]
+      operationId: endVisit
+      summary: "Leave"
       description: |
-        Always works, whatever is going on, and works again if repeated. Anything the visitor
-        started stops.
-      security: [{ visit: [] }]
+        Always works, whatever is going on. Anything the visitor started stops. Leaving a visit that has
+        already ended is not an error, and returns the same recap.
+
+        With the operator's credential, it shows the visitor out.
+      x-level: basic
+      security: [{ visit: [] }, { operator: [] }]
       responses:
         '200':
-          description: You've left.
+          description: "The visit is over. The recap is also at `/recap`."
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
           content:
             application/json:
               schema: { $ref: '../../spec/schema/core.yaml#/$defs/Recap' }
-        '4XX': { $ref: '#/components/responses/Problem' }
-  /spaces/{space}/visits/{visit}/scene:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /worlds/{world}/visits/{visit}/recap:
     parameters:
-      - $ref: '#/components/parameters/Space'
+      - $ref: '#/components/parameters/World'
       - $ref: '#/components/parameters/Visit'
     get:
-      tags: [Visit]
+      tags: [Visits]
+      operationId: getRecap
+      summary: "Get the recap"
+      description: |
+        What the visit amounted to. Readable for a while after the visit ends.
+      x-level: basic
+      security: [{ visit: [] }, { operator: [] }]
+      responses:
+        '200':
+          description: "The recap."
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+          content:
+            application/json:
+              schema: { $ref: '../../spec/schema/core.yaml#/$defs/Recap' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /worlds/{world}/visits/{visit}/scene:
+    parameters:
+      - $ref: '#/components/parameters/World'
+      - $ref: '#/components/parameters/Visit'
+    get:
+      tags: [Visits]
       operationId: getScene
-      summary: Look around
+      summary: "Look around"
+      x-level: basic
       security: [{ visit: [] }]
       responses:
         '200':
-          description: The scene, at the detail agreed on arrival.
+          description: "The scene, at the detail agreed on arrival."
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
           content:
             application/json:
               schema: { $ref: '../../spec/schema/core.yaml#/$defs/Scene' }
-        '4XX': { $ref: '#/components/responses/Problem' }
-        '503': { $ref: '#/components/responses/Busy' }
-  /spaces/{space}/visits/{visit}/events:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '410': { $ref: '#/components/responses/Gone' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /worlds/{world}/visits/{visit}/events:
     parameters:
-      - $ref: '#/components/parameters/Space'
+      - $ref: '#/components/parameters/World'
       - $ref: '#/components/parameters/Visit'
     get:
-      tags: [Visit]
-      operationId: followEvents
-      summary: Follow what happens
+      tags: [Visits]
+      operationId: listEvents
+      summary: "Follow what happens"
       description: |
-        Server-sent events. Each `data` is one event, and the event's `id` is also the stream's.
-        Reconnect with `Last-Event-ID` to carry on. A host that no longer has everything since then
-        sends an event of kind `gap` first.
+        Two ways to read the same events, chosen by `Accept`:
+
+        - `text/event-stream` stays open and sends each event as it happens. Each `data` is one event, and
+          its `id` is also the stream's. Reconnect with `Last-Event-ID` to carry on.
+        - `application/json` returns a page of past events, oldest first.
+
+        A host that no longer has everything since then sends an event of type `gap` first.
+      x-level: basic
       security: [{ visit: [] }]
       parameters:
-        - name: Last-Event-ID
-          in: header
-          description: Carry on after this event. A scene's `seen` works here too.
-          schema: { type: string, maxLength: 128 }
+        - $ref: '#/components/parameters/LastEventId'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
       responses:
         '200':
-          description: The feed.
+          description: "The events."
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
           content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventPage' }
             text/event-stream:
               itemSchema:
                 type: object
@@ -178,231 +341,597 @@ paths:
                     type: string
                     contentMediaType: application/json
                     contentSchema: { $ref: '../../spec/schema/core.yaml#/$defs/Event' }
-        '4XX': { $ref: '#/components/responses/Problem' }
-  /spaces/{space}/visits/{visit}/actions:
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '410': { $ref: '#/components/responses/Gone' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /worlds/{world}/visits/{visit}/actions:
     parameters:
-      - $ref: '#/components/parameters/Space'
+      - $ref: '#/components/parameters/World'
       - $ref: '#/components/parameters/Visit'
-    post:
-      tags: [Visit]
-      operationId: act
-      summary: Do something
+    get:
+      tags: [Actions]
+      operationId: listActions
+      summary: "List actions"
       description: |
-        A pick from a menu, or a verb on something.
+        What this visit has done, newest first.
+      x-level: production
+      security: [{ visit: [] }, { operator: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: "A page of actions."
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ActionPage' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '410': { $ref: '#/components/responses/Gone' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    post:
+      tags: [Actions]
+      operationId: createAction
+      summary: "Do something"
+      description: |
+        An item from a menu, or a verb on something.
 
-        **A refusal is an answer, not an error.** It comes back as `200` with `state: refused`, and
-        nothing happened. `202` means the host took it in, and the outcome follows on the feed and at
+        **A refusal is an answer, not an error.** The action comes back with `status: refused` and a `code`,
+        and nothing happened. `202` means the host took it in, and the outcome follows as an event and at
         `Location`.
+      x-level: basic
       security: [{ visit: [] }]
-      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '../../spec/schema/core.yaml#/$defs/ActionBody' }
+            schema: { $ref: '../../spec/schema/core.yaml#/$defs/ActionRequest' }
             examples:
-              pick: { summary: A menu line, value: { pick: 2, menu: m7 } }
-              verb: { summary: A verb on a thing, value: { verb: [perch, sit], 'on': couch-arm } }
+              menuItem: { summary: An item from a menu, value: { menuId: menu_7, item: 2 } }
+              verb: { summary: A verb on a thing, value: { verb: [perch, sit], target: stair } }
       responses:
-        '200':
-          description: It is settled.
+        '201':
+          description: "It is settled, or a standing intent is running."
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Location: { $ref: '#/components/headers/Location' }
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
           content:
             application/json:
               schema: { $ref: '../../spec/schema/core.yaml#/$defs/Action' }
         '202':
-          description: Taken in. Not finished.
+          description: "Taken in. Not finished."
           headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
             Location: { $ref: '#/components/headers/Location' }
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
           content:
             application/json:
               schema: { $ref: '../../spec/schema/core.yaml#/$defs/Action' }
-        '4XX': { $ref: '#/components/responses/Problem' }
-        '503': { $ref: '#/components/responses/Busy' }
-  /spaces/{space}/visits/{visit}/actions/{action}:
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '410': { $ref: '#/components/responses/Gone' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /worlds/{world}/visits/{visit}/actions/{action}:
     parameters:
-      - $ref: '#/components/parameters/Space'
+      - $ref: '#/components/parameters/World'
       - $ref: '#/components/parameters/Visit'
       - $ref: '#/components/parameters/Action'
     get:
-      tags: [Visit]
+      tags: [Actions]
       operationId: getAction
-      summary: See what came of it
-      security: [{ visit: [] }]
+      summary: "Get an action"
+      x-level: basic
+      security: [{ visit: [] }, { operator: [] }]
       responses:
         '200':
-          description: The action.
+          description: "The action."
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
           content:
             application/json:
               schema: { $ref: '../../spec/schema/core.yaml#/$defs/Action' }
-        '4XX': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '410': { $ref: '#/components/responses/Gone' }
+        '429': { $ref: '#/components/responses/RateLimited' }
     delete:
-      tags: [Visit]
+      tags: [Actions]
       operationId: stopAction
-      summary: Stop a standing intent
+      summary: "Stop a standing intent"
+      description: |
+        Stopping one that has already stopped is not an error. An action that is done stays done.
+      x-level: basic
       security: [{ visit: [] }]
       responses:
         '200':
-          description: It has stopped.
+          description: "The action, as it now stands."
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
           content:
             application/json:
               schema: { $ref: '../../spec/schema/core.yaml#/$defs/Action' }
-        '4XX': { $ref: '#/components/responses/Problem' }
-  /spaces/{space}/visits/{visit}/live-tickets:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '410': { $ref: '#/components/responses/Gone' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /worlds/{world}/visits/{visit}/live-tickets:
     parameters:
-      - $ref: '#/components/parameters/Space'
+      - $ref: '#/components/parameters/World'
       - $ref: '#/components/parameters/Visit'
     post:
-      tags: [Live]
+      tags: [Live sessions]
       operationId: createLiveTicket
-      summary: Get a ticket for one live session
+      summary: "Get a ticket for one live session"
       description: |
-        For handing to a headset, a browser or a runner, so that the visit's own token stays where it
-        is. It works once, for this visit, for at most 60 seconds.
+        For handing to a headset, a browser or a runner, so that the visit's own token stays where it is. It
+        works once, for this visit, for at most 60 seconds.
+      x-level: basic
       security: [{ visit: [] }]
       responses:
         '201':
-          description: The ticket.
+          description: "The ticket."
           headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
             Cache-Control: { $ref: '#/components/headers/CacheControl' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
           content:
             application/json:
               schema: { $ref: '../../spec/schema/live.yaml#/$defs/LiveTicket' }
-        '4XX': { $ref: '#/components/responses/Problem' }
-  /spaces/{space}/visits/{visit}/live:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '410': { $ref: '#/components/responses/Gone' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /worlds/{world}/visits/{visit}/live-sessions:
     parameters:
-      - $ref: '#/components/parameters/Space'
+      - $ref: '#/components/parameters/World'
       - $ref: '#/components/parameters/Visit'
     post:
-      tags: [Live]
-      operationId: startLive
-      summary: Start or resume a live session
+      tags: [Live sessions]
+      operationId: createLiveSession
+      summary: "Start or resume a live session"
       description: |
         WebRTC, with the offer in the request and the answer in the response. The host only answers
         connection checks. It never contacts an address in the offer.
+      x-level: basic
       security: [{ ticket: [] }]
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '../../spec/schema/live.yaml#/$defs/LiveOffer' }
+            schema: { $ref: '../../spec/schema/live.yaml#/$defs/LiveSessionRequest' }
       responses:
         '201':
-          description: The session.
+          description: "The session."
           headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
             Location: { $ref: '#/components/headers/Location' }
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
           content:
             application/json:
               schema: { $ref: '../../spec/schema/live.yaml#/$defs/LiveSession' }
-        '4XX': { $ref: '#/components/responses/Problem' }
-        '503': { $ref: '#/components/responses/Busy' }
-  /spaces/{space}/visits/{visit}/live/{session}:
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '410': { $ref: '#/components/responses/Gone' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /worlds/{world}/visits/{visit}/live-sessions/{session}:
     parameters:
-      - $ref: '#/components/parameters/Space'
+      - $ref: '#/components/parameters/World'
       - $ref: '#/components/parameters/Visit'
       - $ref: '#/components/parameters/Session'
     delete:
-      tags: [Live]
-      operationId: endLive
-      summary: End the live session and keep the visit
-      security: [{ visit: [] }]
+      tags: [Live sessions]
+      operationId: endLiveSession
+      summary: "End a live session"
+      description: |
+        The visit carries on.
+      x-level: basic
+      security: [{ visit: [] }, { operator: [] }]
       responses:
-        '204': { description: "Ended." }
-        '4XX': { $ref: '#/components/responses/Problem' }
+        '204':
+          description: "Ended."
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /worlds/{world}/invitations:
+    parameters:
+      - $ref: '#/components/parameters/World'
+    get:
+      tags: [Invitations]
+      operationId: listInvitations
+      summary: "List invitations"
+      x-level: production
+      security: [{ operator: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: "A page of invitations. Never their keys."
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InvitationPage' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    post:
+      tags: [Invitations]
+      operationId: createInvitation
+      summary: "Invite somebody"
+      description: |
+        The key is in this reply and nowhere else.
+      x-level: production
+      security: [{ operator: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '../../spec/schema/core.yaml#/$defs/InvitationRequest' }
+      responses:
+        '201':
+          description: "The invitation and its key."
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Location: { $ref: '#/components/headers/Location' }
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+          content:
+            application/json:
+              schema: { $ref: '../../spec/schema/core.yaml#/$defs/InvitationCreated' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /worlds/{world}/invitations/{invitation}:
+    parameters:
+      - $ref: '#/components/parameters/World'
+      - $ref: '#/components/parameters/Invitation'
+    get:
+      tags: [Invitations]
+      operationId: getInvitation
+      summary: "Get an invitation"
+      x-level: production
+      security: [{ operator: [] }]
+      responses:
+        '200':
+          description: "The invitation."
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+          content:
+            application/json:
+              schema: { $ref: '../../spec/schema/core.yaml#/$defs/Invitation' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    delete:
+      tags: [Invitations]
+      operationId: revokeInvitation
+      summary: "Revoke an invitation"
+      description: |
+        Its key stops working at once. Visits already made with it carry on unless they are ended too.
+      x-level: production
+      security: [{ operator: [] }]
+      responses:
+        '200':
+          description: "The invitation, now revoked."
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+          content:
+            application/json:
+              schema: { $ref: '../../spec/schema/core.yaml#/$defs/Invitation' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 components:
   securitySchemes:
     invitation:
       type: http
       scheme: bearer
-      description: A key the space gave the visitor's owner. Used only to arrive.
+      description: "A key the world gave the visitor's owner. Used to arrive, and to list the visits made with it."
     visit:
       type: http
       scheme: bearer
-      description: The token from arriving. Good for that visit alone.
+      description: "The token from arriving. Good for that visit alone."
     ticket:
       type: http
       scheme: bearer
-      description: A live ticket. Works once.
+      description: "A live ticket. Works once."
+    operator:
+      type: http
+      scheme: bearer
+      description: "The credential of whoever runs the world. How it is issued is the host's business at Basic. Production will ask for OAuth 2."
   parameters:
-    Space:
-      name: space
+    World:
+      name: world
       in: path
       required: true
-      description: The space's id.
+      description: "The world's id."
       schema: { $ref: '../../spec/schema/core.yaml#/$defs/Id' }
     Visit:
       name: visit
       in: path
       required: true
-      description: The visit's id. Not a secret.
+      description: "The visit's id. Not a secret."
       schema: { $ref: '../../spec/schema/core.yaml#/$defs/Id' }
     Action:
       name: action
       in: path
       required: true
-      description: The action's id.
+      description: "The action's id."
       schema: { $ref: '../../spec/schema/core.yaml#/$defs/Id' }
     Session:
       name: session
       in: path
       required: true
-      description: The live session's id, long and random.
+      description: "The live session's id, long and random."
       schema: { $ref: '../../spec/schema/core.yaml#/$defs/Id' }
+    Invitation:
+      name: invitation
+      in: path
+      required: true
+      description: "The invitation's id. Not its key."
+      schema: { $ref: '../../spec/schema/core.yaml#/$defs/Id' }
+    Cursor:
+      name: cursor
+      in: query
+      description: "`nextCursor` from the last page. Not to be taken apart."
+      schema: { type: string, maxLength: 512 }
+    Limit:
+      name: limit
+      in: query
+      description: "How many at most. A host may return fewer."
+      schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+    VisitStatus:
+      name: status
+      in: query
+      description: "Only visits with this status."
+      schema: { type: string, enum: [active, ended] }
+    LastEventId:
+      name: Last-Event-ID
+      in: header
+      description: "For the stream. Carry on after this event. A scene's `lastEventId` works here too."
+      schema: { type: string, maxLength: 128 }
+    IfNoneMatch:
+      name: If-None-Match
+      in: header
+      description: "The `ETag` you have. If nothing has changed, the answer is `304` with no body."
+      schema: { type: string }
     IdempotencyKey:
       name: Idempotency-Key
       in: header
       description: |
-        Your own key for this one thing. The same key never does anything twice. Sent again, it gets
-        the first answer. With a different body it is refused with `409`, reason `key_reused`.
+        Your own key for this one thing, new and random each time (a UUID is ideal). The same key never
+        does anything twice. Sent again, it gets the first answer. With a different body it is refused
+        with `409`, code `idempotency_conflict`.
       schema: { type: string, minLength: 1, maxLength: 255 }
   headers:
+    RequestId:
+      description: "This call's id. Quote it when asking for help. A host may take yours if you send one."
+      schema: { type: string, maxLength: 128 }
     Location:
-      description: Where the new thing is.
+      description: "Where the new thing is."
       schema: { type: string, format: uri-reference }
+    ETag:
+      description: "The version of what was returned."
+      schema: { type: string }
     CacheControl:
-      description: How long this may be kept. Secrets are never cached.
+      description: "How long this may be kept. Anything belonging to a visit is `no-store`."
       schema: { type: string }
     RetryAfter:
-      description: Seconds to wait.
+      description: "Seconds to wait."
       schema: { type: integer, minimum: 0 }
+    RateLimitLimit:
+      description: "How many calls like this are allowed in the window."
+      schema: { type: integer, minimum: 0 }
+    RateLimitRemaining:
+      description: "How many are left."
+      schema: { type: integer, minimum: 0 }
+    RateLimitReset:
+      description: "Seconds until one more is allowed."
+      schema: { type: integer, minimum: 0 }
+    WWWAuthenticate:
+      description: "Which credential is missing."
+      schema: { type: string }
   responses:
-    Problem:
+    NotModified:
+      description: "Nothing has changed since the `ETag` you sent."
+      headers:
+        ETag: { $ref: '#/components/headers/ETag' }
+    InvalidRequest:
       description: |
-        Something was wrong with the call, and nothing happened. `429` carries `Retry-After`. `410`
-        means the visit is over, and `ended` says why.
+        The message was malformed. `errors` says where. Nothing happened.
       headers:
+        X-Request-Id: { $ref: '#/components/headers/RequestId' }
+      content:
+        application/problem+json:
+          schema: { $ref: '../../spec/schema/core.yaml#/$defs/Problem' }
+          example: { type: 'https://visit.example/problems/invalid-request', title: The request is not valid, status: 400, code: invalid_request, requestId: req_9f3k, errors: [{ pointer: /character/name, detail: Must not be empty. }] }
+    Unauthorized:
+      description: |
+        The key, token or ticket is missing, wrong, used or expired.
+      headers:
+        X-Request-Id: { $ref: '#/components/headers/RequestId' }
+        WWW-Authenticate: { $ref: '#/components/headers/WWWAuthenticate' }
+      content:
+        application/problem+json:
+          schema: { $ref: '../../spec/schema/core.yaml#/$defs/Problem' }
+          example: { type: 'https://visit.example/problems/unauthorized', title: That credential is not valid, status: 401, code: unauthorized, requestId: req_9f3k }
+    Forbidden:
+      description: |
+        The credential is good, and this is still not allowed. At the door: `invitation_required`,
+        `mind_not_allowed`, `module_required`.
+      headers:
+        X-Request-Id: { $ref: '#/components/headers/RequestId' }
+      content:
+        application/problem+json:
+          schema: { $ref: '../../spec/schema/core.yaml#/$defs/Problem' }
+          example: { type: 'https://visit.example/problems/module-required', title: This world needs a module you do not have, status: 403, code: module_required, requestId: req_9f3k, requiredModules: [body] }
+    NotFound:
+      description: |
+        There is no such thing, or none that this credential may know about.
+      headers:
+        X-Request-Id: { $ref: '#/components/headers/RequestId' }
+      content:
+        application/problem+json:
+          schema: { $ref: '../../spec/schema/core.yaml#/$defs/Problem' }
+          example: { type: 'https://visit.example/problems/not-found', title: There is nothing here, status: 404, code: not_found, requestId: req_9f3k }
+    Conflict:
+      description: |
+        It clashes with how things stand: `idempotency_conflict`, or `visit_active` for a recap asked for
+        too early.
+      headers:
+        X-Request-Id: { $ref: '#/components/headers/RequestId' }
+      content:
+        application/problem+json:
+          schema: { $ref: '../../spec/schema/core.yaml#/$defs/Problem' }
+          example: { type: 'https://visit.example/problems/idempotency-conflict', title: That key was used for something else, status: 409, code: idempotency_conflict, requestId: req_9f3k }
+    Gone:
+      description: |
+        The visit is over. The visit itself and its recap can still be read for a while.
+      headers:
+        X-Request-Id: { $ref: '#/components/headers/RequestId' }
+      content:
+        application/problem+json:
+          schema: { $ref: '../../spec/schema/core.yaml#/$defs/Problem' }
+          example: { type: 'https://visit.example/problems/visit-ended', title: This visit has ended, status: 410, code: visit_ended, requestId: req_9f3k, endReason: idle_timeout }
+    RateLimited:
+      description: |
+        Too many calls. Nothing happened. Wait for `Retry-After`.
+      headers:
+        X-Request-Id: { $ref: '#/components/headers/RequestId' }
+        Retry-After: { $ref: '#/components/headers/RetryAfter' }
+        RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+        RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+        RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+      content:
+        application/problem+json:
+          schema: { $ref: '../../spec/schema/core.yaml#/$defs/Problem' }
+          example: { type: 'https://visit.example/problems/rate-limited', title: Too many requests, status: 429, code: rate_limited, requestId: req_9f3k }
+    Unavailable:
+      description: |
+        Busy, full or closed. Nothing happened, and it is safe to try again.
+      headers:
+        X-Request-Id: { $ref: '#/components/headers/RequestId' }
         Retry-After: { $ref: '#/components/headers/RetryAfter' }
       content:
         application/problem+json:
           schema: { $ref: '../../spec/schema/core.yaml#/$defs/Problem' }
-          example: { type: 'about:blank', title: Gone, status: 410, reason: visit_over, ended: You were away for ten minutes. }
-    Busy:
-      description: Busy, full or closed. Nothing happened, and it is safe to try again.
-      headers:
-        Retry-After: { $ref: '#/components/headers/RetryAfter' }
-      content:
-        application/problem+json:
-          schema: { $ref: '../../spec/schema/core.yaml#/$defs/Problem' }
-          example: { type: 'about:blank', title: Service Unavailable, status: 503, reason: full }
+          example: { type: 'https://visit.example/problems/world-full', title: This world is full, status: 503, code: world_full, requestId: req_9f3k }
   schemas:
-    WellKnown:
+    Discovery:
       type: object
-      required: [versions, spaces]
+      required: [versions]
       properties:
         versions:
           type: array
           minItems: 1
           items:
             type: object
-            required: [v, url]
+            required: [version, url]
             properties:
-              v: { type: integer, minimum: 1 }
+              version: { type: string, examples: ['1'] }
               url: { type: string, format: uri }
-        spaces:
+              retiresAt: { $ref: '../../spec/schema/core.yaml#/$defs/Timestamp', description: "When this version stops being served, once that is decided." }
+    WorldPage:
+      type: object
+      required: [items]
+      properties:
+        items:
           type: array
-          items:
-            type: object
-            required: [id, name, about]
-            properties:
-              id: { $ref: '../../spec/schema/core.yaml#/$defs/Id' }
-              name: { type: string }
-              about: { type: string }
+          items: { $ref: '../../spec/schema/core.yaml#/$defs/WorldSummary' }
+        nextCursor: { type: string, description: "Send it as `cursor` for the next page. Left out on the last page." }
+    VisitPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '../../spec/schema/core.yaml#/$defs/Visit' }
+        nextCursor: { type: string, description: "Send it as `cursor` for the next page. Left out on the last page." }
+    EventPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '../../spec/schema/core.yaml#/$defs/Event' }
+        nextCursor: { type: string, description: "Send it as `cursor` for the next page. Left out on the last page." }
+    ActionPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '../../spec/schema/core.yaml#/$defs/Action' }
+        nextCursor: { type: string, description: "Send it as `cursor` for the next page. Left out on the last page." }
+    InvitationPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '../../spec/schema/core.yaml#/$defs/Invitation' }
+        nextCursor: { type: string, description: "Send it as `cursor` for the next page. Left out on the last page." }

@@ -1,0 +1,9 @@
+speech: { means: "Somebody said something" }
+deed: { means: "Somebody did something" }
+arrival: { means: "Somebody arrived" }
+departure: { means: "Somebody left" }
+action_updated: { means: "One of your own actions finished, stopped or was refused" }
+rules_changed: { means: "The rule card is about to change" }
+visit_ended: { means: "Your visit is over" }
+gap: { means: "Some events are missing before this one" }
+note: { means: "Anything else" }

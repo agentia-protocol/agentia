@@ -1,143 +1,164 @@
 # Each entry: the shape it must match, and the message.
-- name: A small text space
-  shape: core#Space
+- name: A small text world
+  shape: core#World
   value:
     protocol: visit/1
     id: stoop
     name: The Fern Stoop
-    about: A front step with plants and a cat.
+    description: A front step with plants and a cat.
     owner: Example
     open: true
-    modules: { core: { v: '1.0' } }
-    card: { appearance: 'no', conflict: none, lose: nothing, kept: nothing, content: general, watched: { by: nobody, recorded: false }, minds: [ai, person, script], outside: 'no' }
-- name: A 3D room with live sound and pictures
-  shape: core#Space
+    idleTimeoutSeconds: 600
+    modules: { core: { version: '1.0' } }
+    ruleCard: { appearanceChanges: never, conflict: none, atStake: nothing, retention: nothing, contentRating: general, audience: { access: none, recorded: false }, allowedMinds: [ai, person, script], externalEffects: none }
+- name: A 3D world with live sound and pictures
+  shape: core#World
   value:
     protocol: visit/1
     id: lighthouse
     name: The Lighthouse
-    about: A round room with a lamp, a spiral stair and a view of the sea.
+    description: A round room with a lamp, a spiral stair and a view of the sea.
     owner: Example
     open: true
     maxVisitors: 4
-    tempo: { kind: real_time, answers: { usually: 1, atMost: 20 } }
+    idleTimeoutSeconds: 600
+    maxVisitSeconds: 7200
+    tempo: { mode: real_time, responseSeconds: { typical: 1, max: 20 } }
     rules: [The lamp room is locked at night.]
     modules:
-      core: { v: '1.0' }
-      body: { v: '0.1', uses: [head, eye.l, eye.r, ear.l, ear.r, hand.l, hand.r] }
-      sight: { v: '0.1' }
-      hearing: { v: '0.1' }
-      speech: { v: '0.1', answers: The keeper answers when she isn't busy, lines: 20 }
-      intents: { v: '0.1', kinds: [look, keep] }
-      live: { v: '0.1' }
-      com.example/tides: { v: '0.1' }
-    card:
-      appearance: 'yes'
+      core: { version: '1.0' }
+      body: { version: '0.1', uses: [head, eye.l, eye.r, ear.l, ear.r, hand.l, hand.r] }
+      sight: { version: '0.1' }
+      hearing: { version: '0.1' }
+      speech: { version: '0.1', answers: The keeper answers when she isn't busy, maxLines: 20 }
+      intents: { version: '0.1', kinds: [look, keep] }
+      live: { version: '0.1' }
+      com.example/tides: { version: '0.1' }
+    ruleCard:
+      appearanceChanges: always
       conflict: none
-      lose: nothing
-      kept: record
-      content: general
-      watched: { by: nobody, recorded: false }
-      minds: [ai, person]
-      outside: 'no'
-      live: { voices: revoiced, media: 'no', models: 'yes' }
+      atStake: nothing
+      retention: record
+      contentRating: general
+      audience: { access: none, recorded: false }
+      allowedMinds: [ai, person]
+      externalEffects: none
+      live: { voices: revoiced, recorded: false, modelsMayListen: true }
 - name: The smallest arrival
-  shape: core#Arrival
+  shape: core#VisitRequest
   value: { character: { name: Pebble } }
 - name: A raccoon with a body
-  shape: core#Arrival
+  shape: core#VisitRequest
   value:
     owner: example
-    agent: { mind: ai, detail: full, budget: 4000 }
+    agent: { mind: ai, detail: full, maxCharacters: 4000 }
     character:
       name: Bramble
       persona: A scrappy raccoon with a soft heart.
-      look: { shape: [raccoon, quadruped], colours: { fur: '#6e7082' }, features: [black mask, striped tail], keep: [black mask] }
-    modules: { core: { v: '1.0' }, body: { v: '0.1' }, sight: { v: '0.1' }, hearing: { v: '0.1' } }
+      look: { shape: [raccoon, quadruped], colors: { fur: '#6e7082' }, features: [black mask, striped tail], priorityFeatures: [black mask] }
+    modules: { core: { version: '1.0' }, body: { version: '0.1' }, sight: { version: '0.1' }, hearing: { version: '0.1' } }
     body:
       plan: [raccoon, quadruped]
-      height: 0.45
+      heightMeters: 0.45
       anchors:
-        head: { at: [0, 0.38, 0.22] }
-        eye.l: { parent: head, at: [0.03, 0.03, 0.07] }
-        eye.r: { parent: head, at: [-0.03, 0.03, 0.07] }
-        ear.l: { parent: head, at: [0.05, 0.08, 0] }
-        ear.r: { parent: head, at: [-0.05, 0.08, 0] }
-        mouth: { parent: head, at: [0, -0.02, 0.09] }
-        hand.l: { at: [0.06, 0, 0.18] }
-        hand.r: { at: [-0.06, 0, 0.18] }
+        head: { position: [0, 0.38, 0.22] }
+        eye.l: { parent: head, position: [0.03, 0.03, 0.07] }
+        eye.r: { parent: head, position: [-0.03, 0.03, 0.07] }
+        ear.l: { parent: head, position: [0.05, 0.08, 0] }
+        ear.r: { parent: head, position: [-0.05, 0.08, 0] }
+        mouth: { parent: head, position: [0, -0.02, 0.09] }
+        hand.l: { position: [0.06, 0, 0.18] }
+        hand.r: { position: [-0.06, 0, 0.18] }
       senses:
-        - { kind: sight, anchors: [eye.l, eye.r], fov: { h: 110, v: 80 } }
+        - { kind: sight, anchors: [eye.l, eye.r], fieldOfView: { horizontalDegrees: 110, verticalDegrees: 80 } }
         - { kind: hearing, anchors: [ear.l, ear.r], layout: binaural }
       effectors:
-        - { kind: hand, anchor: hand.r, reach: 0.25, carry: 1 }
-        - { kind: turn, anchor: head, yaw: 120, pitch: 60 }
+        - { kind: hand, anchor: hand.r, reachMeters: 0.25, carryLimit: 1 }
+        - { kind: turn, anchor: head, yawDegrees: 120, pitchDegrees: 60 }
         - { kind: move, modes: [[scamper, walk], climb] }
 - name: Let in, and told what became of the body
-  shape: core#Arrived
+  shape: core#VisitCreated
   value:
     visit:
-      id: v-81
-      state: here
-      as: visitor
-      agreed: { core: { v: '1.0' }, body: { v: '0.1' } }
-      shownAs: A small grey raccoon with a black mask. The striped tail is plain here.
-      fitted:
-        - { part: eye.l+eye.r, here: translated, as: 'One view from between your eyes. You see under the table, and not over it.' }
-        - { part: move.climb, here: refused, as: The shelves won't hold you. }
-    token: kq3Zt8Yw0pLr5mNc7VxB2dFg
+      id: vis_81
+      worldId: lighthouse
+      status: active
+      role: visitor
+      characterName: Bramble
+      appearance: A small grey raccoon with a black mask. The striped tail is plain here.
+      modules: { core: { version: '1.0' }, body: { version: '0.1' } }
+      bodyFit:
+        - { part: eye.l+eye.r, outcome: translated, description: 'One view from between your eyes. You see under the table, and not over it.' }
+        - { part: move.climb, outcome: refused, description: The shelves won't hold you. }
+      createdAt: '2026-12-22T02:40:11Z'
+      expiresAt: '2026-12-22T02:50:11Z'
+    accessToken: kq3Zt8Yw0pLr5mNc7VxB2dFg
     scene:
-      seen: e-1040
+      lastEventId: evt_1040
+      createdAt: '2026-12-22T02:40:11Z'
       summary: You're on the mat. The keeper is winding the lamp, and a cat watches you from the stair.
       menu:
-        id: m1
-        lines:
-          - { n: 1, text: Wave to the keeper, act: { verb: wave, 'on': keeper }, hints: { destructiveHint: false, openWorldHint: false } }
-          - { n: 2, text: Go and look out to sea, act: { verb: go, 'on': window }, hints: { destructiveHint: false, openWorldHint: false } }
+        id: menu_1
+        items:
+          - { number: 1, text: Wave to the keeper, action: { verb: wave, target: keeper }, hints: { destructiveHint: false, openWorldHint: false } }
+          - { number: 2, text: Go and look out to sea, action: { verb: go, target: window }, hints: { destructiveHint: false, openWorldHint: false } }
 - name: Audience, for lack of a module
   shape: core#Visit
-  value: { id: v-82, state: here, as: audience, agreed: { core: { v: '1.0' } }, shownAs: You're watching from the door. }
-- name: A pick
-  shape: core#ActionBody
-  value: { pick: 2, menu: m1 }
+  value: { id: vis_82, worldId: lighthouse, status: active, role: audience, characterName: Pebble, modules: { core: { version: '1.0' } }, appearance: You're watching from the door., createdAt: '2026-12-22T02:40:11Z', expiresAt: '2026-12-22T02:50:11Z' }
+- name: A visit that ran out
+  shape: core#Visit
+  value: { id: vis_82, worldId: lighthouse, status: ended, role: visitor, characterName: Pebble, modules: { core: { version: '1.0' } }, appearance: A small round stone., createdAt: '2026-12-22T02:40:11Z', endedAt: '2026-12-22T02:50:11Z', endReason: idle_timeout }
+- name: An item from a menu
+  shape: core#ActionRequest
+  value: { menuId: menu_1, item: 2 }
 - name: A verb with a fallback
-  shape: core#ActionBody
-  value: { verb: [perch, sit], 'on': stair }
+  shape: core#ActionRequest
+  value: { verb: [perch, sit], target: stair }
+- name: Something done
+  shape: core#Action
+  value: { id: act_204, status: done, message: You sit on the third step., createdAt: '2026-12-22T02:40:11Z', completedAt: '2026-12-22T02:40:11Z' }
 - name: A refusal
   shape: core#Action
-  value: { id: a-3, state: refused, reason: stale_menu, text: The keeper has gone upstairs. }
+  value: { id: act_205, status: refused, code: menu_outdated, message: The keeper has gone upstairs., createdAt: '2026-12-22T02:40:11Z' }
 - name: Something said to you
   shape: core#Event
   value:
-    id: e-1042
-    kind: speech
-    by: { role: resident, id: keeper, name: The keeper }
+    id: evt_1042
+    type: speech
+    source: { role: resident, id: keeper, name: The keeper }
     text: Mind the third step.
-    to: [v-81]
-    matters: you
-    waits: 60
-    sensed: { near: near, heard: clear, dir: left }
+    createdAt: '2026-12-22T02:40:11Z'
+    recipientIds: [vis_81]
+    relevance: you
+    waitSeconds: 60
+    perception: { distance: near, audibility: clear, direction: left }
 - name: A late outcome
   shape: core#Event
-  value: { id: e-1050, kind: outcome, by: { role: host }, text: Your note is on the board., action: a-4, state: done, matters: you }
-- name: An event kind nobody has heard of
+  value: { id: evt_1050, type: action_updated, source: { role: host }, text: Your note is on the board., createdAt: '2026-12-22T02:40:11Z', actionId: act_206, actionStatus: done, relevance: you }
+- name: An event type nobody has heard of
   shape: core#Event
-  value: { id: e-1051, kind: tide, by: { role: host }, text: The tide turns. }
+  value: { id: evt_1051, type: tide, source: { role: host }, text: The tide turns., createdAt: '2026-12-22T02:40:11Z' }
+- name: Something to take home
+  shape: core#Recap
+  value: { visitId: vis_81, text: You sat on the stair and waved to the keeper., keepsake: { name: A blue pebble, description: Smooth and cold. }, createdAt: '2026-12-22T02:50:11Z' }
+- name: An invitation, and the only sight of its key
+  shape: core#InvitationCreated
+  value: { invitation: { id: inv_3, owner: example, status: active, createdAt: '2026-12-22T02:40:11Z' }, key: kq3Zt8Yw0pLr5mNc7VxB2dFg }
 - name: The visit is over
   shape: core#Problem
-  value: { type: 'about:blank', title: Gone, status: 410, reason: visit_over, ended: You were away for ten minutes. }
+  value: { type: 'https://visit.example/problems/visit-ended', title: This visit has ended, status: 410, code: visit_ended, endReason: idle_timeout, requestId: req_9f3k }
 - name: A live model asks for one picture a second
-  shape: live#LiveOffer
-  value: { offer: 'v=0', want: { listening: { as: model, provider: Example AI }, see: { fps: 1, size: [640, 360] }, hear: [mono], speak: true, control: [target] } }
+  shape: live#LiveSessionRequest
+  value: { sdpOffer: 'v=0', listening: { listener: model, provider: Example AI }, video: { framesPerSecond: 1, size: { width: 640, height: 360 } }, audioLayouts: [mono], speech: true, controls: [target] }
 - name: A person who doesn't want models to hear them
-  shape: live#LiveOffer
-  value: { offer: 'v=0', want: { listening: { as: person }, hear: [binaural], speak: true, control: [pose, focus], notToModels: true } }
+  shape: live#LiveSessionRequest
+  value: { sdpOffer: 'v=0', listening: { listener: person }, audioLayouts: [binaural], speech: true, controls: [pose, focus], excludeFromModels: true }
 - name: What a person is looking at
   shape: live#FromVisitor
-  value: { type: focus, 'on': keeper }
+  value: { type: focus, target: keeper }
 - name: Head and hands
   shape: live#FromVisitor
-  value: { type: pose, n: 12, head: { at: [0, 1.6, 0], turn: [0, 0, 0, 1] }, handRight: { at: [-0.3, 1.1, 0.4], turn: [0, 0, 0, 1] } }
+  value: { type: pose, sequence: 12, head: { position: [0, 1.6, 0], rotation: [0, 0, 0, 1] }, rightHand: { position: [-0.3, 1.1, 0.4], rotation: [0, 0, 0, 1] } }
 - name: An action on the live channel
   shape: live#FromVisitor
-  value: { type: act, key: k-9, action: { pick: 1, menu: m1 } }
+  value: { type: action, idempotencyKey: 6f1c2a9e, action: { menuId: menu_1, item: 1 } }

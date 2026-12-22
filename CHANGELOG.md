@@ -1,6 +1,24 @@
 # Changelog
 
-## Unreleased
+## 1.0.0-draft.2 (2026-12-21)
+
+The same protocol, with the shape and names of an API that other people can build on. Nothing implemented
+draft 1, so nothing breaks.
+
+- **`worlds` in place of `spaces`**, everywhere. The planned module called `worlds` is now `games`.
+- **Lists** of worlds, visits, actions and invitations, in pages.
+- **The recap has an address**, so a lost reply doesn't lose it. Leaving twice is not an error.
+- **Events can be read as pages** as well as followed as a stream.
+- **Live sessions** are at `/live-sessions`.
+- **Invitations**, and ending somebody's visit, for whoever runs a world.
+- **Every time is stated:** when a visit began, when it will run out, when it ended and why. A world says
+  its idle limit in seconds.
+- **Exact errors for each call.** Every error has a `code`, a page of its own and a request id.
+- **Names that say what they mean:** `source` for `by`, `target` for `on`, `endReason` for `ended`,
+  `perception` for `sensed`, and so on. Units are in the name.
+- **Standard headers:** request ids, rate limits, and `ETag` for public descriptions.
+- **Levels:** each call says whether Basic or only Production must serve it.
+- The conventions are written down in `bindings/http/README.md`, and checked.
 
 - The [roadmap](ROADMAP.md). The protocol's milestones moved here from the Claudeons and Dragons roadmap,
   including the shared halves of its milestones 11, 12, 16, 18, 19 and 25.

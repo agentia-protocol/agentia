@@ -70,9 +70,48 @@ for (const f of readdirSync(join(root, 'vocab')).filter((n) => n.endsWith('.yaml
     if (entry.or) check(entry.or in list, `vocab/${f}: ${w} falls back to ${entry.or}, which isn't listed`);
   }
 }
-const reasons = parse(read('vocab/reasons.yaml'));
-const used = [...`${read('bindings/http/openapi.yaml')}${read('examples/valid/visits.yaml')}`.matchAll(/reason: ([a-z_]+)/g)].map((m) => m[1]!);
-for (const r of used) check(r in reasons, `the reason ${r} is used and isn't in vocab/reasons.yaml`);
+const known = {
+  code: parse(read('vocab/codes.yaml')),
+  endReason: parse(read('vocab/end-reasons.yaml')),
+};
+const written = `${read('bindings/http/openapi.yaml')}\n${read('examples/valid/visits.yaml')}`;
+for (const [field, list] of Object.entries(known)) {
+  for (const [, w] of written.matchAll(new RegExp(`\\b${field}: ([a-z_]+)`, 'g'))) check(w! in list, `${field} ${w} is used and isn't in the word list`);
+}
+// each problem's page is named after its code
+for (const [, page, code] of written.matchAll(/problems\/([a-z-]+)'.*?\bcode: ([a-z_]+)/g)) check(page!.replaceAll('-', '_') === code, `the problem page ${page} doesn't match its code ${code}`);
+
+// --- conventions (bindings/http/README.md)
+const api = parse(read('bindings/http/openapi.yaml'));
+for (const path of Object.keys(api.paths)) for (const part of path.split('/').filter(Boolean)) {
+  check(/^(\{[a-z]+\}|\.well-known|[a-z]+(-[a-z]+)*)$/.test(part), `${path}: ${part} isn't lower-case words with hyphens`);
+}
+const operations = Object.entries(api.paths as Record<string, Record<string, any>>).flatMap(([path, item]) =>
+  ['get', 'post', 'put', 'patch', 'delete'].filter((m) => item[m]).map((m) => ({ at: `${m.toUpperCase()} ${path}`, method: m, op: item[m] })));
+for (const { at, method, op } of operations) {
+  check(['basic', 'production'].includes(op['x-level']), `${at} doesn't say its level`);
+  const replies = Object.entries(op.responses as Record<string, any>);
+  check(replies.some(([c]) => c === '429') || method === 'delete', `${at} doesn't describe 429`);
+  for (const [code, r] of replies) if (code.startsWith('2')) {
+    check(!!r.headers?.['X-Request-Id'], `${at} ${code} has no X-Request-Id`);
+    if (code === '201' && !path201Exempt(at)) check(!!r.headers.Location, `${at} creates something and doesn't say where`);
+  }
+  if (method === 'post' && op.requestBody && !at.endsWith('/live-sessions')) check(JSON.stringify(op.parameters ?? []).includes('IdempotencyKey'), `${at} can't be retried safely`);
+}
+// a ticket is used once and never read again, so it has no address
+function path201Exempt(at: string) { return at.endsWith('/live-tickets'); }
+const names = (node: unknown, at: string) => {
+  if (Array.isArray(node)) return node.forEach((n) => names(n, at));
+  if (!node || typeof node !== 'object') return;
+  const n = node as Record<string, any>;
+  if (n.properties && (n.type === 'object' || n.required)) for (const [k, v] of Object.entries(n.properties as Record<string, any>)) {
+    check(/^[a-z][a-zA-Z0-9]*$/.test(k), `${at}: ${k} isn't camelCase`);
+    const time = JSON.stringify(v ?? '').includes('Timestamp') || v?.format === 'date-time';
+    if (time) check(k.endsWith('At'), `${at}: ${k} is a time, so its name should end in At`);
+  }
+  for (const v of Object.values(n)) names(v, at);
+};
+for (const f of schemas) names(parse(read(`spec/schema/${f}`)), f);
 
 // --- pages
 const files = [...new Bun.Glob('**/*.{md,yaml}').scanSync({ cwd: root })].filter((f) => !f.startsWith('node_modules'));
@@ -82,11 +121,15 @@ for (const f of files.filter((n) => n.endsWith('.md'))) {
     if (!/^https?:/.test(link!)) check(existsSync(join(root, dirname(f), link!)), `${f}: broken link ${link}`);
   }
   for (const [, body] of text.matchAll(/```json\n([\s\S]*?)```/g)) {
-    try { check(shape('core#ActionBody')(JSON.parse(body!)) as boolean, `${f}: an example isn't an action`); } catch (e) { problems.push(`${f}: ${(e as Error).message}`); }
+    try { check(shape('core#ActionRequest')(JSON.parse(body!)) as boolean, `${f}: an example isn't an action`); } catch (e) { problems.push(`${f}: ${(e as Error).message}`); }
   }
 }
 for (const f of files.filter((n) => /^(spec|bindings|modules|vocab|examples)\//.test(n))) {
   check(!/agentia/i.test(read(f)), `${f} names the project; the protocol must not`);
+}
+
+for (const f of files.filter((n) => /^(spec|bindings|modules|vocab|examples)\//.test(n))) {
+  check(!/\bspaces?\b/i.test(read(f)), `${f} says space; the word is world`);
 }
 
 for (const p of problems) console.error(`✗ ${p}`);

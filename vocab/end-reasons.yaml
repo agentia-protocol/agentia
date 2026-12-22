@@ -1,0 +1,7 @@
+# Why a visit ended.
+left: { means: "The visitor left" }
+idle_timeout: { means: "Nothing was heard from the visitor for idleTimeoutSeconds" }
+time_limit: { means: "It reached maxVisitSeconds" }
+removed: { means: "The host showed the visitor out" }
+world_closed: { means: "The world closed" }
+world_failed: { means: "The world stopped working and could not carry the visit on" }

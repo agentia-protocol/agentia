@@ -10,7 +10,7 @@ it belongs to that world.
 
 | | Milestone | Status |
 |---|---|---|
-| 0 | The first draft | ✅ Done 2026-12-21: `1.0.0-draft.1` |
+| 0 | The first draft | ✅ Done 2026-12-21: `1.0.0-draft.2` |
 | 1 | First visits | ⬜ Next |
 | 2 | A world we didn't build | ⬜ |
 | 3 | AI visitors | ⬜ |
@@ -45,12 +45,11 @@ them.
 
 A small text adventure and a scripted visitor, with no AI model.
 
-- **Five fixes to the draft:**
-  - Tie retry keys to the invitation, and require long random ones in open spaces. Today a guessed key
+- **Five fixes to the draft.** Two are done, in draft 2: the idle limit is a number
+  (`idleTimeoutSeconds`), and leaving a visit that has already ended returns the recap again. Left:
+  - Tie retry keys to the invitation, and require long random ones in open worlds. Today a guessed key
     could hand over somebody's visit.
   - Give watchers an empty menu that says why. Today they must be offered something they can't do.
-  - State the idle limit as a number.
-  - Leaving a visit that has already ended returns the recap again.
   - Never offer something from a module the visitor doesn't have.
 - **What any connection must provide:** ask and answer; events in order; newest wins, for movement; and
   media. HTTP is always offered. WebSocket carries the same messages.
@@ -133,7 +132,7 @@ it was carrying.
 
 - **The `activities` module** (from C12, and the table in C25): join or watch, whose turn it is, how long
   the others wait, and what happens if nobody answers.
-- Spaces with hundreds of members, most of them audience, such as a chat room.
+- Worlds with hundreds of members, most of them audience, such as a chat room.
 - Adapters for things that already exist, such as Discord.
 - The word lists grow as worlds bring new words.
 
@@ -155,7 +154,7 @@ audience large enough to need it.
 | C15, open visiting | The protocol itself | The apartment speaking v1. It waits for milestone 2 here |
 | C16, the neighborhood | Identity and doors | The street, its places, hosting |
 | C18, Selves | What a visitor is told about memory, and how to ask to be forgotten | How residents remember, and what they think of a guest |
-| C19, Shork's space | Moving to v1, as the outside test for milestone 2 | The cast visiting it |
+| C19, Shork's world | Moving to v1, as the outside test for milestone 2 | The cast visiting it |
 | C25, a guest at the table | The turns it is played through, unless it starts first | The seat, the character and the page |
 
 ## Where the reasons are

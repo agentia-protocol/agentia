@@ -1,0 +1,63 @@
+# The HTTP API: conventions
+
+What every call has in common. The calls themselves are in [`openapi.yaml`](openapi.yaml).
+
+## Addresses
+
+Things, not actions: plural nouns in lower case, with hyphens. What belongs to something sits under it.
+
+| Address | Owned by | Credential |
+|---|---|---|
+| `/worlds`, `/worlds/{world}` | The world | None |
+| `/worlds/{world}/visits/{visit}/...` | The visit | The visit's token |
+| `/worlds/{world}/visits`, `/worlds/{world}/invitations` | Whoever runs the world | The operator's credential. An invitation can arrive, and see its own visits |
+
+## Methods and answers
+
+| Call | Answer |
+|---|---|
+| `GET` | `200`. `304` if you sent an `ETag` and nothing has changed |
+| `POST` | `201` with `Location`. `202` if it isn't finished yet |
+| `DELETE` | `200` with what is left, or `204`. Doing it again is not an error |
+
+There is no `PUT` or `PATCH` yet, because nothing in draft 2 can be edited in place.
+
+## Names
+
+Fields are `camelCase`. Times end in `At` and are UTC. Numbers with a unit say it: `waitSeconds`,
+`heightMeters`. Fixed words are `snake_case`. Ids are opaque: don't take them apart.
+
+## Errors and refusals
+
+- **An error** means the call was wrong or couldn't be served. It is
+  [problem details](https://www.rfc-editor.org/rfc/rfc9457) with a `code` from
+  [`codes.yaml`](../../vocab/codes.yaml), and nothing happened.
+- **A refusal** means the world said no. The action is made, with `status: refused` and a `code`.
+
+The address in `type` is a placeholder until the protocol has a home of its own.
+
+## Doing things once
+
+Send an `Idempotency-Key` with every `POST` that takes one. After a timeout, send the same call with the
+same key.
+
+A live session is the exception. Its ticket works once, so ask for a new ticket.
+
+## Lists
+
+`limit` and `cursor`. A page has `items`, and `nextCursor` if there is more. There is no total, because
+counting is slow and the number would be out of date.
+
+## Levels
+
+`x-level` on each call says who must serve it.
+
+| | Basic | Production |
+|---|---|---|
+| Calls marked `basic` | Yes | Yes |
+| Calls marked `production` | If it likes | Yes |
+| `X-Request-Id` | Yes | Yes |
+| `RateLimit-*` headers, `ETag` | If it likes | Yes |
+| `Retry-After` on `429` and `503` | Yes | Yes |
+
+The rest of Production is in the [roadmap](../../ROADMAP.md).

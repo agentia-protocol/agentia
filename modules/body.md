@@ -6,7 +6,7 @@ A body is named points, called **anchors**, with **senses** and **effectors** on
 skeleton, so it fits a person, a raccoon, a robot arm or a cloud with one eye. Every part is optional.
 
 **The frame:** metres, right-handed, +Y up, facing +Z, with the origin on the floor under the body.
-An anchor's `at` is measured from its `parent`, or from `root` if it has none.
+An anchor's `position` is measured from its `parent`, or from `root` if it has none.
 
 ## Names
 
@@ -29,11 +29,11 @@ An anchor's `at` is measured from its `parent`, or from `root` if it has none.
 | Hands | What you can reach | What you can use nearby | How many things you can carry | Nothing |
 | Mouth | Where your voice comes from | Your speech bubble | Speech | A message or voice |
 
-The host answers with `fitted`, one line for each part it changed, ignored or refused.
+The host answers with `bodyFit`, one line for each part it changed, ignored or refused.
 
 ## What the host must do
 
 - **Work out perception itself.** A 360° field of view is a request. It never shows a visitor what the
-  space's own walls would hide.
-- **Decide size itself**, and say in `fitted` what the visitor got.
+  world's own walls would hide.
+- **Decide size itself**, and say in `bodyFit` what the visitor got.
 - **Accept a different body, or none, on every visit.**

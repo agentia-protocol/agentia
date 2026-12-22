@@ -5,106 +5,98 @@ $defs:
   Listening:
     type: object
     description: How somebody here is listening. A claim, shown to everyone present.
-    required: [as]
+    required: [listener]
     properties:
-      as: { type: string, enum: [person, model] }
-      provider: { type: string, maxLength: 80, description: "The company whose model hears the room." }
-    if: { required: [as], properties: { as: { const: model } } }
+      listener: { type: string, enum: [person, model] }
+      provider: { type: string, maxLength: 80, description: "The company whose model hears the world." }
+    if: { required: [listener], properties: { listener: { const: model } } }
     then: { required: [provider] }
   Size:
-    type: array
-    minItems: 2
-    maxItems: 2
-    items: { type: integer, minimum: 1, maximum: 8192 }
-  See:
     type: object
-    required: [fps, size]
+    required: [width, height]
     properties:
-      fps: { type: number, exclusiveMinimum: 0, maximum: 120 }
+      width: { type: integer, minimum: 1, maximum: 8192 }
+      height: { type: integer, minimum: 1, maximum: 8192 }
+  Video:
+    type: object
+    required: [framesPerSecond, size]
+    properties:
+      framesPerSecond: { type: number, exclusiveMinimum: 0, maximum: 120 }
       size: { $ref: '#/$defs/Size' }
-  HearLayout: { type: string, enum: [mono, binaural] }
-  LiveWant:
+  AudioLayout: { type: string, enum: [mono, binaural] }
+  Controls:
+    type: array
+    uniqueItems: true
+    items: { type: string, enum: [target, pose, focus] }
+  LiveSessionRequest:
     type: object
-    required: [listening]
+    required: [sdpOffer, listening]
     properties:
+      sdpOffer: { type: string, maxLength: 65536, description: "The host never contacts an address in it." }
       listening: { $ref: '#/$defs/Listening' }
-      see: { $ref: '#/$defs/See' }
-      hear:
+      video: { $ref: '#/$defs/Video' }
+      audioLayouts:
         type: array
         minItems: 1
         uniqueItems: true
-        items: { $ref: '#/$defs/HearLayout' }
-      speak: { type: boolean, default: false }
-      control:
-        type: array
-        uniqueItems: true
-        items: { type: string, enum: [target, pose, focus] }
-      notToModels:
+        items: { $ref: '#/$defs/AudioLayout' }
+      speech: { type: boolean, default: false, description: "You want to be heard." }
+      controls: { $ref: '#/$defs/Controls' }
+      excludeFromModels:
         type: boolean
         default: false
-        description: 'A person''s wish: leave my voice, in any form, out of what models hear.'
-      wordsToModels:
+        description: "A person's wish: leave my voice, in any form, out of what models hear."
+      shareTranscriptWithModels:
         type: boolean
         default: false
-        description: 'With `notToModels`: send models my words as text all the same.'
-  LiveOffer:
-    type: object
-    required: [offer, want]
-    properties:
-      offer: { type: string, maxLength: 65536, description: "An SDP offer. The host never contacts an address in it." }
-      want: { $ref: '#/$defs/LiveWant' }
-      resume: { type: string, maxLength: 512 }
+        description: With `excludeFromModels`, send models my words as text all the same.
+      resumeToken: { $ref: './core.yaml#/$defs/Secret' }
   LiveTicket:
     type: object
     description: Starts one live session for one visit, once.
-    required: [ticket, expires]
+    required: [ticket, expiresAt]
     properties:
-      ticket: { type: string, minLength: 22, maxLength: 512 }
-      expires: { type: string, format: date-time, description: "At most 60 seconds away." }
+      ticket: { $ref: './core.yaml#/$defs/Secret' }
+      expiresAt: { $ref: './core.yaml#/$defs/Timestamp', description: "At most 60 seconds away." }
   LiveSession:
     type: object
-    required: [id, answer, agreed, limits, resume]
+    required: [id, sdpAnswer, controls, limits, resumeToken, createdAt]
     properties:
       id: { $ref: './core.yaml#/$defs/Id' }
-      answer: { type: string, maxLength: 65536, description: "An SDP answer." }
-      agreed:
+      sdpAnswer: { type: string, maxLength: 65536 }
+      video: { $ref: '#/$defs/Video' }
+      audioTracks:
+        type: array
+        items:
+          type: object
+          required: [trackId, layout]
+          properties:
+            trackId: { type: string, maxLength: 64 }
+            layout: { $ref: '#/$defs/AudioLayout' }
+      speechTrack:
         type: object
-        required: [control]
+        required: [trackId, voice]
         properties:
-          see: { $ref: '#/$defs/See' }
-          hear:
-            type: array
-            items:
-              type: object
-              required: [track, layout]
-              properties:
-                track: { type: string, maxLength: 64 }
-                layout: { $ref: '#/$defs/HearLayout' }
-          speak:
-            type: object
-            required: [track, voice]
-            properties:
-              track: { type: string, maxLength: 64 }
-              voice: { type: string, enum: [revoiced, relayed] }
-          control:
-            type: array
-            items: { type: string, enum: [target, pose, focus] }
+          trackId: { type: string, maxLength: 64 }
+          voice: { type: string, enum: [revoiced, relayed] }
+      controls: { $ref: '#/$defs/Controls' }
       limits:
         type: object
-        required: [minutes, warnBefore]
+        required: [maxSeconds, warningSeconds]
         properties:
-          minutes: { type: number, exclusiveMinimum: 0 }
-          videoMinutes: { type: number, minimum: 0 }
-          warnBefore: { type: number, minimum: 0, description: "Seconds." }
-      resume: { type: string, minLength: 22, maxLength: 512, description: "Secret. Replaced each time it is used." }
+          maxSeconds: { type: integer, minimum: 1 }
+          maxVideoSeconds: { type: integer, minimum: 0 }
+          warningSeconds: { type: integer, minimum: 0, description: "How long before the end you are warned." }
+      resumeToken: { $ref: './core.yaml#/$defs/Secret', description: "Replaced each time it is used." }
+      createdAt: { $ref: './core.yaml#/$defs/Timestamp' }
 
   # --- the control channel -----------------------------------------------------------------
   Pose:
     type: object
-    required: [at, turn]
+    required: [position, rotation]
     properties:
-      at: { $ref: './body.yaml#/$defs/Vec3' }
-      turn:
+      position: { $ref: './body.yaml#/$defs/Vec3' }
+      rotation:
         type: array
         description: A unit quaternion, x y z w.
         minItems: 4
@@ -113,60 +105,60 @@ $defs:
   FromVisitor:
     description: One message from the visitor.
     oneOf:
-      - title: act
+      - title: action
         type: object
-        required: [type, key, action]
+        required: [type, idempotencyKey, action]
         properties:
-          type: { const: act }
-          key: { type: string, minLength: 1, maxLength: 255, description: "The same as an Idempotency-Key." }
-          action: { $ref: './core.yaml#/$defs/ActionBody' }
+          type: { const: action }
+          idempotencyKey: { type: string, minLength: 1, maxLength: 255 }
+          action: { $ref: './core.yaml#/$defs/ActionRequest' }
       - title: target
         type: object
-        required: [type, do, 'on']
+        required: [type, movement, target]
         properties:
           type: { const: target }
-          do: { type: string, enum: [look, reach, go] }
-          'on': { $ref: './core.yaml#/$defs/Id' }
+          movement: { type: string, enum: [look, reach, go] }
+          target: { $ref: './core.yaml#/$defs/Id' }
       - title: focus
         description: What a person is looking at, worked out on their own device. There is no message for gaze.
         type: object
-        required: [type, 'on']
+        required: [type, target]
         additionalProperties: false
         properties:
           type: { const: focus }
-          'on': { oneOf: [{ $ref: './core.yaml#/$defs/Id' }, { type: 'null' }] }
+          target: { oneOf: [{ $ref: './core.yaml#/$defs/Id' }, { type: 'null' }] }
       - title: pose
         description: Head and hands, already fitted to the avatar's size by the person's device.
         type: object
-        required: [type, n, head]
+        required: [type, sequence, head]
         additionalProperties: false
         properties:
           type: { const: pose }
-          n: { type: integer, minimum: 0, description: "Counts up. An older one is dropped." }
+          sequence: { type: integer, minimum: 0, description: "Counts up. An older one is dropped." }
           head: { $ref: '#/$defs/Pose' }
-          handLeft: { $ref: '#/$defs/Pose' }
-          handRight: { $ref: '#/$defs/Pose' }
+          leftHand: { $ref: '#/$defs/Pose' }
+          rightHand: { $ref: '#/$defs/Pose' }
       - title: speaking
         type: object
-        required: [type, 'on']
+        required: [type, active]
         properties:
           type: { const: speaking }
-          'on': { type: boolean }
+          active: { type: boolean }
       - title: heard
         type: object
-        required: [type, event, ms]
+        required: [type, eventId, milliseconds]
         properties:
           type: { const: heard }
-          event: { type: string, maxLength: 128 }
-          ms: { type: integer, minimum: 0, description: "How much of it was heard before stopping." }
+          eventId: { type: string, maxLength: 128 }
+          milliseconds: { type: integer, minimum: 0, description: "How much of it was heard before stopping." }
       - title: still
         type: object
         required: [type]
         properties:
           type: { const: still }
           size: { $ref: '#/$defs/Size' }
-  FromSpace:
-    description: One message from the space.
+  FromWorld:
+    description: One message from the world.
     oneOf:
       - title: event
         type: object
@@ -176,29 +168,29 @@ $defs:
           event: { $ref: './core.yaml#/$defs/Event' }
       - title: action
         type: object
-        required: [type, key, action]
+        required: [type, idempotencyKey, action]
         properties:
           type: { const: action }
-          key: { type: string, maxLength: 255 }
+          idempotencyKey: { type: string, maxLength: 255 }
           action: { $ref: './core.yaml#/$defs/Action' }
       - title: speaking
         type: object
-        required: [type, by, 'on']
+        required: [type, source, active]
         properties:
           type: { const: speaking }
-          by: { $ref: './core.yaml#/$defs/Source' }
-          'on': { type: boolean }
-          event: { type: string, maxLength: 128 }
+          source: { $ref: './core.yaml#/$defs/Source' }
+          active: { type: boolean }
+          eventId: { type: string, maxLength: 128 }
       - title: still
         type: object
         required: [type, jpeg]
         properties:
           type: { const: still }
           jpeg: { type: string, contentEncoding: base64, contentMediaType: image/jpeg, maxLength: 65536 }
-      - title: warn
+      - title: warning
         type: object
-        required: [type, seconds, text]
+        required: [type, remainingSeconds, text]
         properties:
-          type: { const: warn }
-          seconds: { type: number, minimum: 0 }
+          type: { const: warning }
+          remainingSeconds: { type: number, minimum: 0 }
           text: { type: string, maxLength: 300 }

@@ -9,7 +9,7 @@
 **Where a change goes.** Core stays small enough to implement in an afternoon. If a text adventure or a
 chat room has no use for it, it belongs in a module.
 
-**What becomes standard.** A word or a module joins the shared lists once two independent spaces use it.
+**What becomes standard.** A word or a module joins the shared lists once two independent worlds use it.
 Until then it lives under its author's own domain name.
 
 **Security changes** say what an attacker could do before and after. Nothing may depend on a model
