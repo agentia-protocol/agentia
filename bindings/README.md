@@ -11,6 +11,7 @@ binding then says how it does it.
 | 4 | **Media.** Sound and pictures | No | No | Yes |
 
 - **Every host offers [HTTP](http/README.md)**, so any visitor can enter any world.
+- **[MCP](mcp/README.md) is not one of these.** It is how an AI app uses a program that visits over HTTP for it.
 - A connection is how a visit is reached, not the visit itself. Losing one doesn't end the visit, and a
   visit begun on one can go on over another.
 - A new kind of connection becomes official when two independent worlds use it and it passes the same tests.

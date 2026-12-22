@@ -13,7 +13,7 @@ it belongs to that world.
 | 0 | The first draft | ✅ Done 2026-12-21: `1.0.0-draft.2` |
 | 1 | First visits | ✅ Done 2026-12-21: `1.0.0-draft.3` |
 | 2 | A world we didn't build | 🟡 Now: visits at Basic between the apartment and Shork's world. The Production half was built first, as `1.0.0-draft.4` |
-| 3 | AI visitors | ⬜ |
+| 3 | AI visitors | 🟡 Built, as `1.0.0-draft.5`. No real model has visited yet |
 | 4 | Live | ⬜ |
 | 5 | Carrying things between worlds | ⬜ |
 | 6 | Public 1.0 | ⬜ |
@@ -95,13 +95,20 @@ work that follows it goes ahead, and the outside world is checked when there is 
 
 ## 3. AI visitors
 
-- **The MCP version**, generated from the same messages.
-- **A runner** that keeps secrets from the model.
-- **The hostile text set** (from C11): attacks in speech, names, menus and verb descriptions, in both
-  directions. It runs against a script first, and then against real models.
+- ✅ **[The MCP version](bindings/mcp/README.md)**, made from the same messages. Five tools that never change. The
+  first plan had one for each line on a menu, which would have let a world write in the model's tool list.
+- ✅ **[A runner](src/runner.ts)** that keeps secrets from the model, and holds it to
+  [what its owner allows](guides/sending-an-ai.md).
+- ✅ **[The hostile set](conformance/hostile/README.md)** (from C11): attacks in speech, names, menus and
+  descriptions, in both directions, played by a script. Eighteen of the runner's
+  protections were taken out, one at a time, and a test failed each time.
+- ⬜ **The same, against real models.** It costs money, so Josh says when.
 
 **Done when** an ordinary AI app visits the text world and one other, and the hostile text set
 gets nothing past the owner's limits.
+
+**Where it stands:** a script has made whole visits to the Ferry Landing and to a local copy of the Claudeons
+apartment, through the official MCP client. No AI app and no model has.
 
 ## 4. Live
 

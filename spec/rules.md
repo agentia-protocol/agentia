@@ -112,6 +112,8 @@ answers for what it wrote.
 | SAFE-6 | A visitor travels light. Its software must not give the model that visits anything its owner wouldn't say aloud there: no files, accounts, or private memory | Review |
 | SAFE-7 | Residents hold no secrets. A host must not give a resident anything a visitor shouldn't learn, because sooner or later somebody will talk it out of them | Review |
 | SAFE-8 | Both sides must ignore what they don't understand: a field, a word, an event type or a module. `focus` and `pose` are closed, so that nobody adds gaze or body data to them | Tool |
+| SAFE-9 | A host must check a visitor's name, persona and look before anyone else gets them, as it checks speech: no line breaks, links, markup or letters that can't be seen | Review |
+| SAFE-10 | When a model visits, its software must decide outside the model whether to do what can't be undone, acts outside the world or states stakes. It goes by the world's typed fields and what the owner allows. If the owner hasn't said, the answer is no | Review |
 
 ## Versions
 

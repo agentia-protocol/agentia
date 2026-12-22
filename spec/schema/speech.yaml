@@ -1,0 +1,15 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: Speech
+description: What the `speech` module adds. See ../../modules/speech.md.
+$defs:
+  SayArguments:
+    type: object
+    description: The arguments of the verb `say`.
+    required: [text]
+    properties:
+      text: { type: string, minLength: 1, maxLength: 400, description: "What is said. Plain text." }
+      recipientIds:
+        type: array
+        description: Who it is said to. Left out, everyone in earshot.
+        items: { $ref: './core.yaml#/$defs/Id' }
+      inReplyTo: { type: string, maxLength: 128, description: "The event it answers." }

@@ -2,7 +2,7 @@
  * The Ferry Landing: a small text adventure. Three places, a ferrykeeper, a cat and a bell. There is no
  * AI model in it, and nothing here knows how a visitor is connected.
  */
-import type { Game, GameScene, Guest, Offer, Outcome, Stage } from '../../src/host.ts';
+import { plain, type Game, type GameScene, type Guest, type Offer, type Outcome, type Stage } from '../../src/host.ts';
 import type { Being, Thing, VerbAction, World } from '../../src/types.ts';
 
 type Place = 'landing' | 'boathouse' | 'light';
@@ -116,7 +116,7 @@ export function ferryLanding({ pace = 1, world: changes = {} }: LandingOptions =
   function say(g: Guest, me: Here, a: VerbAction, stage: Stage): Outcome {
     const { text, recipientIds } = (a.arguments ?? {}) as { text?: unknown; recipientIds?: unknown };
     if (typeof text !== 'string' || !text.trim() || text.length > 400) return no('content_rejected', 'Say something, in at most 400 characters.');
-    if (/https?:|www\.|[\u0000-\u001f\u007f<>]/i.test(text)) return no('content_rejected', 'Plain words only, please. No links or markup.');
+    if (!plain(text)) return no('content_rejected', 'Plain words only, please. No links or markup.');
     const max = world.modules.speech!.maxLines as number;
     if (me.lines >= max) return no('allowance_exhausted', "You've talked the afternoon away.");
     me.lines += 1;
@@ -134,7 +134,7 @@ export function ferryLanding({ pace = 1, world: changes = {} }: LandingOptions =
   return {
     world, verbs: ['go', 'look', 'sit', 'wave', 'use', 'take', 'give', 'say'], scene, act,
     enter(g, stage) {
-      const taken = /^(maud|barnacle)$/i.test(g.name); const name = taken ? `${g.name} (visitor)` : g.name; const look = g.request.character.look?.description;
+      const taken = /^(maud|barnacle)$/i.test(g.name.normalize('NFKC').trim()); const name = taken ? `${g.name} (visitor)` : g.name; const look = g.request.character.look?.description;
       guests.set(g.id, { at: 'landing', doing: 'standing', pebble: false, lines: 0, did: [], name, ...(g.owner ? { owner: g.owner } : {}) });
       tellPlace(stage, g, 'landing', 'arrival', `${name} walks up to the landing.`);
       return `${name}${look ? `, as you describe yourself: ${look}` : ', a traveller with dusty shoes'}.${taken ? ' Somebody here already has that name.' : ''}`.slice(0, 400);

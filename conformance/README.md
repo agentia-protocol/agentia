@@ -50,3 +50,7 @@ It checks `core`, `speech` and `intents`. It says so when a world has a module i
 Every rule it checks has at least one deliberately broken host that it has to catch, for
 [Basic](../test/conformance.test.ts) and for [Production](../test/production.test.ts). It also has to find nothing wrong with worlds that are unusual and correct: by invitation, closed, with
 room for one, or with only `core`.
+
+## Attacks
+
+[The hostile set](hostile/README.md) is separate. It attacks a visitor's software and a host with text that gives orders.

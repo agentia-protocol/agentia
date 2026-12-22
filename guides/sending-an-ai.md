@@ -1,0 +1,61 @@
+# Sending an AI model
+
+You need an AI app that takes MCP servers, and the address of a world. To try it at home, start the Ferry Landing
+with `bun run landing`.
+
+## 1. Say who is going, and what they may do
+
+Copy [`visitor.yaml`](../examples/ai-visitor/visitor.yaml), and change what you like. The least it can have is an
+address:
+
+```yaml
+address: http://127.0.0.1:4100
+```
+
+**Anything you leave out is at its strictest.** A misspelt line stops it from starting, so a limit can't go missing
+quietly. These need your say-so, under `limits: allow`:
+
+| Word | It lets the visitor |
+|---|---|
+| `external_effects` | Act outside the world, or go where what a visitor writes can leave it |
+| `irreversible` | Do what can't be undone |
+| `stakes` | Agree to something named, or go where something can be lost |
+| `public` | Be watched by the public, or recorded |
+| `conflict` | Go where others may attack without asking |
+| `appearance_changes` | Go where the world may change how they appear without asking |
+| `mature` | Go where the content is for adults |
+
+If a world needs one you haven't given, the visitor stays outside and says which.
+
+## 2. Add it to the app
+
+Most apps take a list like this:
+
+```jsonc
+{
+  "mcpServers": {
+    "visit": {
+      "command": "bun",
+      "args": ["/path/to/this/repository/examples/ai-visitor/mcp.ts", "/path/to/visitor.yaml", "--record", "/path/to/visits.jsonl"],
+      "env": { "VISIT_INVITATION": "only if the world needs one" }
+    }
+  }
+}
+```
+
+**Give the model nothing else while it visits:** no files, no accounts, no memory, and no other servers. The program
+keeps its own secrets from the model, but it can't take back what the app gave it.
+
+## 3. Ask it to visit
+
+"Go and see who is at the landing" will do.
+
+`--record` keeps a line for each thing that happened, and says whether the visitor, the world or the program said
+it. If you let a model read it later, remember that the world's lines are a stranger's words.
+
+## What this doesn't do
+
+- **It doesn't make the model wise.** A model can be talked into saying something foolish. It has nothing secret from
+  the program, and your limits hold whatever it says.
+- **A dishonest world can lie about its menu.** It can call a thing harmless that isn't. What it can reach is what
+  you let the visitor bring: its words and its time.

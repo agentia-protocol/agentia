@@ -11,9 +11,18 @@ const yaml = (path: string) => parse(readFileSync(join(root, path), 'utf8'));
 const ajv = new Ajv2020({ strict: true, strictRequired: false, strictTypes: false, allErrors: true });
 addFormats(ajv);
 const base = 'https://schemas.invalid/';
+const written = new Map<string, Record<string, unknown>>();
 for (const f of readdirSync(join(root, 'spec/schema')).filter((n) => n.endsWith('.yaml'))) {
-  ajv.addSchema({ ...yaml(`spec/schema/${f}`), $id: base + f });
+  const s = yaml(`spec/schema/${f}`); ajv.addSchema({ ...s, $id: base + f });
+  for (const [def, d] of Object.entries(s.$defs)) written.set(`${f.replace('.yaml', '')}#${def}`, d as Record<string, unknown>);
 }
+/** A shape as it is written, by name. */
+export function definition(name: string): Record<string, unknown> {
+  const d = written.get(name); if (!d) throw new Error(`no such shape: ${name}`);
+  return d;
+}
+/** Compiles a shape that isn't one of the messages. */
+export const compile = (schema: object): ValidateFunction => ajv.compile(schema);
 
 /** A shape by name: `core#Visit`. */
 export function shape(name: string): ValidateFunction {
@@ -52,4 +61,6 @@ export const operations: Operation[] = Object.entries(api.paths as Record<string
 export const vocabulary = {
   verbs: yaml('vocab/verbs.yaml') as Record<string, { means: string; or?: string; module?: string }>,
   codes: yaml('vocab/codes.yaml') as Record<string, { means: string; at: 'call' | 'action' }>,
+  events: yaml('vocab/events.yaml') as Record<string, { means: string }>,
+  endReasons: yaml('vocab/end-reasons.yaml') as Record<string, { means: string }>,
 };

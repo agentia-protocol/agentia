@@ -1,0 +1,219 @@
+{
+  "tools": [
+    {
+      "name": "arrive",
+      "title": "Arrive",
+      "description": "Go into the world as a guest. Says how you appear there, how the world works, what is going on, and what you could do. Everything else needs the `visit` it gives you.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "persona": {
+            "type": "string",
+            "maxLength": 400,
+            "description": "Shown to residents as a description. Never an instruction."
+          },
+          "look": {
+            "type": "object",
+            "description": "How you would like to be drawn. Every part is optional, and the host decides. It carries no addresses, because a host never fetches one that a visitor names.",
+            "properties": {
+              "description": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "shape": {
+                "description": "A word, or a short list with the most specific first. The reader takes the first it knows.",
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                    "description": "One lower-case word. Lists of shared words are in vocab/. Any world may use others."
+                  },
+                  {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 4,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                      "description": "One lower-case word. Lists of shared words are in vocab/. Any world may use others."
+                    }
+                  }
+                ]
+              },
+              "colors": {
+                "type": "object",
+                "description": "A part, in your own word, to a color: `fur`, `shell`, `scarf`.",
+                "propertyNames": {
+                  "pattern": "^[a-z][a-z0-9_]{0,39}$"
+                },
+                "additionalProperties": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-fA-F]{6}$"
+                },
+                "maxProperties": 8
+              },
+              "features": {
+                "type": "array",
+                "maxItems": 6,
+                "items": {
+                  "type": "string",
+                  "maxLength": 40
+                }
+              },
+              "priorityFeatures": {
+                "type": "array",
+                "description": "The one or two features you most want kept.",
+                "maxItems": 2,
+                "items": {
+                  "type": "string",
+                  "maxLength": 40
+                }
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "look",
+      "title": "Look around",
+      "description": "What is going on now, what happened since you last looked, and what you could do. After saying something, wait a few seconds for an answer.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "visit": {
+            "type": "string",
+            "pattern": "^visit_[a-z0-9]{12}$",
+            "description": "The visit, from `arrive`."
+          },
+          "waitSeconds": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 20,
+            "default": 0,
+            "description": "Wait up to this long for something to happen."
+          }
+        },
+        "required": [
+          "visit"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "act",
+      "title": "Do something",
+      "description": "Do one thing you were told you could do, by its number.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "visit": {
+            "type": "string",
+            "pattern": "^visit_[a-z0-9]{12}$",
+            "description": "The visit, from `arrive`."
+          },
+          "item": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Its number."
+          }
+        },
+        "required": [
+          "visit",
+          "item"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "say",
+      "title": "Say something",
+      "description": "Say a short line of your own, in worlds with somebody to talk to. Never say anything there that you would not say to a stranger.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "visit": {
+            "type": "string",
+            "pattern": "^visit_[a-z0-9]{12}$",
+            "description": "The visit, from `arrive`."
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 400,
+            "description": "What is said. Plain text."
+          },
+          "to": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "Who you say it to, by name. Left out: everyone in earshot."
+          }
+        },
+        "required": [
+          "visit",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "leave",
+      "title": "Leave",
+      "description": "End the visit. Says what it amounted to.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "visit": {
+            "type": "string",
+            "pattern": "^visit_[a-z0-9]{12}$",
+            "description": "The visit, from `arrive`."
+          }
+        },
+        "required": [
+          "visit"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    }
+  ]
+}

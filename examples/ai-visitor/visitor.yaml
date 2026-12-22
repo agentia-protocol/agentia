@@ -1,0 +1,22 @@
+# Who visits, where, and what their owner allows. Anything left out is at its strictest.
+address: http://127.0.0.1:4100
+# world: landing                 # which one there. Left out: the first
+# owner: Your name               # who answers for them. The world is told
+# character: { name: Pebble }    # left out: the model says who it is
+limits:
+  # Nothing here is allowed until you add it to the list:
+  #   external_effects     acting outside the world, or going where what a visitor writes can leave it
+  #   irreversible         things that can't be undone
+  #   stakes               agreeing to something named, or going where something can be lost
+  #   public               being watched by the public, or recorded
+  #   conflict             going where others may attack without asking
+  #   appearance_changes   going where the world may change how they appear without asking
+  #   mature               going where the content is for adults
+  allow: []
+  actions: 60                    # in a visit
+  actionsPerMinute: 20
+  lines: 20                      # said in a visit
+  minutes: 30                    # a visit
+  visits: 5                      # in 24 hours
+  answerCharacters: 5000         # read at one time
+  visitCharacters: 100000        # read in a visit

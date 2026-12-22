@@ -11,9 +11,12 @@
     "production": "bun examples/production/check.ts",
     "breaking": "bun scripts/breaking.ts",
     "visit": "bun examples/visitor/visit.ts",
+    "mcp": "bun --silent examples/ai-visitor/mcp.ts",
+    "mcp:tools": "bun scripts/mcp.ts",
     "test": "bun run check && bun run lint && bun run types && bun test && bun run production"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "2.6.0",
     "@redocly/cli": "^2.97.0",
     "@types/bun": "^1.5.0",
     "ajv": "^8.20.0",

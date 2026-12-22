@@ -12,6 +12,8 @@ Talking to the people in a world. It adds a verb, `say`, and uses fields core al
 | `recipientIds` | Who it is said to. Left out: everyone in earshot |
 | `inReplyTo` | The event it answers. A late answer is still an answer |
 
+As a schema: [`SayArguments`](../spec/schema/speech.yaml).
+
 **The world's settings for the module:**
 
 | Setting | Meaning |

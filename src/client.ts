@@ -18,10 +18,32 @@ export async function discover(root: string): Promise<{ url: string; webSocketUr
   return v;
 }
 
+/** The same, for a visitor that doesn't trust the world: HTTPS, no redirects, and nowhere but the address it was given. */
+export async function discoverWarily(root: string, maxBytes = 1_048_576): Promise<string> {
+  const at = new URL('/.well-known/visit', root);
+  if (at.protocol !== 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(at.hostname)) throw new Error(`${at.origin} isn't HTTPS, so anyone on the way could read the visit`);
+  const r = await fetch(at, { signal: AbortSignal.timeout(10_000), redirect: 'error' });
+  if (!r.ok) throw new Error(`${at.origin} doesn't answer at /.well-known/visit (${r.status})`);
+  const versions = (JSON.parse(await textOf(r, maxBytes)) as { versions?: unknown } | null)?.versions;
+  const url = (Array.isArray(versions) ? versions : []).find((x) => x?.version === '1')?.url;
+  if (typeof url !== 'string') throw new Error(`${at.origin} doesn't speak version 1`);
+  if (!URL.canParse(url) || new URL(url).origin !== at.origin) throw new Error(`${at.origin} sends its visitors to another address. If you trust that one, give it instead`);
+  return url.replace(/\/+$/, '');
+}
+/** The body as text, and an error instead of more than `max` bytes of it. */
+async function textOf(r: Response, max = Infinity): Promise<string> {
+  let size = 0; let text = ''; const decoder = new TextDecoder();
+  if (r.body) for await (const chunk of r.body as unknown as AsyncIterable<Uint8Array>) {
+    if ((size += chunk.length) > max) throw new Error(`an answer was over ${max} bytes`);
+    text += decoder.decode(chunk, { stream: true });
+  }
+  return text + decoder.decode();
+}
+
 export class HttpConnection implements Connection {
   readonly kind = 'http';
   readonly #open = new Set<AbortController>();
-  constructor(readonly url: string) {}
+  constructor(readonly url: string, readonly limits: { maxBytes?: number; timeoutMs?: number } = {}) {}
   request(c: Call, more: Record<string, string> = {}, signal?: AbortSignal): Promise<Response> {
     const o = operations.find((x) => x.id === c.operation);
     if (!o) throw new Error(`no such operation: ${c.operation}`);
@@ -29,12 +51,12 @@ export class HttpConnection implements Connection {
     for (const k of ['cursor', 'status', 'visitId', 'invitationId'] as const) if (c[k] !== undefined) q.set(k, c[k]);
     if (c.limit !== undefined) q.set('limit', String(c.limit));
     return fetch(`${this.url}${path}${q.size ? `?${q}` : ''}`, {
-      method: o.method, signal: signal ?? AbortSignal.timeout(30_000), redirect: 'error',
+      method: o.method, signal: signal ?? AbortSignal.timeout(this.limits.timeoutMs ?? 30_000), redirect: 'error',
       headers: { ...(c.credential === undefined ? {} : { Authorization: `Bearer ${c.credential}` }), ...(c.idempotencyKey === undefined ? {} : { 'Idempotency-Key': c.idempotencyKey }), ...(c.traceparent === undefined ? {} : { traceparent: c.traceparent }), ...(o.method === 'POST' ? { 'Content-Type': 'application/json' } : {}), ...more },
       ...(o.method === 'POST' ? { body: JSON.stringify(c.body ?? null) } : {}),
     });
   }
-  async call(c: Call): Promise<Reply> { return toReply(await this.request(c)); }
+  async call(c: Call): Promise<Reply> { return toReply(await this.request(c), this.limits.maxBytes); }
   async follow(c: Call, on: (e: Event) => void) {
     const stop = new AbortController(); this.#open.add(stop); const { cursor, ...rest } = c;
     const r = await this.request(rest, { Accept: 'text/event-stream', ...(cursor === undefined ? {} : { 'Last-Event-ID': cursor }) }, stop.signal);
@@ -52,8 +74,8 @@ export class HttpConnection implements Connection {
   }
   close() { for (const o of this.#open) o.abort(); }
 }
-async function toReply(r: Response): Promise<Reply> {
-  const text = await r.text(); let body: unknown; try { body = text ? JSON.parse(text) : undefined; } catch { body = text; }
+async function toReply(r: Response, maxBytes?: number): Promise<Reply> {
+  const text = await textOf(r, maxBytes); let body: unknown; try { body = text ? JSON.parse(text) : undefined; } catch { body = text; }
   const wait = r.headers.get('retry-after'); const location = r.headers.get('location');
   return { status: r.status, requestId: r.headers.get('x-request-id') ?? '', body, ...(location ? { location } : {}), ...(wait === null ? {} : { retryAfterSeconds: Number(wait) }), ...(r.headers.has('ratelimit-limit') ? { rate: { limit: Number(r.headers.get('ratelimit-limit')), remaining: Number(r.headers.get('ratelimit-remaining') ?? NaN), resetSeconds: Number(r.headers.get('ratelimit-reset') ?? NaN) } } : {}) };
 }

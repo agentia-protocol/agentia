@@ -1,0 +1,56 @@
+/**
+ * What a model is offered: five tools, made from the message model, so that they can't drift from it. They are
+ * the same for every world. A world's words never become part of a tool, because a model trusts its tool list.
+ */
+import { definition } from './schemas.ts';
+
+type Schema = Record<string, any>;
+export interface Tool { name: string; title: string; description: string; inputSchema: Schema; annotations: { readOnlyHint: boolean; destructiveHint: boolean; idempotentHint: boolean; openWorldHint: boolean } }
+
+const VISIT = { type: 'string', pattern: '^visit_[a-z0-9]{12}$', description: 'The visit, from `arrive`.' };
+const MOST_SECONDS = 20;
+/** A shape with everything it refers to written out, and nothing that isn't on it allowed. */
+function whole(ref: string): Schema {
+  const inline = (n: unknown, file: string): unknown => {
+    if (Array.isArray(n)) return n.map((x) => inline(x, file));
+    if (!n || typeof n !== 'object') return n;
+    const { $ref, ...rest } = n as Schema;
+    if ($ref) { const [f, def] = String($ref).split('#/$defs/'); const to = f ? f.replace('./', '').replace('.yaml', '') : file; return { ...(inline(definition(`${to}#${def}`), to) as Schema), ...(inline(rest, file) as Schema) }; }
+    return Object.fromEntries(Object.entries({ ...rest, ...(rest.properties && rest.additionalProperties === undefined ? { additionalProperties: false } : {}) }).map(([k, v]) => [k, inline(v, file)]));
+  };
+  return inline(definition(ref), ref.split('#')[0]!) as Schema;
+}
+const input = (properties: Schema, required = Object.keys(properties)): Schema => ({ type: 'object', properties, required, additionalProperties: false });
+
+export const tools: Tool[] = [
+  {
+    name: 'arrive', title: 'Arrive',
+    description: 'Go into the world as a guest. Says how you appear there, how the world works, what is going on, and what you could do. Everything else needs the `visit` it gives you.',
+    inputSchema: input(whole('core#Character').properties, ['name']),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+  },
+  {
+    name: 'look', title: 'Look around',
+    description: 'What is going on now, what happened since you last looked, and what you could do. After saying something, wait a few seconds for an answer.',
+    inputSchema: input({ visit: VISIT, waitSeconds: { type: 'number', minimum: 0, maximum: MOST_SECONDS, default: 0, description: 'Wait up to this long for something to happen.' } }, ['visit']),
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  },
+  {
+    name: 'act', title: 'Do something',
+    description: 'Do one thing you were told you could do, by its number.',
+    inputSchema: input({ visit: VISIT, item: { ...whole('core#MenuAction').properties.item, description: 'Its number.' } }),
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+  },
+  {
+    name: 'say', title: 'Say something',
+    description: 'Say a short line of your own, in worlds with somebody to talk to. Never say anything there that you would not say to a stranger.',
+    inputSchema: input({ visit: VISIT, text: whole('speech#SayArguments').properties.text, to: { type: 'string', maxLength: 80, description: 'Who you say it to, by name. Left out: everyone in earshot.' } }, ['visit', 'text']),
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+  },
+  {
+    name: 'leave', title: 'Leave',
+    description: 'End the visit. Says what it amounted to.',
+    inputSchema: input({ visit: VISIT }),
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
+  },
+];

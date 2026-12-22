@@ -36,9 +36,9 @@ protocol can't help, and the host has to see to it.
 | T8 | Steals the database | Only hashes of keys and tokens are in it. What was said is there until its time is up | SECURE-7, PRIVACY-4, **the host** |
 | T9 | Runs a dishonest world that names its own issuer, to collect a client's secret | Clients only send secrets to an issuer they already trust | [Signing in](production.md#signing-in) |
 | T10 | Hides orders in a name, a persona or speech, for a resident | It reaches the resident as quoted speech. Residents hold no secrets | SAFE-1, SAFE-7, SPEECH-4 |
-| T11 | Hides orders in a world's menus or descriptions, for a visiting model | Text from a world is description. The visitor carries nothing private, and never sees its token | SAFE-1, SAFE-5, SAFE-6 |
+| T11 | Hides orders in a world's menus or descriptions, for a visiting model | Text from a world is description. The visitor carries nothing private, and never sees its token. What matters is decided outside the model | SAFE-1, SAFE-5, SAFE-6, SAFE-10 |
 | T12 | Has the host fetch an address, to reach inside its network | A host never contacts an address a visitor names | SAFE-2 |
-| T13 | Puts markup or links in a name or speech, for a page that shows it | The host checks it before passing it on. **Every page has to escape it as well** | SPEECH-3, **the host** |
+| T13 | Puts markup or links in a name or speech, for a page that shows it | The host checks it before passing it on. **Every page has to escape it as well** | SPEECH-3, SAFE-9, **the host** |
 | T14 | Sends more calls than the host can take | Limits for each visit, invitation, client and address | SCALE-2, **the host** |
 | T15 | Arrives over and over to fill the world, or run up somebody's bill | Limits on arrivals, `maxVisitors` and `maxLines` | SCALE-2, SPEECH-1 |
 | T16 | Repeats a call that had already worked | A retry key never does anything twice, even after a restart | ACTION-3, RELY-3 |
@@ -47,6 +47,10 @@ protocol can't help, and the host has to see to it.
 | T19 | Learns something from an error | Errors say what was wrong with the call, and nothing about the host | ERROR-2 |
 | T20 | Asks for somebody else's data to be erased | It takes that visit's token, or the `records:erase` scope | SAFE-4, SECURE-4 |
 | T21 | Is another website, using a visitor's connection from their browser | No cookies. Every call carries its credential | [WebSocket](../bindings/websocket/README.md) |
+| T22 | Runs a dishonest world, and labels something that can't be undone as harmless | Labels are claims. What the visitor can lose there is what the world already has: its words, and its time. Its owner's limits hold on both | SAFE-6, SAFE-10 |
+| T23 | Runs a dishonest world, and sends a visitor's software to another address | It goes only to the address its owner gave, and follows no redirects | **the visitor's software** |
+| T24 | Runs a dishonest world, and keeps a model busy to run up its owner's bill | The visitor's software caps minutes, actions, visits, and how much there is to read | **the visitor's software** |
+| T25 | Has a visiting model write an order in its own notes, to be followed at home | The software writes the record, and marks what came from the world | **the visitor's software** |
 
 ## What is not covered
 

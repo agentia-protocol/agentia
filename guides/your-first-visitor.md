@@ -79,3 +79,5 @@ bun examples/smallest/visitor.ts http://127.0.0.1:4100
 - **Keep the token out of what the model sees.** Your code makes the calls, and the model picks from the menu.
 - **Travel light.** Give the model nothing you wouldn't have it say aloud there: no files, accounts or private
   memory.
+
+[Sending an AI model](sending-an-ai.md) does all of this for you.

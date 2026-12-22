@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.0-draft.5 (2026-12-22)
+
+AI visitors. Nothing changes in the messages.
+
+- **[MCP](bindings/mcp/README.md):** five tools, made from the schemas, for any AI app. They are the same for every world.
+- **A runner** ([`src/runner.ts`](src/runner.ts)) that keeps the address, the invitation and the token from the model, and
+  holds it to [what its owner allows](guides/sending-an-ai.md).
+- **[The hostile set](conformance/hostile/README.md):** text that gives orders, sent by a world and by a visitor.
+- **Two rules.** SAFE-9: a host checks names, personas and looks as it checks speech. The Ferry Landing didn't, and
+  the hostile set found it. SAFE-10: what matters is decided outside the model.
+- **`say` has a schema:** [`SayArguments`](spec/schema/speech.yaml). It says what the page already said.
+
 ## 1.0.0-draft.4 (2026-12-21)
 
 The Production level, for companies and big public worlds. Nothing changes for a visitor or for a world at Basic.

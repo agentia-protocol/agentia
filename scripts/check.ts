@@ -8,6 +8,7 @@ import addFormats from 'ajv-formats';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { parse } from 'yaml';
+import { file as toolsFile, written as tools } from './mcp.ts';
 
 const root = resolve(import.meta.dir, '..');
 const read = (p: string) => readFileSync(join(root, p), 'utf8');
@@ -112,6 +113,9 @@ const names = (node: unknown, at: string) => {
   for (const v of Object.values(n)) names(v, at);
 };
 for (const f of schemas) names(parse(read(`spec/schema/${f}`)), f);
+
+// --- the MCP tools are made from the schemas, and never by hand
+check(existsSync(join(root, toolsFile)) && read(toolsFile) === tools, `${toolsFile} is out of date. Run: bun run mcp:tools`);
 
 // --- pages
 const quoted = readdirSync(join(root, 'examples/smallest')).map((f) => read(`examples/smallest/${f}`));

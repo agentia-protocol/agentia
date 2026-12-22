@@ -85,6 +85,12 @@ export function problem(e: CallError, requestId: string): Reply {
 }
 export const newRequestId = () => `req_${randomBytes(9).toString('base64url')}`;
 
+/**
+ * Whether words from a visitor can be shown to others: one line, with no address, no markup and no letters that
+ * can't be seen (SPEECH-3, SAFE-9). A joiner between two pictures is part of the picture.
+ */
+export const plain = (s: string) => !/https?:|www\.|[<>\p{Cc}\p{Cf}\p{Co}\p{Cs}\p{Zl}\p{Zp}\u{e0100}-\u{e01ef}]/iu.test(s.replace(/(?<=\p{Extended_Pictographic}[\u{fe0f}\u{1f3fb}-\u{1f3ff}]*)\u200d(?=\p{Extended_Pictographic})/gu, ''));
+
 const digest = (s: string) => createHash('sha256').update(s).digest('base64url');
 const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 /** The same JSON whatever order its keys came in. */
@@ -389,6 +395,8 @@ export class Host {
     if (!owner && world.access === 'invitation') { this.#public(c); throw new CallError('invitation_required'); }
     const rate = this.#spend(`arrive ${owner?.key ?? c.from ?? ''}`, this.#limits.arrivalsPerMinute);
     this.#valid('core#VisitRequest', c.body);
+    const { owner: sentBy, character: { name, persona, look } } = c.body as VisitRequest;
+    if (![sentBy, name, persona, look?.description, ...(look?.features ?? [])].every((x) => x === undefined || plain(x)) || !name.trim()) throw new CallError('invalid_request', "A name, a persona and a look are plain words on one line, without links, markup or letters that can't be seen.");
     const key = this.#key(c);
     if (key !== undefined && !owner && key.length < 22) throw new CallError('invalid_request', 'Without an invitation, the Idempotency-Key must be at least 22 characters, long and random.');
     const slot = key === undefined ? undefined : this.#slot('arrive', world.id, owner?.key ?? '', key); const body = digest(canonical(c.body));
