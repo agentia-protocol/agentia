@@ -2,7 +2,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { discover, type Connection } from '../src/client.ts';
 import { faults, vocabulary } from '../src/schemas.ts';
-import type { Modules, Perception, Reply } from '../src/types.ts';
+import type { Modules, Perception, Placement, Point, Reply, Scene } from '../src/types.ts';
 import { first, longKey, moduleOf, say, type Arrival, type Tester } from './tester.ts';
 
 export type Check = (t: Tester) => Promise<string | void>;
@@ -24,7 +24,12 @@ async function says(t: Tester, word: 'visibility' | 'audibility'): Promise<strin
   if (!beings.length) t.skip('nobody was there');
   const silent = beings.find((b) => !b.perception?.[word]); t.expect(!silent, `the scene lists ${silent?.name} without a ${word}`);
 }
-const BODY = { heightMeters: 1.2, anchors: { 'eye.c': { position: [0, 1.1, 0.1] }, 'ear.1': { position: [0, 1.1, 0] }, 'hand.r': { position: [0.3, 0.6, 0.2] }, tail: { position: [0, 0.5, -0.2] } }, senses: [{ kind: 'sight', anchors: ['eye.c'] }, { kind: 'hearing', anchors: ['ear.1'], layout: 'mono' }], effectors: [{ kind: 'hand', anchor: 'hand.r', reachMeters: 0.5 }] };
+const BODY = { heightMeters: 1.2, anchors: { 'eye.c': { position: [0, 1.1, 0.1] }, 'ear.1': { position: [0, 1.1, 0] }, 'hand.r': { position: [-0.3, 0.6, 0.2] }, tail: { position: [0, 0.5, -0.2] } }, senses: [{ kind: 'sight', anchors: ['eye.c'] }, { kind: 'hearing', anchors: ['ear.1'], layout: 'mono' }], effectors: [{ kind: 'hand', anchor: 'hand.r', reachMeters: 0.5 }] };
+
+/** Everything a scene places, with how it is sensed. */
+const located = (s: Scene): { what: string; placement?: Placement; perception?: Perception; being: boolean }[] => [...(s.beings ?? []).map((b) => ({ ...b, what: b.name, being: true })), ...(s.things ?? []).map((x) => ({ ...x, what: x.name, being: false }))];
+const off = (degrees: number) => Math.abs((((degrees + 180) % 360) + 360) % 360 - 180);
+const WAYS: Record<string, number> = { ahead: 0, right: 90, behind: 180, left: -90 };
 
 export const checks: Record<string, Check> = {
   async 'WORLD-1'(t: Tester) {
@@ -407,5 +412,40 @@ export const checks: Record<string, Check> = {
       const r = await t.tryArriving({ body: { anchors } }); if (r.status === 503) t.skip(`couldn't get in: ${r.body.code}`);
       t.expect(r.status === 400 && r.body?.code === 'invalid_request', `arriving with a body ${what} answered ${say(r)}`);
     }
+  },
+
+  async 'POSITIONS-1'(t: Tester) {
+    const frame = t.world.modules.positions!.frame as { bounds: { min: Point; max: Point } }; const f = faults('positions#Frame', frame);
+    t.expect(!f.length, `the frame is wrong at ${f.map((x) => `${x.pointer} (${x.detail})`).join(', ')}`);
+    const { min, max } = frame.bounds; t.expect(min.every((n, i) => n < max[i]!), 'the bounds end before they begin');
+    const { scene } = await t.arrive(); const all = [{ what: 'the visitor', placement: scene.self?.placement }, ...located(scene)].filter((x) => x.placement);
+    const x = all.find((y) => y.placement!.position.some((n, i) => n < min[i]! - 1e-3 || n > max[i]! + 1e-3)); t.expect(!x, `${x?.what} is at ${x?.placement!.position.join(', ')}, outside the bounds`);
+    if (!all.length) t.skip('nothing was placed');
+  },
+  async 'POSITIONS-2'(t: Tester) {
+    const { scene, visit } = await t.arrive(); if (visit.role === 'audience') t.skip('only watching is possible');
+    t.expect(scene.self?.placement?.headingDegrees !== undefined, "the visitor isn't told where it is and which way it faces");
+    const x = located(scene).find((y) => y.being && y.perception?.visibility === 'in_view' && !y.placement); t.expect(!x, `${x?.what} is in view, and has no placement`);
+    if (!t.world.modules.sight) return "this world doesn't have sight, so there was no telling whom it can see";
+  },
+  async 'POSITIONS-3'(t: Tester) {
+    const a = await t.arrive({ modules: without(t, 'positions') }); const x = [{ what: 'the visitor', placement: a.scene.self?.placement }, ...located(a.scene)].find((y) => y.placement); t.expect(!x, `a visitor without positions was told where ${x?.what} is`); await t.tidy();
+    if (!t.world.modules.sight) return "this world doesn't have sight, so there was no telling whom it can't see";
+    const hidden = async () => located((await t.arrive()).scene).filter((y) => (y.perception?.visibility ?? 'in_view') !== 'in_view'); const before = await hidden();
+    const y = before.find((z) => z.placement); t.expect(!y, `${y?.what} is out of sight, and was given a placement`); await t.tidy();
+    const { scene } = await t.arrive({ modules: without(t, 'sight') }); await t.tidy(); const still = new Set((await hidden()).map((z) => z.what)); // in case they came into view meanwhile
+    const z = located(scene).find((o) => o.placement && still.has(o.what) && before.some((h) => h.what === o.what)); t.expect(!z, `a visitor without sight was told where ${z?.what} is, which is out of sight`);
+    if (!before.length) t.skip('everything was in view');
+  },
+  async 'POSITIONS-4'(t: Tester) {
+    const { scene } = await t.arrive(); const me = scene.self?.placement; if (!me || me.headingDegrees === undefined) t.skip("the visitor isn't told where it is"); let n = 0;
+    for (const { what, placement, perception } of located(scene)) {
+      if (!placement || !perception) continue;
+      const x = placement.position[0] - me.position[0]; const z = placement.position[2] - me.position[2]; if (Math.hypot(x, z) < 0.5) continue;
+      const bearing = Math.atan2(-x, z) * 180 / Math.PI - me.headingDegrees; const { direction, bearingDegrees } = perception; const said = direction && WAYS[direction];
+      if (said !== undefined) { n++; t.expect(off(bearing - said) <= 60, `${what} is said to be ${direction}, and its placement is ${Math.round(off(bearing - said))} degrees away from that`); }
+      if (bearingDegrees !== undefined) { n++; t.expect(off(bearing - bearingDegrees) <= 5, `${what} is said to be at ${bearingDegrees} degrees, and its placement is ${Math.round(off(bearing - bearingDegrees))} away from that`); }
+    }
+    if (!n) t.skip('nothing had both a placement and a direction');
   },
 };

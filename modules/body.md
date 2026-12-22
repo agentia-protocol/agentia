@@ -5,7 +5,8 @@ Where a visitor's senses and hands are. Schema: [`body.yaml`](../spec/schema/bod
 A body is named points, called **anchors**, with **senses** and **effectors** on them. It needs no
 skeleton, so it fits a person, a raccoon, a robot arm or a cloud with one eye. Every part is optional.
 
-**The frame:** metres, right-handed, +Y up, facing +Z, with the origin on the floor under the body.
+**The frame:** metres, right-handed, +Y up, facing +Z, with the origin on the floor under the body. So the body's
+**left is +X**, and `hand.r` has a negative x.
 An anchor's `position` is measured from its `parent`, or from `root` if it has none.
 
 ## Names

@@ -107,6 +107,19 @@
         items:
           - { number: 1, text: Wave to the keeper, action: { verb: wave, target: keeper }, hints: { destructiveHint: false, openWorldHint: false } }
           - { number: 2, text: Go and look out to sea, action: { verb: go, target: window }, hints: { destructiveHint: false, openWorldHint: false } }
+- name: A scene with positions
+  shape: core#Scene
+  value:
+    lastEventId: evt_12
+    createdAt: '2026-12-22T02:40:11Z'
+    summary: You're by the door. Marta is ahead of you, tuning the radio.
+    menu: { id: menu_3, items: [{ number: 1, text: Walk over to Marta, action: { verb: go, target: marta }, hints: { destructiveHint: false, openWorldHint: false } }] }
+    self: { location: by the door, placement: { position: [0, 0, -2.4], headingDegrees: 0 } }
+    beings:
+      - { id: marta, name: Marta, role: resident, activity: tuning the radio, perception: { visibility: in_view, direction: ahead, distanceMeters: 5.4, bearingDegrees: -34 }, placement: { position: [3.05, 0, 2.05], headingDegrees: -4.4 } }
+      - { id: otto, name: Otto, role: resident, activity: somewhere you can't see, perception: { visibility: blocked, direction: right } }
+    things:
+      - { id: radio, name: the radio, description: An old set with a lit dial., placement: { position: [3.1, 0.825, 2.705], sizeMeters: [0.6, 0.35, 0.28] } }
 - name: Audience, for lack of a module
   shape: core#Visit
   value: { id: vis_82, worldId: lighthouse, worldUrl: 'https://host.example/v1/worlds/lighthouse', status: active, role: audience, characterName: Pebble, modules: { core: { version: '1.0' } }, appearance: You're watching from the door., createdAt: '2026-12-22T02:40:11Z', expiresAt: '2026-12-22T02:50:11Z' }

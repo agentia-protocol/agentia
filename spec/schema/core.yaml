@@ -335,6 +335,7 @@ $defs:
       location: { type: string, maxLength: 120 }
       activity: { type: string, maxLength: 200 }
       perception: { $ref: './senses.yaml#/$defs/Perception' }
+      placement: { $ref: './positions.yaml#/$defs/Placement' }
       listening: { $ref: './live.yaml#/$defs/Listening' }
       verbs:
         type: array
@@ -350,6 +351,7 @@ $defs:
       description: { type: string, maxLength: 300 }
       location: { type: string, maxLength: 120 }
       perception: { $ref: './senses.yaml#/$defs/Perception' }
+      placement: { $ref: './positions.yaml#/$defs/Placement' }
       verbs:
         type: array
         description: What can be done with it.
@@ -361,6 +363,7 @@ $defs:
       location: { type: string, maxLength: 120 }
       activity: { type: string, maxLength: 200 }
       facing: { type: string, maxLength: 120 }
+      placement: { $ref: './positions.yaml#/$defs/Placement' }
       standingActionId: { $ref: '#/$defs/Id', description: "A standing intent that is running." }
       verbs:
         type: array

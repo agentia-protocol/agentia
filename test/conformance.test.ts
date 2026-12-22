@@ -7,6 +7,7 @@ import { HttpConnection } from '../src/client.ts';
 import type { Options } from '../conformance/tester.ts';
 import { visit } from '../examples/smallest/visitor.ts';
 import { lampRoom } from '../examples/smallest/world.ts';
+import { radioRoom } from '../examples/live-room/world.ts';
 import { readingRoom } from '../examples/senses/world.ts';
 import { ferryLanding, nightLanding } from '../examples/text-world/game.ts';
 import { CallError, Host, problem, type Game } from '../src/host.ts';
@@ -15,7 +16,7 @@ import type { Call, Perception, Reply } from '../src/types.ts';
 
 const INVITATION = 'inv_for_testing_only_0123456789';
 type Next = (c: Call) => Reply;
-interface Break { rule: string; how: string; night?: boolean; /** In the reading room, which has senses. */ library?: boolean; world?: Partial<Game['world']>; options?: Options; call?: () => (c: Call, next: Next, id: string) => Reply; follow?: (real: Host) => Hosting['follow'] }
+interface Break { rule: string; how: string; night?: boolean; /** In the reading room, which has senses. */ library?: boolean; /** In the radio room, which has positions. */ radio?: boolean; world?: Partial<Game['world']>; options?: Options; call?: () => (c: Call, next: Next, id: string) => Reply; follow?: (real: Host) => Hosting['follow'] }
 const no = (code: string, id: string) => problem(new CallError(code), id);
 /** Changes the body of a good answer. */
 const edit = (operations: string[], change: (body: any, c: Call) => void) => () => (c: Call, next: Next) => {
@@ -86,11 +87,19 @@ const breaks: Break[] = [
   { rule: 'BODY-1', how: 'forgets the tail', library: true, call: edit(['createVisit'], (b) => { b.visit.bodyFit = b.visit.bodyFit?.filter((f: any) => f.part !== 'tail'); }) },
   { rule: 'BODY-2', how: 'wants a body', library: true, call: () => (c, next, id) => (c.operation === 'createVisit' && !(c.body as any).body ? no('invalid_request', id) : next(c)) },
   { rule: 'BODY-3', how: 'lets in a body that hangs from itself', library: true, call: () => (c, next) => { const b = structuredClone(c.body) as any; if (b?.body?.anchors?.neck) delete b.body; return next({ ...c, body: b }); } },
+  { rule: 'POSITIONS-1', how: "doesn't say where zero is", radio: true, call: edit(['getWorld'], (b) => { delete b.modules.positions.frame.origin; }) },
+  { rule: 'POSITIONS-1', how: 'puts somebody outside', radio: true, call: edit(['createVisit'], (b) => { b.scene.self.placement.position[0] = 40; }) },
+  { rule: 'POSITIONS-2', how: "doesn't say which way you face", radio: true, call: edit(['createVisit'], (b) => { delete b.scene.self.placement.headingDegrees; }) },
+  { rule: 'POSITIONS-2', how: "leaves out where somebody in view is", radio: true, call: edit(['createVisit'], (b) => { for (const x of b.scene.beings) delete x.placement; }) },
+  { rule: 'POSITIONS-3', how: 'places things for somebody without the module', radio: true, call: edit(['createVisit'], (b, c) => { if (lacks(c, 'positions')) b.scene.self.placement = { position: [0, 0, 0] }; }) },
+  { rule: 'POSITIONS-3', how: 'places somebody out of sight', library: true, world: undefined, call: edit(['getWorld', 'createVisit'], (b, c) => { if (b.modules) b.modules.positions = { version: '0.1' }; else if (!lacks(c, 'positions')) for (const x of b.scene.beings) x.placement = { position: [0, 0, 0] }; }) },
+  { rule: 'POSITIONS-3', how: 'places somebody out of sight for a visitor without sight', library: true, call: edit(['getWorld', 'createVisit'], (b, c) => { if (b.modules) b.modules.positions = { version: '0.1' }; else if (lacks(c, 'sight') && !lacks(c, 'positions')) for (const x of b.scene.beings) x.placement = { position: [0, 0, 0] }; }) },
+  { rule: 'POSITIONS-4', how: 'takes left for right', radio: true, call: edit(['createVisit'], (b) => { for (const x of [b.scene.self, ...b.scene.beings, ...b.scene.things]) if (x.placement) x.placement.position[0] *= -1; }) },
   { rule: 'INTENTS-2', how: "doesn't stop", call: () => (c, next) => next(c.operation === 'stopAction' ? { ...c, operation: 'getAction' } : c) },
 ];
 
 async function on<T>(b: Omit<Break, 'rule' | 'how'>, then: (url: string, world: string) => Promise<T>): Promise<T> {
-  const game = b.library ? readingRoom() : (b.night ? nightLanding : ferryLanding)({ pace: 0.05, ...(b.world ? { world: b.world } : {}) }); const real = new Host([game], { invitations: { [INVITATION]: 'Somebody' }, log: () => {} }); const call = b.call?.();
+  const game = b.radio ? radioRoom({ pace: 0.05 }) : b.library ? readingRoom() : (b.night ? nightLanding : ferryLanding)({ pace: 0.05, ...(b.world ? { world: b.world } : {}) }); const real = new Host([game], { invitations: { [INVITATION]: 'Somebody' }, log: () => {} }); const call = b.call?.();
   const s = serve({ service: real.service, tick: () => real.tick(), follow: b.follow?.(real) ?? real.follow.bind(real), call: (c, id = 'req_none') => (call ? { ...call(c, (x) => real.call(x, id), id), requestId: id } : real.call(c, id)) }, { tickMs: 10 });
   try { return await then(s.url, game.world.id); } finally { await s.stop(); }
 }
@@ -114,7 +123,7 @@ test('CONNECT-1: catches a host with no way in', async () => {
 
 const core = ferryLanding().world.modules.core!;
 const odd: [string, Omit<Break, 'rule' | 'how'>][] = [
-  ['the landing', {}], ['the landing at night', { night: true }], ['the reading room', { library: true }], ['a world by invitation', { world: { access: 'invitation' }, options: { invitation: INVITATION } }], ['a world with only core', { world: { modules: { core } } }],
+  ['the landing', {}], ['the landing at night', { night: true }], ['the reading room', { library: true }], ['the radio room', { radio: true }], ['a world by invitation', { world: { access: 'invitation' }, options: { invitation: INVITATION } }], ['a world with only core', { world: { modules: { core } } }],
   ['a world that takes no try', { world: { modules: { core, intents: { version: '0.2', kinds: ['look', 'keep'] } } } }], ['a world with room for one', { world: { maxVisitors: 1 } }], ['a world that ends idle visits in 2 seconds', { world: { idleTimeoutSeconds: 2 } }], ['a world with short visits', { world: { maxVisitSeconds: 30 } }],
   ['a world by invitation, from outside', { world: { access: 'invitation' } }], ['a world that is closed', { world: { open: false } }],
 ];

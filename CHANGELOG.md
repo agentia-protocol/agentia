@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.0-draft.8 (2026-12-22)
+
+The first step of [Live](plans/live.md): where things are, and a room to see it in. Nothing breaks for anyone on draft 7.
+
+- **A new module, [`positions`](modules/positions.md):** beings, things and `self` may carry a `placement` in metres, in a
+  frame the world states. Four rules, each with a check. A visitor is never told where somebody it can't see is.
+- **[The Radio Room](examples/live-room/world.ts):** a small 3D room with two residents on a timetable. A visitor walks
+  round the furniture and sees from its own eyes. `bun run room:look` saves what visitors of three heights see.
+- **`body`** now says in words that a body's left is +X. The testing tool had its own test body's right hand on the left.
+
 ## 1.0.0-draft.7 (2026-12-22)
 
 A world is known by its full address, and the testing tool checks the senses. Nothing breaks for a visitor on draft 6.

@@ -1,0 +1,32 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: Positions
+description: The positions module. Where things are in a world's own frame. See ../../modules/positions.md.
+$defs:
+  Point:
+    type: array
+    description: x, y, z in metres, in the world's frame. Right-handed, +Y up.
+    minItems: 3
+    maxItems: 3
+    items: { type: number, minimum: -100000, maximum: 100000 }
+  Frame:
+    type: object
+    description: The world's `frame` setting for the module. The axes are fixed, and the world chooses where zero is.
+    required: [origin, bounds]
+    properties:
+      origin: { type: string, minLength: 1, maxLength: 200, description: "What is at 0, 0, 0, in plain words.", examples: [the middle of the floor] }
+      bounds:
+        type: object
+        description: A box that everything stays inside.
+        required: [min, max]
+        properties:
+          min: { $ref: '#/$defs/Point' }
+          max: { $ref: '#/$defs/Point' }
+  Placement:
+    type: object
+    description: Where somebody or something is now. For a being, the point on the floor under it. For a thing, its middle.
+    required: [position]
+    properties:
+      position: { $ref: '#/$defs/Point' }
+      headingDegrees: { type: number, minimum: -180, maximum: 180, description: "Which way it faces. 0 is +Z, and turning right is positive, so 90 is -X." }
+      pitchDegrees: { type: number, minimum: -90, maximum: 90, description: "How far up it looks. Down is negative." }
+      sizeMeters: { $ref: '#/$defs/Point', description: "Width, height and depth of a box round it, along the world's axes." }

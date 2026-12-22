@@ -22,6 +22,9 @@ export interface Perception {
   distance?: 'close' | 'near' | 'far'; visibility?: 'in_view' | 'behind_you' | 'blocked'; audibility?: 'clear' | 'faint' | 'inaudible';
   direction?: 'ahead' | 'left' | 'right' | 'behind' | 'above' | 'below'; distanceMeters?: number; bearingDegrees?: number;
 }
+/** The `positions` module. Metres in the world's own frame: right-handed, +Y up, a heading of 0 facing +Z and positive to the right. */
+export type Point = [x: number, y: number, z: number];
+export interface Placement { position: Point; headingDegrees?: number; pitchDegrees?: number; sizeMeters?: Point }
 /** The `body` module. */
 export interface Body {
   plan?: Words; heightMeters?: number; anchors?: Record<string, { parent?: string; position: [number, number, number] }>;
@@ -36,11 +39,11 @@ export interface MenuItem { number: number; text: string; action?: VerbAction; h
 /** How far an action goes: a word from vocab/effects.yaml. */
 export type Effect = 'external_effects' | 'irreversible' | 'stakes';
 export interface Verb { verb: string; description?: string; argumentsSchema?: Record<string, unknown>; hints?: Hints; undo?: string; stakes?: string }
-export interface Being { id: string; name: string; role: 'resident' | 'visitor'; kind?: Words; owner?: string; description?: string; location?: string; activity: string; perception?: Perception; verbs?: Verb[] }
-export interface Thing { id: string; name: string; kind?: Words; description: string; location?: string; perception?: Perception; verbs?: Verb[] }
+export interface Being { id: string; name: string; role: 'resident' | 'visitor'; kind?: Words; owner?: string; description?: string; location?: string; activity: string; perception?: Perception; placement?: Placement; verbs?: Verb[] }
+export interface Thing { id: string; name: string; kind?: Words; description: string; location?: string; perception?: Perception; placement?: Placement; verbs?: Verb[] }
 export interface Scene {
   lastEventId: string; createdAt: string; summary: string; missed?: string; menu: { id: string; items: MenuItem[]; emptyReason?: string };
-  self?: { location?: string; activity?: string; facing?: string; standingActionId?: string; verbs?: Verb[] }; beings?: Being[]; things?: Thing[]; unchanged?: string[];
+  self?: { location?: string; activity?: string; facing?: string; placement?: Placement; standingActionId?: string; verbs?: Verb[] }; beings?: Being[]; things?: Thing[]; unchanged?: string[];
 }
 export interface Action {
   id: string; status: 'pending' | 'running' | 'done' | 'stopped' | 'refused' | 'unknown'; message: string; code?: string; neededEffects?: string[];

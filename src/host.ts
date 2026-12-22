@@ -6,7 +6,7 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { faults, vocabulary } from './schemas.ts';
 import type { Item, Store } from './store.ts';
-import type { Action, AuditRecord, Being, Body, BodyFit, Call, Effect, Event, Invitation, MenuAction, MenuItem, Modules, Perception, Problem, Recap, Reply, Scene, Service, Span, Thing, Verb, VerbAction, Visit, VisitRequest, Words, World } from './types.ts';
+import type { Action, AuditRecord, Being, Body, BodyFit, Call, Effect, Event, Invitation, MenuAction, MenuItem, Modules, Perception, Placement, Problem, Recap, Reply, Scene, Service, Span, Thing, Verb, VerbAction, Visit, VisitRequest, Words, World } from './types.ts';
 
 // --- what a game is ---------------------------------------------------------------------------
 export type { BodyFit };
@@ -15,7 +15,7 @@ export interface Offer extends Omit<MenuItem, 'number' | 'action'> { action: Ver
 export interface GameScene {
   summary: string;
   /** `verbs`: what can be done that isn't with anything in particular. */
-  self: { location?: string; activity?: string; facing?: string; verbs?: Verb[] };
+  self: { location?: string; activity?: string; facing?: string; placement?: Placement; verbs?: Verb[] };
   beings: Being[];
   things: Thing[];
   /** Quick picks. Not the limit of what can be done. */
@@ -109,8 +109,13 @@ const canonical = (v: unknown): string => JSON.stringify(v, (_, x) => (x && type
 const words = (w: Words) => (Array.isArray(w) ? w : [w]);
 /** Whether this visit's modules have the verb, down to the kinds of intent the world takes. */
 const agreed = (v: Pick<Visit, 'modules'>, verb: string) => { const m = vocabulary.verbs[verb]?.module; if (!m) return true; const kinds = v.modules[m]?.kinds; return !!v.modules[m] && (m !== 'intents' || !Array.isArray(kinds) || kinds.includes(verb)); };
-/** Only what the visit's modules cover: `visibility` is from `sight`, `audibility` from `hearing`, and the rest from either. */
-const felt = <T extends { perception?: Perception }>(v: Pick<Visit, 'modules'>, x: T): T => {
+/**
+ * Only what the visit's modules cover: `visibility` is from `sight`, `audibility` from `hearing`, and the rest from either.
+ * A `placement` is from `positions`, and never of what the game says can't be seen (POSITIONS-3).
+ */
+const felt = <T extends { perception?: Perception; placement?: Placement }>(v: Pick<Visit, 'modules'>, y: T): T => {
+  const { placement, ...bare } = y; const hidden = (y.perception?.visibility ?? 'in_view') !== 'in_view';
+  const x = (!placement || (v.modules.positions && !hidden) ? y : bare) as T;
   if (!x.perception) return x;
   const { perception: { visibility, audibility, ...either }, ...rest } = x; const { sight, hearing } = v.modules;
   return (sight || hearing ? { ...rest, perception: { ...either, ...(sight && visibility ? { visibility } : {}), ...(hearing && audibility ? { audibility } : {}) } } : rest) as T;

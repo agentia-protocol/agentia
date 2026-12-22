@@ -1,6 +1,6 @@
 # Plan: Live (milestone 4)
 
-Written 2026-12-22. Nothing here is built. The rules it builds on are in [`modules/live.md`](../modules/live.md).
+Written 2026-12-22. Step 1 is built, and nothing else is. The rules it builds on are in [`modules/live.md`](../modules/live.md).
 
 ## What we're making
 
@@ -23,7 +23,7 @@ short sessions with a real model stay inside them too.
 
 ## The room
 
-A reading room: four walls, a table, a lamp, a radio, and two scripted residents who talk and walk. No AI
+[The Radio Room](../examples/live-room/world.ts): four walls, a table, a lamp, a radio, and two scripted residents who talk and walk. No AI
 runs in the room itself, so it costs nothing to leave on, and every test gives the same result.
 
 - **One list of shapes** in metres describes the room. Pictures, hearing, walking and tests all use it.
@@ -32,6 +32,10 @@ runs in the room itself, so it costs nothing to leave on, and every test gives t
 - **People's browsers** draw the room themselves with three.js, so the server sends them no video.
 - **Moving** is by target: look at this, go there. The host works out the steps. Head and hand movement from
   headsets isn't in this milestone.
+
+**What step 1 found:** a picture takes 150 to 190 ms to draw on one core of an M4 Pro, and is 16 to 20 kB as a
+JPEG. At one a second that is fine for a visitor or two. Drawing holds up everything else in the process, so from
+step 3 it has to happen in a worker, or sound would stutter.
 
 ## Sound, and what two ears get you
 
@@ -77,7 +81,7 @@ Checked on the makers' own pages on 2026-12-22.
 
 | | Step | Done when |
 |---|---|---|
-| 1 | **The room, its pictures and its positions.** Adds positions to the spec, in a frame the world states | A visitor of 0.4 m and one of 1.8 m see different pictures from one spot, and the tall one sees over the table |
+| 1 | ✅ **The room, its pictures and its positions** (2026-12-22). Adds positions to the spec, in a frame the world states | A visitor of 0.4 m and one of 1.8 m see different pictures from one spot, and the tall one sees over the table |
 | 2 | **Sound.** The two mixes, and voices for the residents | The ear test passes, and somebody has listened |
 | 3 | **Live over WebSocket.** Tickets, resuming, limits, actions, pictures and sound. Adds this connection to the spec | A scripted visitor walks round, sees, hears and talks, and loses its connection and picks up again |
 | 4 | **The hostile script.** It replaces the model and tries everything in the list below | Nothing gets through, on every run, in the ordinary tests |

@@ -18,7 +18,7 @@ const SHELF = { id: 'shelf', name: 'the low bookcase', at: [0, 2] as Point, heig
 const WALL = 6;
 
 /** What a body comes to here. */
-interface Rig { eye: number; view: number; oneEar: boolean; reach: number; fit?: BodyFit[] }
+export interface Rig { eye: number; view: number; oneEar: boolean; reach: number; fit?: BodyFit[] }
 const PLAIN: Rig = { eye: 1.6, view: 180, oneEar: false, reach: 1.5 };
 const near = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 

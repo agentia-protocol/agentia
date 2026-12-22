@@ -8,6 +8,8 @@
     "types": "tsc",
     "conformance": "bun conformance/cli.ts",
     "landing": "bun examples/text-world/server.ts",
+    "room": "bun examples/live-room/world.ts",
+    "room:look": "bun examples/live-room/look.ts",
     "production": "bun examples/production/check.ts",
     "breaking": "bun scripts/breaking.ts",
     "visit": "bun examples/visitor/visit.ts",

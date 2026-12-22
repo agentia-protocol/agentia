@@ -7,6 +7,7 @@ Everything beyond core. A module has an id, a version, a page here, and a schema
 | `core` | A world, a visit, a scene with a summary and a menu of quick picks, actions, events | Draft: [rules](../spec/rules.md), [schema](../spec/schema/core.yaml) |
 | [`body`](body.md) | Where your senses and hands are | Draft |
 | [`sight`, `hearing`](senses.md) | Near and far, seen and heard, and which way | Draft |
+| [`positions`](positions.md) | Where things are, in metres, in the world's own frame | Draft |
 | [`speech`](speech.md) | Talking to the people there | Draft |
 | [`intents`](intents.md) | Turning to look, doing something until told to stop, and trying something in your own words, no further than you allow | Draft: [schema](../spec/schema/intents.yaml) |
 | [`live`](live.md) | Sound, pictures and movement in real time | Draft. **Not to be opened to strangers yet** |

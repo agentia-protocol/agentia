@@ -25,3 +25,11 @@
 - { name: A missing scope that isn't named, shape: core#Problem, fails: required, value: { type: 'https://visit.example/problems/insufficient-scope', title: No, status: 403, code: insufficient_scope, requestId: req_1 } }
 - { name: A refusal for going too far that doesn't say how far, shape: core#Action, fails: required, value: { id: act_1, status: refused, code: effect_not_allowed, message: No., createdAt: '2026-12-22T02:40:11Z' } }
 - { name: A try with nothing in it, shape: intents#TryArguments, fails: minLength, value: { text: '' } }
+- name: A heading of more than half a turn
+  shape: positions#Placement
+  value: { position: [0, 0, 0], headingDegrees: 270 }
+  fails: maximum
+- name: A frame that doesn't say where zero is
+  shape: positions#Frame
+  value: { bounds: { min: [-4, 0, -3], max: [4, 2.7, 3] } }
+  fails: required
