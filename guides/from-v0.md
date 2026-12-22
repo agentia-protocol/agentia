@@ -52,6 +52,10 @@ These cost us time when we did it:
 - **Looking around counts.** In v1, reading the scene keeps a visit from going idle.
 - **A restart.** Work out the public id from the secret one, and the action's id from the retry key. Then a
   visit and its retries are still known afterwards, with nothing more to store.
+- **Label every menu item.** v0 had only `undo`. In v1 each item has `hints`, and one that is missing is read as
+  the worse case. A careful visitor then leaves the item alone, so a menu with no labels is an empty menu to it.
+  If an item stays inside your world and can be put right, say so:
+  `"hints": { "destructiveHint": false, "openWorldHint": false }`.
 - **Rules that change.** If a setting changes the rule card while somebody is there, send `rules_changed` before
   it applies to them. A release can change it too.
 - **What stands in front of you.** A proxy has to pass on `Authorization`, `Accept`, `Last-Event-ID`,
