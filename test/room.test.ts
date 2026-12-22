@@ -32,9 +32,10 @@ describe('eyes', () => {
     expect([sight(big.scene, 'cup'), sight(big.scene, 'ball'), sight(small.scene, 'cup'), sight(small.scene, 'ball')]).toEqual(['in_view', 'blocked', 'blocked', 'in_view']);
     expect(Buffer.compare(big.picture.pixels, small.picture.pixels)).not.toBe(0);
   });
-  test('what the words say is in view is in the picture, and what they say is hidden is not', () => {
+  // 24 pictures each, which takes a slow computer a few seconds
+  for (const height of [0.4, 1, 1.8]) test(`at ${height} m, what the words say is in view is in the picture, and what they say is hidden is not`, () => {
     let shown = 0; let hidden = 0;
-    for (const height of [0.4, 1, 1.8]) for (const beside of ['door', 'radio', 'screen', 'chair', 'lamp', 'mat']) for (const direction of ['left', 'right', 'behind', 'ahead']) {
+    for (const beside of ['door', 'radio', 'screen', 'chair', 'lamp', 'mat']) for (const direction of ['left', 'right', 'behind', 'ahead']) {
       const { come, pass } = open(); const v = come({ body: tall(height) }); v.act({ verb: 'go', target: beside }); pass(9); v.act({ verb: 'look', arguments: { direction } }); const spot = `${beside}, ${direction}`; const s = v.scene(); const { seen } = v.see(320, 180);
       for (const x of [...RESIDENTS, ...THINGS]) {
         const said = sight(s, x.id); const pixels = seen.get(x.id) ?? 0;
@@ -45,8 +46,8 @@ describe('eyes', () => {
       }
       for (const b of s.beings!) if (sight(s, b.id) === 'in_view' && b.perception!.distance !== 'close' && Math.abs(b.perception!.bearingDegrees!) < 40) expect([b.id, height, spot, seen.has(b.id)]).toEqual([b.id, height, spot, true]);
     }
-    expect(shown).toBeGreaterThan(150); expect(hidden).toBeGreaterThan(40);
-  });
+    expect(shown).toBeGreaterThan(50); expect(hidden).toBeGreaterThan(12);
+  }, 60_000);
   test('left is left, in the picture, the words and the positions', () => {
     const { come } = open(); const v = come({ body: tall(1.8) }); const s = v.first; const columns = (id: string) => { const all = FIXED.filter((x) => x.of === id); const p = draw(all, { at: [0, 1.69, -2.4], heading: 0, pitch: 0, across: 100 }, 100, 56); const on: number[] = []; for (let i = 0; i < p.pixels.length; i += 3) if (p.pixels[i]! + p.pixels[i + 1]! + p.pixels[i + 2]!) on.push(i / 3 % 100); return on.reduce((a, b) => a + b, 0) / on.length; };
     const of = (id: string) => s.things!.find((t) => t.id === id)!; expect(of('radio').placement!.position[0]).toBeGreaterThan(2); expect(of('radio').perception!.bearingDegrees).toBeLessThan(0); expect(columns('radio')).toBeLessThan(35);
