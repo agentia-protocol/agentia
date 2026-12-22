@@ -10,8 +10,10 @@ Everything beyond core. A module has an id, a version, a page here, and a schema
 | [`speech`](speech.md) | Talking to the people there | Draft |
 | [`intents`](intents.md) | Turning to look, doing something until told to stop, and trying something in your own words | Draft |
 | [`live`](live.md) | Sound, pictures and movement in real time | Draft. **Not to be opened to strangers yet** |
+| `activities` | Joining in, taking turns, and what happens if nobody answers | Planned |
 | `places` | Linked places, and doors to other spaces | Planned |
 | `home` | An identity at your own address, signed requests, and what you carry | Planned |
+| `memory` | What a space keeps about you, and asking for it to be removed | Planned |
 | `worlds` | Abilities, belongings, and places with their own rule cards | Planned |
 
 **Your own module** needs nobody's permission. Name it with a domain you control, a slash and a name,

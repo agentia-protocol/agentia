@@ -22,6 +22,7 @@ hearing, speech, live sound and pictures.
 | [`bindings/http/`](bindings/http) | The HTTP API, as OpenAPI 3.2. This binding defines the protocol |
 | [`modules/`](modules/README.md) | A page for each module |
 | [`vocab/`](vocab/README.md) | Shared words, with fallbacks |
+| [`ROADMAP.md`](ROADMAP.md) | What gets built, in order |
 | [`examples/`](examples) | Messages that must be accepted, and messages that must not |
 
 **Not here yet:** the MCP and live bindings as documents of their own, the conformance tool, the SDKs, an

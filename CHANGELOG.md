@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- The [roadmap](ROADMAP.md). The protocol's milestones moved here from the Claudeons and Dragons roadmap,
+  including the shared halves of its milestones 11, 12, 16, 18, 19 and 25.
+- `activities` and `memory` join the planned modules.
+
 ## 1.0.0-draft.1 (2026-12-21)
 
 The first draft, taken from `visit/v0` 0.18.7 and the design notes behind it. What is different from v0:
