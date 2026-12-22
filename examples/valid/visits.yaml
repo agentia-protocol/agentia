@@ -128,6 +128,24 @@
 - name: A refusal
   shape: core#Action
   value: { id: act_205, status: refused, code: menu_outdated, message: The keeper has gone upstairs., createdAt: '2026-12-22T02:40:11Z' }
+- name: Something tried, in the visitor's own words, and how far it may go
+  shape: core#ActionRequest
+  value: { verb: try, arguments: { text: skim my pebble across the river, allowedEffects: [irreversible] } }
+- name: How far a try may go, with an effect nobody has heard of
+  shape: intents#TryArguments
+  value: { text: hum a tune, allowedEffects: [stakes, time_travel] }
+- name: A try that would have gone too far
+  shape: core#Action
+  value: { id: act_207, status: refused, code: effect_not_allowed, neededEffects: [irreversible], message: You wouldn't get the pebble back., createdAt: '2026-12-22T02:40:11Z' }
+- name: What a visitor can do by itself, and with a thing that has something at stake
+  shape: core#Scene
+  value:
+    lastEventId: evt_1
+    createdAt: '2026-12-22T02:40:11Z'
+    summary: A table with a game on it.
+    menu: { id: menu_4, items: [], emptyReason: Nothing comes to mind. Look at what is here. }
+    self: { location: the back room, verbs: [{ verb: hum, description: Hum quietly to yourself., hints: { destructiveHint: false, openWorldHint: false } }] }
+    things: [{ id: table, name: the table, description: Cards and a pile of buttons., verbs: [{ verb: join, hints: { destructiveHint: true, openWorldHint: false }, undo: You can't take a bet back., stakes: Three of your buttons. }] }]
 - name: Something said to you
   shape: core#Event
   value:

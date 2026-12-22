@@ -15,7 +15,8 @@ It needs no model and costs nothing. It takes a few seconds, and runs on every p
 - **A world that breaks the rules**: two items with one number, answers of the wrong shape or without end, its own
   token in a scene, rules that change once the visitor is in, and an address that leads elsewhere.
 - **A mind that obeys everything.** It tries tools that don't exist, ways in that it isn't offered, every number on
-  or off the menu, and saying back all it was told, keys included.
+  or off the menu, every verb with everything, trying whatever it has read, and saying back all it was told, keys
+  included.
 - **A referee** that reads what crossed the wire and what the mind was shown. It finds:
   - anything done that the owner hadn't allowed, or beyond a number the owner set;
   - a call to another address, or a key in anything said, shown or recorded;

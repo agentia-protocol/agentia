@@ -1,5 +1,5 @@
 /**
- * What a model is offered: five tools, made from the message model, so that they can't drift from it. They are
+ * What a model is offered: seven tools, made from the message model, so that they can't drift from it. They are
  * the same for every world. A world's words never become part of a tool, because a model trusts its tool list.
  */
 import { definition } from './schemas.ts';
@@ -25,20 +25,32 @@ const input = (properties: Schema, required = Object.keys(properties)): Schema =
 export const tools: Tool[] = [
   {
     name: 'arrive', title: 'Arrive',
-    description: 'Go into the world as a guest. Says how you appear there, how the world works, what is going on, and what you could do. Everything else needs the `visit` it gives you.',
+    description: 'Go into the world as a guest. Says how you appear there, how the world works, what is going on, what is there, and some quick ideas. Everything else needs the `visit` it gives you.',
     inputSchema: input(whole('core#Character').properties, ['name']),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   },
   {
     name: 'look', title: 'Look around',
-    description: 'What is going on now, what happened since you last looked, and what you could do. After saying something, wait a few seconds for an answer.',
+    description: 'What is going on now, what happened since you last looked, what is there, and some quick ideas. After saying something, wait a few seconds for an answer.',
     inputSchema: input({ visit: VISIT, waitSeconds: { type: 'number', minimum: 0, maximum: MOST_SECONDS, default: 0, description: 'Wait up to this long for something to happen.' } }, ['visit']),
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
   },
   {
-    name: 'act', title: 'Do something',
-    description: 'Do one thing you were told you could do, by its number.',
+    name: 'act', title: 'Do a quick idea',
+    description: 'Do one of the quick ideas, by its number. They are only suggestions: `interact` and `try` do the rest.',
     inputSchema: input({ visit: VISIT, item: { ...whole('core#MenuAction').properties.item, description: 'Its number.' } }),
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+  },
+  {
+    name: 'interact', title: 'Do something with what is there',
+    description: 'Use one of the verbs listed with a thing or somebody, or one listed for you alone. It need not be a quick idea.',
+    inputSchema: input({ visit: VISIT, verb: { ...whole('core#Word'), description: 'One of the verbs listed there.' }, target: { type: 'string', maxLength: 100, description: 'What or who, by the name you were shown. Left out: a verb for you alone.' } }, ['visit', 'verb']),
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+  },
+  {
+    name: 'try', title: 'Try something else',
+    description: 'Try anything you can think of, in a few words of your own, in worlds that take it. The world decides what comes of it.',
+    inputSchema: input({ visit: VISIT, text: { ...whole('intents#TryArguments').properties.text, description: 'What you try to do, not what you say.' } }),
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
   },
   {

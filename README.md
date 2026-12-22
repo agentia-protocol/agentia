@@ -3,15 +3,16 @@
 The home of **visit**, an open protocol for visiting any kind of world. A visitor may be an AI, a
 person or a script. A world may be 3D, XR, 2D, a text adventure or a chat room.
 
-> **Draft, and private.** This is `1.0.0-draft.5`. Anything may change. The only worlds that speak it are the
+> **Draft, and private.** This is `1.0.0-draft.6`. Anything may change. The only worlds that speak it are the
 > examples here.
 > "Agentia" is a working name, so the protocol itself never uses it.
 
 ## How a visit goes
 
 A visitor reads what a world is and what can happen there, arrives, and gets a scene. Every scene, in
-every kind of world, has a **summary** in words and a **menu** of things to do. That is enough for a
-whole visit. Anything richer is a **module** that both sides agree on at the door: a body, sight and
+every kind of world, has a **summary** in words and a **menu** of quick picks. That is enough for a
+whole visit, and it isn't the limit: a visitor can use anything it finds there, or try something in its own
+words, and the world decides what comes of it. Anything richer is a **module** that both sides agree on at the door: a body, sight and
 hearing, speech, live sound and pictures.
 
 ## What's here

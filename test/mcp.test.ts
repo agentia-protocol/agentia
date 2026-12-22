@@ -44,7 +44,7 @@ for (const mode of ['auto', 'legacy'] as const) test(`a whole visit through the 
   const record = join(dir, `${mode}.jsonl`); const file = join(dir, `${mode}.yaml`); writeFileSync(file, `address: ${landing.url}\nlimits: { lines: 3 }\n`);
   const client = new Client({ name: 'test', version: '1' }, { versionNegotiation: { mode } }); await client.connect(new StdioClientTransport({ ...command(file, ['--record', record]), stderr: 'pipe' }));
   const use = async (name: string, args: Record<string, unknown>) => { const r = (await client.callTool({ name, arguments: args })) as any; return { text: r.content[0].text as string, isError: r.isError }; };
-  expect((await client.listTools()).tools.map((t) => t.name)).toEqual(['arrive', 'look', 'act', 'say', 'leave']);
+  expect((await client.listTools()).tools.map((t) => t.name)).toEqual(['arrive', 'look', 'act', 'interact', 'try', 'say', 'leave']);
   const { text } = await use('arrive', { name: 'Pebble' }); const visit = /visit_[a-z0-9]{12}/.exec(text)![0]; expect(text).toContain('You have 3 lines.');
   expect((await use('act', { visit, item: 1 })).isError).toBe(false); expect((await use('say', { visit, text: 'Is that your cat?' })).text).toContain('Done');
   await client.close(); await Bun.sleep(300);

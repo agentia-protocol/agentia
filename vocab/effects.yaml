@@ -1,0 +1,4 @@
+# How far an action goes, beyond what can be put right inside the world. A visitor's owner allows these or doesn't.
+external_effects: { means: "It acts outside the world" }
+irreversible: { means: "It can't be undone" }
+stakes: { means: "It agrees to something named, or puts something at risk" }

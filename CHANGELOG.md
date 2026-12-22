@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.0.0-draft.6 (2026-12-22)
+
+The menu is a set of quick picks, and a visitor may do anything else it thinks of. Nothing breaks for anyone on
+draft 5.
+
+- **Said in the rules:** SCENE-6. What can be done is listed with each thing and being, and on `self` for what needs
+  neither (`self.verbs` is new). A host never refuses an action only for not being on the menu.
+- **[`intents` 0.2](modules/intents.md):** a `try` says how far it may go, in `allowedEffects`. A host refuses anything
+  that would go further with `effect_not_allowed`, and names the `neededEffects`. A `try` is at most 400 characters.
+- **Listed verbs** can have `undo` and `stakes`, as menu items do, and ACTION-6 covers them.
+- **Two more tools for AI visitors:** `interact`, for anything listed, and `try`. They also see what is there. An owner
+  can turn `try` off with `tries: 0`.
+- **The host here** takes a game's `attempt`, and does nothing the visitor didn't allow. It also holds a world to its own
+  `kinds`, which it didn't before.
+
 ## 1.0.0-draft.5 (2026-12-22)
 
 AI visitors. Nothing changes in the messages.

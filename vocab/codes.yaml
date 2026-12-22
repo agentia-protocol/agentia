@@ -21,6 +21,7 @@ not_now: { means: "Not at this moment", at: action }
 out_of_reach: { means: "It can't be done from where you are", at: action }
 unsupported_action: { means: "This world has no such thing to do", at: action }
 menu_outdated: { means: "The menu has changed and that item no longer holds", at: action }
+effect_not_allowed: { means: "It would go further than the visitor allowed", at: action }
 audience_only: { means: "You are here to watch", at: action }
 content_rejected: { means: "What was written was turned down", at: action }
 allowance_exhausted: { means: "This visit's allowance is used up", at: action }

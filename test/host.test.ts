@@ -52,6 +52,31 @@ test('a keep ends when the visitor goes somewhere else', () => {
   act(me, { verb: 'go', target: 'boathouse' });
   expect(host.call({ operation: 'getAction', ...me, action: a.body.id }).body.status).toBe('stopped');
 });
+test('INTENTS-5: a try goes no further than was allowed, and nothing happens first', () => {
+  const { host, arrive, act, events } = open(); const me = arrive(); const other = arrive('Witness'); act(me, { verb: 'take', target: 'pebbles' }); const from = events(other).at(-1)?.id;
+  const skim = (allowedEffects?: string[]) => act(me, { verb: 'try', arguments: { text: 'skim my pebble', ...(allowedEffects ? { allowedEffects } : {}) } }).body;
+  for (const allowed of [undefined, [], ['stakes', 'external_effects'], ['everything']]) expect(skim(allowed)).toMatchObject({ status: 'refused', code: 'effect_not_allowed', neededEffects: ['irreversible'] });
+  expect(events(other, from)).toEqual([]); expect(host.call({ operation: 'getScene', ...me }).body.summary).toContain('with a pebble');
+  expect(skim(['irreversible'])).toMatchObject({ status: 'done' }); expect(host.call({ operation: 'getScene', ...me }).body.summary).not.toContain('with a pebble'); expect(skim(['irreversible'])).toMatchObject({ status: 'refused', code: 'not_now' });
+});
+test('INTENTS-4: what was tried is told to nobody else', () => {
+  const { arrive, act, events } = open(); const me = arrive(); const other = arrive('Witness'); act(me, { verb: 'try', arguments: { text: 'hum a song about SECRETS' } }); act(me, { verb: 'try', arguments: { text: 'SECRETS' } });
+  expect(events(other).at(-1)!.text).toBe('Pebble hums a tune.'); expect(JSON.stringify(events(other))).not.toContain('SECRETS');
+});
+test('a kind the world does not list is not taken, even by a game that could', () => {
+  const { arrive, act } = open({}, { modules: { core: { version: '1.0' }, intents: { version: '0.2', kinds: ['look'] } } }); const me = arrive();
+  for (const body of [{ verb: 'try', arguments: { text: 'hum' } }, { verb: 'keep', arguments: { action: { verb: 'look', target: 'river' } } }]) expect(act(me, body).body).toMatchObject({ status: 'refused', code: 'unsupported_action' });
+  expect(act(me, { verb: 'look' }).body.status).toBe('done'); expect(act(me, { verb: 'keep', arguments: { action: { verb: 'try', arguments: { text: 'hum' } } } }).body.status).toBe('refused');
+});
+test('SCENE-6: what can be done is listed where it can be done, and only for whoever may', () => {
+  const { host, arrive } = open(); const s = host.call({ operation: 'getScene', ...arrive() }).body;
+  expect(s.self.verbs.map((v: { verb: string }) => v.verb)).toEqual(['look']); expect(s.things.find((t: { id: string }) => t.id === 'boathouse').verbs[0].verb).toBe('go');
+  const plain = host.call({ operation: 'createVisit', world: 'landing', body: { character: { name: 'Core' } } }).body.scene; expect(plain.self.verbs).toBeUndefined();
+});
+test('a keep ends when what is tried takes the visitor somewhere else', () => {
+  const { host, arrive, act } = open(); const me = arrive(); const a = act(me, { verb: 'keep', arguments: { action: { verb: 'look', target: 'river' } } }); const status = () => host.call({ operation: 'getAction', ...me, action: a.body.id }).body.status;
+  act(me, { verb: 'try', arguments: { text: 'hum' } }); expect(status()).toBe('running'); act(me, { verb: 'try', arguments: { text: 'walk to the boathouse' } }); expect(status()).toBe('stopped');
+});
 test('EVENT-3: a visitor who fell too far behind is told', () => {
   const { arrive, act, events } = open({ eventsKept: 5 }); const me = arrive(); const other = arrive('Busy');
   for (let i = 0; i < 9; i++) act(other, { verb: 'wave', target: 'maud' });

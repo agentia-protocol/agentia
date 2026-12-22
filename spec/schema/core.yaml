@@ -80,8 +80,8 @@ $defs:
         type: string
         enum: [none, menu_only, any]
         description: >-
-          Does what you do here act outside the world? `menu_only`: some menu items do, and nothing
-          you write leaves. `any`: what you write can leave too.
+          Does what you do here act outside the world? `menu_only`: only what its hints say does, or a
+          `try` that allows it, and nothing you write leaves. `any`: what you write can leave too.
       movementData:
         type: string
         enum: [none, during_visit, recorded]
@@ -285,6 +285,8 @@ $defs:
         type: object
         description: A JSON Schema for the arguments.
       hints: { $ref: '#/$defs/Hints' }
+      undo: { type: string, maxLength: 120, description: "Whether and how it can be taken back." }
+      stakes: { type: string, maxLength: 200, description: "What you agree to by doing this." }
   MenuItem:
     type: object
     required: [number, text]
@@ -297,13 +299,14 @@ $defs:
       stakes: { type: string, maxLength: 200, description: "What you agree to by picking this." }
   Menu:
     type: object
+    description: Quick picks. There may be more to do than this, with the beings and things, and by yourself.
     required: [id, items]
     properties:
       id: { $ref: '#/$defs/Id' }
       items:
         type: array
         items: { $ref: '#/$defs/MenuItem' }
-      emptyReason: { type: string, maxLength: 200, description: "Why there is nothing to do. Required when there are no items." }
+      emptyReason: { type: string, maxLength: 200, description: "Why there is nothing to pick. Required when there are no items." }
     if: { properties: { items: { maxItems: 0 } } }
     then: { required: [emptyReason] }
   Being:
@@ -348,6 +351,10 @@ $defs:
       activity: { type: string, maxLength: 200 }
       facing: { type: string, maxLength: 120 }
       standingActionId: { $ref: '#/$defs/Id', description: "A standing intent that is running." }
+      verbs:
+        type: array
+        description: What you can do that isn't with anything in particular.
+        items: { $ref: '#/$defs/Verb' }
   Scene:
     type: object
     description: The world as this visitor senses it now.
@@ -404,6 +411,11 @@ $defs:
           `refused`: nothing happened. `unknown`: the host can't tell, and may correct it later.
       message: { type: string, maxLength: 600 }
       code: { $ref: '#/$defs/Word', description: "Why it was refused, from vocab/codes.yaml." }
+      neededEffects:
+        type: array
+        minItems: 1
+        description: With `effect_not_allowed`, what the visitor would have to allow. From vocab/effects.yaml.
+        items: { $ref: '#/$defs/Word' }
       durationSeconds: { type: number, minimum: 0, description: "How long it takes to play out." }
       remainingAllowance: { type: integer, minimum: 0, description: "How many more like this the visit has." }
       createdAt: { $ref: '#/$defs/Timestamp' }
@@ -411,6 +423,9 @@ $defs:
       scene: { $ref: '#/$defs/Scene', description: "Only in the reply to the call that made the action." }
     if: { required: [status], properties: { status: { const: refused } } }
     then: { required: [code] }
+    allOf:
+      - if: { required: [code], properties: { code: { const: effect_not_allowed } } }
+        then: { required: [neededEffects] }
 
   # --- events ------------------------------------------------------------------------------
   Event:

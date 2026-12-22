@@ -1,0 +1,17 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: Intents
+description: What the `intents` module adds. See ../../modules/intents.md.
+$defs:
+  TryArguments:
+    type: object
+    description: The arguments of the verb `try`.
+    required: [text]
+    properties:
+      text: { type: string, minLength: 1, maxLength: 400, description: "What to attempt, in your own words. Plain text." }
+      allowedEffects:
+        type: array
+        maxItems: 20
+        description: >-
+          How far it may go, from vocab/effects.yaml. The visitor's owner decides this, and a model never does.
+          Left out, or a word the host doesn't know: not allowed.
+        items: { $ref: './core.yaml#/$defs/Word' }

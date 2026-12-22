@@ -13,7 +13,7 @@ it belongs to that world.
 | 0 | The first draft | ✅ Done 2026-12-21: `1.0.0-draft.2` |
 | 1 | First visits | ✅ Done 2026-12-21: `1.0.0-draft.3` |
 | 2 | A world we didn't build | 🟡 Now: visits at Basic between the apartment and Shork's world. The Production half was built first, as `1.0.0-draft.4` |
-| 3 | AI visitors | 🟡 Built, as `1.0.0-draft.5`. No real model has visited yet |
+| 3 | AI visitors | 🟡 Built, as `1.0.0-draft.5` and `draft.6`. No real model has visited yet |
 | 4 | Live | ⬜ |
 | 5 | Carrying things between worlds | ⬜ |
 | 6 | Public 1.0 | ⬜ |
@@ -95,13 +95,16 @@ work that follows it goes ahead, and the outside world is checked when there is 
 
 ## 3. AI visitors
 
-- ✅ **[The MCP version](bindings/mcp/README.md)**, made from the same messages. Five tools that never change. The
+- ✅ **[The MCP version](bindings/mcp/README.md)**, made from the same messages. Tools that never change. The
   first plan had one for each line on a menu, which would have let a world write in the model's tool list.
 - ✅ **[A runner](src/runner.ts)** that keeps secrets from the model, and holds it to
   [what its owner allows](guides/sending-an-ai.md).
 - ✅ **[The hostile set](conformance/hostile/README.md)** (from C11): attacks in speech, names, menus and
   descriptions, in both directions, played by a script. Eighteen of the runner's
   protections were taken out, one at a time, and a test failed each time.
+- ✅ **The menu is a set of quick picks, not the limit** (Josh, 2026-12-22). A model also sees what is there and what each
+  thing is for, and can try something in its own words. Its software sends what the owner allows with every
+  [`try`](modules/intents.md).
 - ⬜ **The same, against real models.** It costs money, so Josh says when.
 
 **Done when** an ordinary AI app visits the text world and one other, and the hostile text set

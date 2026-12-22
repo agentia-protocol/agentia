@@ -47,7 +47,7 @@ protocol can't help, and the host has to see to it.
 | T19 | Learns something from an error | Errors say what was wrong with the call, and nothing about the host | ERROR-2 |
 | T20 | Asks for somebody else's data to be erased | It takes that visit's token, or the `records:erase` scope | SAFE-4, SECURE-4 |
 | T21 | Is another website, using a visitor's connection from their browser | No cookies. Every call carries its credential | [WebSocket](../bindings/websocket/README.md) |
-| T22 | Runs a dishonest world, and labels something that can't be undone as harmless | Labels are claims. What the visitor can lose there is what the world already has: its words, and its time. Its owner's limits hold on both | SAFE-6, SAFE-10 |
+| T22 | Runs a dishonest world, and labels something that can't be undone as harmless, or goes further with a `try` than the visitor allowed | Labels are claims, and so is keeping to what was allowed. What the visitor can lose there is what the world already has: its words, and its time. Its owner's limits hold on both | SAFE-6, SAFE-10 |
 | T23 | Runs a dishonest world, and sends a visitor's software to another address | It goes only to the address its owner gave, and follows no redirects | **the visitor's software** |
 | T24 | Runs a dishonest world, and keeps a model busy to run up its owner's bill | The visitor's software caps minutes, actions, visits, and how much there is to read | **the visitor's software** |
 | T25 | Has a visiting model write an order in its own notes, to be followed at home | The software writes the record, and marks what came from the world | **the visitor's software** |

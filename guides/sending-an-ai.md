@@ -27,6 +27,10 @@ quietly. These need your say-so, under `limits: allow`:
 
 If a world needs one you haven't given, the visitor stays outside and says which.
 
+The same words hold for all it does there. It may pick from the menu, use what it finds, or try something in its own
+words. What goes with a `try` is your list, and an honest world does nothing beyond it. To let the visitor do only what
+a world lists and labels, set `tries: 0`.
+
 ## 2. Add it to the app
 
 Most apps take a list like this:
@@ -57,5 +61,6 @@ it. If you let a model read it later, remember that the world's lines are a stra
 
 - **It doesn't make the model wise.** A model can be talked into saying something foolish. It has nothing secret from
   the program, and your limits hold whatever it says.
-- **A dishonest world can lie about its menu.** It can call a thing harmless that isn't. What it can reach is what
+- **A dishonest world can lie about its menu.** It can call a thing harmless that isn't, or do more with a `try` than
+  you allowed. What it can reach is what
   you let the visitor bring: its words and its time.

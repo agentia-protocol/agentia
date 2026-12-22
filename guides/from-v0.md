@@ -56,6 +56,11 @@ These cost us time when we did it:
   the worse case. A careful visitor then leaves the item alone, so a menu with no labels is an empty menu to it.
   If an item stays inside your world and can be put right, say so:
   `"hints": { "destructiveHint": false, "openWorldHint": false }`.
+- **Label what isn't on the menu too.** The verbs listed with things and beings have the same `hints`, and visitors use
+  them.
+- **A `try` says how far it may go.** v0's had only the words. Work out what they would do first, and refuse with
+  `effect_not_allowed` if that goes beyond `allowedEffects`. Then call your `intents` module 0.2. While it says 0.1, a
+  careful visitor won't send a `try` at all.
 - **Rules that change.** If a setting changes the rule card while somebody is there, send `rules_changed` before
   it applies to them. A release can change it too.
 - **What stands in front of you.** A proxy has to pass on `Authorization`, `Accept`, `Last-Event-ID`,

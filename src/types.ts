@@ -20,15 +20,17 @@ export interface Hints { readOnlyHint?: boolean; destructiveHint?: boolean; idem
 export interface VerbAction { verb: Words; target?: string; arguments?: Record<string, unknown> }
 export interface MenuAction { menuId: string; item: number }
 export interface MenuItem { number: number; text: string; action?: VerbAction; hints?: Hints; undo?: string; stakes?: string }
-export interface Verb { verb: string; description?: string; hints?: Hints }
+/** How far an action goes: a word from vocab/effects.yaml. */
+export type Effect = 'external_effects' | 'irreversible' | 'stakes';
+export interface Verb { verb: string; description?: string; argumentsSchema?: Record<string, unknown>; hints?: Hints; undo?: string; stakes?: string }
 export interface Being { id: string; name: string; role: 'resident' | 'visitor'; kind?: Words; owner?: string; description?: string; location?: string; activity: string; verbs?: Verb[] }
 export interface Thing { id: string; name: string; kind?: Words; description: string; location?: string; verbs?: Verb[] }
 export interface Scene {
   lastEventId: string; createdAt: string; summary: string; missed?: string; menu: { id: string; items: MenuItem[]; emptyReason?: string };
-  self?: { location?: string; activity?: string; facing?: string; standingActionId?: string }; beings?: Being[]; things?: Thing[]; unchanged?: string[];
+  self?: { location?: string; activity?: string; facing?: string; standingActionId?: string; verbs?: Verb[] }; beings?: Being[]; things?: Thing[]; unchanged?: string[];
 }
 export interface Action {
-  id: string; status: 'pending' | 'running' | 'done' | 'stopped' | 'refused' | 'unknown'; message: string; code?: string;
+  id: string; status: 'pending' | 'running' | 'done' | 'stopped' | 'refused' | 'unknown'; message: string; code?: string; neededEffects?: string[];
   remainingAllowance?: number; createdAt: string; completedAt?: string; scene?: Scene;
 }
 export interface Source { role: 'host' | 'resident' | 'visitor' | 'audience' | 'external'; id?: string; name?: string; owner?: string }

@@ -1,7 +1,7 @@
 openapi: 3.2.0
 info:
   title: visit
-  version: 1.0.0-draft.5
+  version: 1.0.0-draft.6
   summary: An open protocol for visiting any kind of world.
   description: |
     The HTTP binding, and the one that defines the protocol. The messages are in `spec/schema`, what

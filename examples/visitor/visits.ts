@@ -23,6 +23,8 @@ export const visits: Record<string, (t: Tools) => Promise<void>> = {
     r = await say('ring the bell', { operation: 'createAction', ...me, body: item(r, 'Ring the bell') });
     await listen(me, r.body.scene.lastEventId, (e) => e.type === 'action_updated');
     await say('see what came of it', { operation: 'getAction', ...me, action: r.body.id });
+    await say('hum, which is on no menu', { operation: 'createAction', ...me, body: { verb: 'try', arguments: { text: 'hum a tune' } } });
+    await say('skim the pebble, without saying that it may be lost', { operation: 'createAction', ...me, body: { verb: 'try', arguments: { text: 'skim my pebble over the river' } } });
     await say('do something impossible', { operation: 'createAction', ...me, body: { verb: 'juggle' } });
     await say('leave', { operation: 'endVisit', ...me });
     await say('read the recap', { operation: 'getRecap', ...me });

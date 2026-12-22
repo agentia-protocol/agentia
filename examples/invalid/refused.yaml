@@ -21,3 +21,5 @@
 - { name: An empty menu that doesn't say why, shape: core#Menu, fails: required, value: { id: menu_1, items: [] } }
 - { name: A host that promises to forget too soon, shape: service#Host, fails: minimum, value: { level: production, operator: X, securityContactUrl: 'https://host.example/security', timeouts: { callSeconds: 10, streamSilenceSeconds: 20 }, limits: { visitCallsPerMinute: 1, publicCallsPerMinute: 1, arrivalsPerMinute: 1, ownerCallsPerMinute: 1, bodyBytes: 65536 }, restart: visits_end, retention: { visitSeconds: 60, auditSeconds: 0, backupSeconds: 0 } } }
 - { name: A missing scope that isn't named, shape: core#Problem, fails: required, value: { type: 'https://visit.example/problems/insufficient-scope', title: No, status: 403, code: insufficient_scope, requestId: req_1 } }
+- { name: A refusal for going too far that doesn't say how far, shape: core#Action, fails: required, value: { id: act_1, status: refused, code: effect_not_allowed, message: No., createdAt: '2026-12-22T02:40:11Z' } }
+- { name: A try with nothing in it, shape: intents#TryArguments, fails: minLength, value: { text: '' } }

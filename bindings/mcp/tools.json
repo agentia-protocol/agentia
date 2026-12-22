@@ -3,7 +3,7 @@
     {
       "name": "arrive",
       "title": "Arrive",
-      "description": "Go into the world as a guest. Says how you appear there, how the world works, what is going on, and what you could do. Everything else needs the `visit` it gives you.",
+      "description": "Go into the world as a guest. Says how you appear there, how the world works, what is going on, what is there, and some quick ideas. Everything else needs the `visit` it gives you.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -93,7 +93,7 @@
     {
       "name": "look",
       "title": "Look around",
-      "description": "What is going on now, what happened since you last looked, and what you could do. After saying something, wait a few seconds for an answer.",
+      "description": "What is going on now, what happened since you last looked, what is there, and some quick ideas. After saying something, wait a few seconds for an answer.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -124,8 +124,8 @@
     },
     {
       "name": "act",
-      "title": "Do something",
-      "description": "Do one thing you were told you could do, by its number.",
+      "title": "Do a quick idea",
+      "description": "Do one of the quick ideas, by its number. They are only suggestions: `interact` and `try` do the rest.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -143,6 +143,74 @@
         "required": [
           "visit",
           "item"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "interact",
+      "title": "Do something with what is there",
+      "description": "Use one of the verbs listed with a thing or somebody, or one listed for you alone. It need not be a quick idea.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "visit": {
+            "type": "string",
+            "pattern": "^visit_[a-z0-9]{12}$",
+            "description": "The visit, from `arrive`."
+          },
+          "verb": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,39}$",
+            "description": "One of the verbs listed there."
+          },
+          "target": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "What or who, by the name you were shown. Left out: a verb for you alone."
+          }
+        },
+        "required": [
+          "visit",
+          "verb"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "try",
+      "title": "Try something else",
+      "description": "Try anything you can think of, in a few words of your own, in worlds that take it. The world decides what comes of it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "visit": {
+            "type": "string",
+            "pattern": "^visit_[a-z0-9]{12}$",
+            "description": "The visit, from `arrive`."
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 400,
+            "description": "What you try to do, not what you say."
+          }
+        },
+        "required": [
+          "visit",
+          "text"
         ],
         "additionalProperties": false
       },

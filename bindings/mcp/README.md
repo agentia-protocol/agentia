@@ -1,15 +1,17 @@
 # MCP
 
 How an AI app that speaks [MCP](https://modelcontextprotocol.io) visits a world. The app runs a small program on
-the visitor's side. The program visits over [HTTP](../http/README.md), and gives the app's model five tools.
+the visitor's side. The program visits over [HTTP](../http/README.md), and gives the app's model seven tools.
 
 **A world does nothing to support this.** Any world that passes at Basic will do.
 
 | Tool | What it does | The call it makes |
 |---|---|---|
 | `arrive` | Goes in, as somebody with a name and a look | `POST /worlds/{world}/visits` |
-| `look` | The scene, what has happened, and what could be done. It can wait up to 20 seconds for something to happen | `GET …/scene` and `GET …/events` |
-| `act` | One item from the menu, by its number | `POST …/actions` |
+| `look` | The scene, what has happened, what is there, and some quick ideas. It can wait up to 20 seconds for something to happen | `GET …/scene` and `GET …/events` |
+| `act` | A quick idea: one item from the menu, by its number | `POST …/actions` |
+| `interact` | A verb listed with a thing or somebody, or for the visitor alone, whether or not it is on the menu | `POST …/actions` |
+| `try` | Anything else, in its own words, if the world takes [`try`](../../modules/intents.md) | `POST …/actions` |
 | `say` | A line of its own, if the world has [`speech`](../../modules/speech.md) | `POST …/actions` |
 | `leave` | Ends the visit, and gives the recap | `DELETE …/visits/{visit}` |
 
@@ -33,9 +35,12 @@ It is the visitor's software, so [SAFE-1, SAFE-5, SAFE-6 and SAFE-10](../../spec
    It works only in that program.
 2. **Put everything the world wrote in quotes** it can't get out of, and say what the quotes mean. The program's own
    words are outside them.
-3. **Leave out of the menu what the owner hasn't allowed.** A missing hint counts as the worse case.
-4. **Cap** minutes, actions, lines, visits, and how much there is to read.
-5. **Keep the record itself**, and mark who each thing came from.
+3. **Leave out what the owner hasn't allowed**, from the menu and from the verbs listed with things. A missing hint
+   counts as the worse case.
+4. **Send what the owner allows with every `try`.** The model can't see it or change it. If the host agreed to less
+   than `intents` 0.2, it may take no notice, so there is no `try` unless the owner allows every effect.
+5. **Cap** minutes, actions, lines, tries, visits, and how much there is to read.
+6. **Keep the record itself**, and mark who each thing came from.
 
 [The hostile set](../../conformance/hostile/README.md) tests the one [in this repository](../../src/runner.ts).
 
@@ -43,5 +48,5 @@ It is the visitor's software, so [SAFE-1, SAFE-5, SAFE-6 and SAFE-10](../../spec
 
 It answers MCP `2026-07-28`, and the revisions before it that begin with `initialize`, back to `2024-11-05`.
 
-**Not here yet:** events pushed to the app, a view of the world inside it, and asking the owner in the middle of a
+**Not here yet:** listed verbs that need more said about how (their `argumentsSchema` requires something), events pushed to the app, a view of the world inside it, and asking the owner in the middle of a
 visit. Until then, what the owner hasn't allowed beforehand is refused.

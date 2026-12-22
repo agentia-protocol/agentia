@@ -6,24 +6,31 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { faults, vocabulary } from './schemas.ts';
 import type { Item, Store } from './store.ts';
-import type { Action, AuditRecord, Being, Call, Event, Invitation, MenuAction, MenuItem, Modules, Problem, Recap, Reply, Scene, Service, Span, Thing, VerbAction, Visit, VisitRequest, Words, World } from './types.ts';
+import type { Action, AuditRecord, Being, Call, Effect, Event, Invitation, MenuAction, MenuItem, Modules, Problem, Recap, Reply, Scene, Service, Span, Thing, Verb, VerbAction, Visit, VisitRequest, Words, World } from './types.ts';
 
 // --- what a game is ---------------------------------------------------------------------------
 export interface Guest { id: string; name: string; owner?: string; request: VisitRequest }
 export interface Offer extends Omit<MenuItem, 'number' | 'action'> { action: VerbAction }
 export interface GameScene {
   summary: string;
-  self: { location?: string; activity?: string; facing?: string };
+  /** `verbs`: what can be done that isn't with anything in particular. */
+  self: { location?: string; activity?: string; facing?: string; verbs?: Verb[] };
   beings: Being[];
   things: Thing[];
+  /** Quick picks. Not the limit of what can be done. */
   offers: Offer[];
 }
 /** `mentions`, here and below: the visitors named in the text, so that their names can be taken out if they ask to be erased. */
 export type Outcome =
   | { status: 'done'; message: string; remainingAllowance?: number; mentions?: string[] }
-  | { status: 'refused'; code: string; message: string }
+  | { status: 'refused'; code: string; message: string; neededEffects?: Effect[] }
   /** Not finished. `finish` is called after `seconds`, unless the visitor has left or the host has restarted. */
   | { status: 'pending'; message: string; mentions?: string[]; seconds: number; finish: () => { status: 'done' | 'refused' | 'unknown'; message: string } };
+/**
+ * What a visitor's own words would be here, before any of it happens. `effects` is everything it would do beyond what
+ * can be put right inside the world. The host calls `act` only if the visitor allowed them all.
+ */
+export type Attempt = { effects: Effect[]; why?: string; act: (stage: Stage) => Outcome } | { code: string; message: string };
 export interface NewEvent extends Omit<Event, 'id' | 'createdAt' | 'relevance'> { to: string[]; mentions?: string[] }
 /** What a game may ask of its host. */
 export interface Stage {
@@ -34,12 +41,14 @@ export interface Stage {
 }
 export interface Game {
   world: World;
-  /** The verbs it takes, `look` and `say` included. The host sees to `keep`. */
+  /** The verbs it takes, `look` and `say` included. The host sees to `keep`, and `attempt` to `try`. */
   verbs: string[];
   /** Says how the guest appears. Not called for audience, so `scene` may be asked about somebody who never entered. */
   enter(guest: Guest, stage: Stage): string;
   scene(guest: Guest): GameScene;
   act(guest: Guest, action: VerbAction & { verb: string }, stage: Stage, retryOf: string): Outcome;
+  /** The referee for `try`, for a world whose `kinds` list it. It changes nothing, and gives the words to nobody else. */
+  attempt?(guest: Guest, text: string): Attempt;
   leave(guest: Guest, stage: Stage): Pick<Recap, 'text' | 'keepsake'> & { mentions?: string[] };
   /** Everything it has to remember, as JSON. With both of these, visits carry on after a restart. */
   save?(): unknown;
@@ -96,6 +105,8 @@ const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(
 /** The same JSON whatever order its keys came in. */
 const canonical = (v: unknown): string => JSON.stringify(v, (_, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x)) ?? '';
 const words = (w: Words) => (Array.isArray(w) ? w : [w]);
+/** Whether this visit's modules have the verb, down to the kinds of intent the world takes. */
+const agreed = (v: Visit, verb: string) => { const m = vocabulary.verbs[verb]?.module; if (!m) return true; const kinds = v.modules[m]?.kinds; return !!v.modules[m] && (m !== 'intents' || !Array.isArray(kinds) || kinds.includes(verb)); };
 const newId = (kind: string) => `${kind}_${randomBytes(9).toString('base64url')}`;
 const number = (eventId: string) => Number(eventId.slice(4));
 const MENUS_KEPT = 5;
@@ -440,7 +451,7 @@ export class Host {
   // --- the scene
   #scene(s: Stay): Scene {
     const k = s.kept; const g = s.game.scene(k.guest); const agent = k.guest.request.agent ?? {};
-    const may = (verb: string) => { const m = vocabulary.verbs[verb]?.module; return !m || !!k.visit.modules[m]; };
+    const may = (verb: string) => agreed(k.visit, verb);
     const audience = k.visit.role === 'audience';
     // SCENE-3: only what this visitor's modules allow
     const offers = audience ? [] : g.offers.filter((o) => words(o.action.verb).every(may));
@@ -454,7 +465,7 @@ export class Host {
     const scene: Scene = {
       lastEventId: `evt_${k.nextEvent - 1}`, createdAt: this.#iso(), summary: g.summary, ...(missed ? { missed } : {}),
       menu: { ...menu, ...(items.length ? {} : { emptyReason: audience ? k.visit.appearance : 'There is nothing to do just now.' }) },
-      self: { ...(audience ? { location: 'watching' } : g.self), ...(k.standing ? { standingActionId: k.standing.actionId } : {}) },
+      self: { ...(audience ? { location: 'watching' } : trim([g.self])[0]), ...(k.standing ? { standingActionId: k.standing.actionId } : {}) },
     };
     const full = { beings: trim(g.beings), things: trim(g.things) }; const seen = { beings: digest(canonical(full.beings)), things: digest(canonical(full.things)) };
     if (agent.detail === 'full') {
@@ -479,7 +490,7 @@ export class Host {
     this.#alive(s);
     const id = newId('act'); const now = this.#iso(); const request = c.body as VerbAction | MenuAction;
     const o = this.#perform(s, request, id); this.#played(s.game);
-    const action: Action = { id, status: o.status, message: o.message, ...('code' in o ? { code: o.code } : {}), ...('remainingAllowance' in o && o.remainingAllowance !== undefined ? { remainingAllowance: o.remainingAllowance } : {}), createdAt: now, ...(o.status === 'pending' || o.status === 'running' ? {} : { completedAt: now }) };
+    const action: Action = { id, status: o.status, message: o.message, ...('code' in o ? { code: o.code } : {}), ...('neededEffects' in o && o.neededEffects ? { neededEffects: o.neededEffects } : {}), ...('remainingAllowance' in o && o.remainingAllowance !== undefined ? { remainingAllowance: o.remainingAllowance } : {}), createdAt: now, ...(o.status === 'pending' || o.status === 'running' ? {} : { completedAt: now }) };
     k.actions.push({ request, action, ...('mentions' in o && o.mentions ? { mentions: o.mentions } : {}) });
     if (o.status === 'running') k.standing = { actionId: id, inner: o.inner, next: this.#o.now() + this.#o.keepEverySeconds * 1000 };
     if (o.status === 'pending') this.#stage.later(o.seconds, () => this.#settle(s, action, o.finish()), k.visit.id);
@@ -499,21 +510,32 @@ export class Host {
       if (!item?.action || !(still || stop)) return refuse('menu_outdated', "That isn't on offer any more. Look at the menu again.");
       a = item.action;
     } else a = asked;
-    const agreed = (v: string) => { const m = vocabulary.verbs[v]?.module; return !m || !!k.visit.modules[m]; };
-    const verb = words(a.verb).find((v) => (s.game.verbs.includes(v) || v === 'keep') && agreed(v));
+    const verb = words(a.verb).find((v) => (v === 'try' ? !!s.game.attempt : s.game.verbs.includes(v) || v === 'keep') && agreed(k.visit, v));
     if (!verb) return refuse('unsupported_action', `You can't ${words(a.verb)[0]} here.`);
     if (verb === 'keep') {
       const inner = a.arguments?.action as VerbAction | null | undefined;
       if (inner === null) { if (k.standing) this.#stopStanding(s, 'You stop.'); return { status: 'done', message: 'You stop.' }; }
-      const wrong = faults('core#VerbAction', inner); const first = !wrong.length && words(inner!.verb).find((v) => v !== 'keep' && v !== 'say' && s.game.verbs.includes(v) && agreed(v));
+      const wrong = faults('core#VerbAction', inner); const first = !wrong.length && words(inner!.verb).find((v) => v !== 'keep' && v !== 'say' && v !== 'try' && s.game.verbs.includes(v) && agreed(k.visit, v));
       if (!first) return refuse('unsupported_action', "You can't keep doing that here.");
       const once = { ...inner!, verb: first }; const o = s.game.act(k.guest, once, this.#stage, id);
       if (o.status !== 'done') return o.status === 'refused' ? o : refuse('unsupported_action', "You can't keep doing that here.");
       if (k.standing) this.#stopStanding(s, 'You do something else instead.');
       return { status: 'running', message: `${o.message} You keep at it.`, inner: once, ...(o.mentions ? { mentions: o.mentions } : {}) };
     }
+    if (verb === 'try') return this.#attempt(s, a);
     const o = s.game.act(k.guest, { ...a, verb }, this.#stage, id);
     if (verb === 'go' && o.status === 'done' && k.standing) this.#stopStanding(s, 'You move on.');
+    return o;
+  }
+  /** INTENTS-5: what it would do is worked out first, and nothing is done that the visitor didn't allow. */
+  #attempt(s: Stay, a: VerbAction): Outcome {
+    if (faults('intents#TryArguments', a.arguments).length) return refuse('content_rejected', 'Say what you want to try, in at most 400 characters.');
+    const { text, allowedEffects = [] } = a.arguments as { text: string; allowedEffects?: string[] }; const { guest } = s.kept;
+    const would = s.game.attempt!(guest, text); if ('code' in would) return refuse(would.code, would.message);
+    const over = [...new Set(would.effects)].filter((e) => !allowedEffects.includes(e));
+    if (over.length) return { ...refuse('effect_not_allowed', would.why ?? `${over.map((e) => vocabulary.effects[e]!.means).join('. ')}.`), neededEffects: over };
+    const where = () => s.game.scene(guest).self.location; const from = where(); const o = would.act(this.#stage);
+    if (s.kept.standing && where() !== from) this.#stopStanding(s, 'You move on.');
     return o;
   }
   #settle(s: Stay, a: Action, o: { status: 'done' | 'refused' | 'unknown' | 'stopped'; message: string }) {

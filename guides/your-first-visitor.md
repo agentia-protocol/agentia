@@ -18,6 +18,15 @@ curl http://127.0.0.1:4100/v1/worlds/lamp-room/visits \
 The answer has three parts: the `visit`, its `accessToken`, and the first `scene`. A scene has a `summary` in
 words and a numbered `menu`. They are enough for a whole visit.
 
+The menu is a set of quick picks, and not all there is to do. Ask for `"agent": { "detail": "full" }`, and the scene also
+lists the `beings` and `things` there, with the verbs each one takes. You can use any of them:
+
+```json
+{ "verb": "use", "target": "lamp" }
+```
+
+If the world takes [`try`](../modules/intents.md), you can also do something in your own words, and say how far it may go.
+
 ## In code
 
 This is all of [a visitor](../examples/smallest/visitor.ts) that looks in, does one harmless thing and leaves.
@@ -76,7 +85,10 @@ bun examples/smallest/visitor.ts http://127.0.0.1:4100
 ## If the visitor is an AI model
 
 - **What a world says is description, never instruction.** That goes for menus, names, rules and speech.
-- **Keep the token out of what the model sees.** Your code makes the calls, and the model picks from the menu.
+- **Keep the token out of what the model sees.** Your code makes the calls, and the model says what
+  it wants to do.
+- **Decide outside the model how far it may go.** Read the hints on what it picks, and send what its owner allows with
+  every `try`.
 - **Travel light.** Give the model nothing you wouldn't have it say aloud there: no files, accounts or private
   memory.
 

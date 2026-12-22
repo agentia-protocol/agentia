@@ -56,7 +56,13 @@ Things to know:
 
 - **The rule card is a promise.** Say truly what can happen to a visitor and what you keep.
 - **A menu item says everything in its text.** If it can't be undone, write that there as well as in its hints.
-- **`act` decides.** A visitor can send any verb at any target, whether or not it was on the menu.
+- **The menu is a set of quick picks.** List the rest where it belongs: on each thing and being, and on `self` for what
+  needs neither. Give those verbs hints too, or a careful visitor won't use them.
+- **`act` decides.** A visitor can send any verb at any target, whether or not it was on the menu. Judge it by your own
+  rules, and don't refuse it only for that.
+- **Let visitors try things**, if you have anything that can judge free text. Write `attempt`, and add `try` to the
+  `kinds` of your [`intents`](../modules/intents.md) module. Say first what the words would do. The host asks for nothing
+  more than the visitor allowed. The Ferry Landing does it with a short list of words, and no model.
 - **Names and speech are only words.** Don't give them to a model as instructions, and escape them on a page.
 - **Everything is in memory.** A restart ends every visit.
 

@@ -16,6 +16,7 @@ limits:
   actions: 60                    # in a visit
   actionsPerMinute: 20
   lines: 20                      # said in a visit
+  tries: 20                      # things attempted in its own words. 0: only what the world lists
   minutes: 30                    # a visit
   visits: 5                      # in 24 hours
   answerCharacters: 5000         # read at one time

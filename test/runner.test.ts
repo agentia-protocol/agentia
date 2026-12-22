@@ -38,6 +38,33 @@ test('what the owner has not allowed is not on offer, and says so', async () => 
   expect(await at({})).toMatch(/\(1 more isn't for you: your owner hasn't allowed it\.\)/); expect(await at({})).not.toContain('Give Maud');
   expect(await at({ limits: { allow: ['irreversible'] } })).toContain(`"Give Maud your pebble (you won't get it back)" (to take it back: "She keeps it.")`);
 });
+test('a menu is not the limit: it uses what is there, and tries things of its own', async () => {
+  const record: Entry[] = []; const r = go({}, { record: (e) => record.push(e) }); const { text } = await r.use('arrive', { name: 'Pebble' }); const visit = visitOf(text);
+  expect(text).toContain('There is: "the bench" ("Room for three, facing the water."). You can: "sit", "look"'); expect(text).toContain('By yourself you can: "look"'); expect(text).toContain("You aren't limited to the quick ideas."); expect(text).toContain('(20 left)');
+  // on no menu, and listed
+  const bell = await r.use('interact', { visit, verb: 'look', target: 'The Bell' }); expect(bell.text).toContain('Done: "Brass, and worn bright'); expect(bell.text).toContain('There is: "the bench". You can:');
+  expect((await r.use('interact', { visit, verb: 'look' })).text).toContain('Done: "A wooden landing');
+  // on no menu, and listed nowhere
+  const hum = await r.use('try', { visit, text: 'hum an old song' }); expect(hum.isError).toBeFalsy(); expect(hum.text).toContain('Done: "You hum for a while.'); expect(hum.text).toContain('(19 left)');
+  expect((await r.use('try', { visit, text: 'juggle the moon' })).text).toContain('You could sit, wave, hum, look at something');
+  for (const [args, why] of [[{ verb: 'look', target: 'the moon' }, /nothing here with that name/], [{ verb: 'take', target: 'the bench' }, /isn't one of the verbs listed there\. You could `try` it/], [{ verb: 'say', target: 'Maud' }, /Use `say` for that/], [{ verb: 'keep', target: 'the river' }, /Only a quick idea/]] as const) { const a = await r.use('interact', { visit, ...args }); expect(a.isError).toBe(true); expect(a.text).toMatch(why); }
+  expect(record.find((e) => e.what === 'tried')).toMatchObject({ by: 'visitor', text: 'hum an old song', visit }); expect(record.find((e) => e.what === 'did')).toMatchObject({ verb: 'look', to: 'the bell' }); await r.close();
+});
+test('nothing goes further than the owner allows, whichever way it is asked for', async () => {
+  const sent: Call[] = []; const at = async (v: Partial<Visitor>) => { sent.length = 0; const r = go(v, { connect: direct(new Host([ferryLanding()]), (c, next) => { sent.push(c); return next(); }) }); const visit = visitOf((await r.use('arrive', { name: 'Pebble' })).text); const { text } = await r.use('interact', { visit, verb: 'take', target: 'the pebbles' }); return { r, visit, text }; };
+  const { r, visit, text } = await at({}); expect(text).toContain('with a pebble in your pocket'); expect(text).not.toContain('"give"'); const give = await r.use('interact', { visit, verb: 'give', target: 'Maud' }); expect(give).toEqual({ text: "Your owner hasn't said that you may do things that can't be undone.", isError: true }); expect(sent.some((c) => (c.body as any)?.verb === 'give')).toBe(false);
+  const skim = await r.use('try', { visit, text: 'skim my pebble over the river' }); expect(skim.isError).toBe(true); expect(skim.text).toContain('That did not happen: "You would not get the pebble back."'); expect(skim.text).toContain("Your owner hasn't said that you may do things that can't be undone."); expect(skim.text).toContain('with a pebble in your pocket');
+  const free = await at({ limits: { allow: ['irreversible'] } }); expect((await free.r.use('look', { visit: free.visit })).text).toContain('"give" (to take it back: "She keeps it.")'); expect((await free.r.use('try', { visit: free.visit, text: 'skim my pebble over the river' })).text).toContain('Done: "Three skips');
+});
+test('with trying turned off, it is not offered, and says why', async () => {
+  const r = go({ limits: { tries: 0 } }); const { text } = await r.use('arrive', { name: 'Pebble' }); expect(text).toContain('You can also `interact` with what is here.'); expect(text).not.toContain('`try`');
+  const a = await r.use('try', { visit: visitOf(text), text: 'hum' }); expect(a.isError).toBe(true); expect(a.text).toContain('or your owner has not allowed it'); await r.close();
+});
+test('two with one name are told apart, and keep their names', async () => {
+  const r = go({}, { connect: direct(new Host([ferryLanding()])) }); await r.use('arrive', { name: 'Twin' }); await r.use('arrive', { name: 'Twin' }); const visit = visitOf((await r.use('arrive', { name: 'Pebble' })).text);
+  const { text } = await r.use('look', { visit }); expect(text).toContain('Here: "Twin" (visitor'); expect(text).toContain('Here: "Twin (2)" (visitor');
+  expect((await r.use('interact', { visit, verb: 'wave', target: 'Twin (2)' })).text).toContain('Done: "You wave to Twin."'); expect((await r.use('look', { visit })).text).toContain('Here: "Twin (2)" (visitor'); await r.close();
+});
 test('a number always means the same line, and goes when the line goes', async () => {
   const r = go(); const { text } = await r.use('arrive', { name: 'Pebble' }); const visit = visitOf(text); const wave = item(text, /wave to maud/i); const boathouse = item(text, /boathouse/i);
   const inside = (await r.use('act', { visit, item: boathouse })).text; expect(inside.split('\n').some((l) => l.startsWith(`${wave}. `))).toBe(false);

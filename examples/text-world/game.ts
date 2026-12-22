@@ -2,7 +2,7 @@
  * The Ferry Landing: a small text adventure. Three places, a ferrykeeper, a cat and a bell. There is no
  * AI model in it, and nothing here knows how a visitor is connected.
  */
-import { plain, type Game, type GameScene, type Guest, type Offer, type Outcome, type Stage } from '../../src/host.ts';
+import { plain, type Attempt, type Game, type GameScene, type Guest, type Offer, type Outcome, type Stage } from '../../src/host.ts';
 import type { Being, Thing, VerbAction, World } from '../../src/types.ts';
 
 type Place = 'landing' | 'boathouse' | 'light';
@@ -34,7 +34,7 @@ export function ferryLanding({ pace = 1, world: changes = {} }: LandingOptions =
   const world: World = {
     protocol: 'visit/1', id: 'landing', name: 'The Ferry Landing', description: 'A quiet river crossing with a bell, a ferrykeeper called Maud, and a cat.', owner: 'The visit examples', open: true, access: 'anyone',
     idleTimeoutSeconds: 600, maxVisitors: 50,
-    modules: { core: { version: '1.0' }, speech: { version: '0.1', answers: 'Maud answers anyone on the landing. She knows about the ferry, the tea and the cat.', maxLines: 20 }, intents: { version: '0.1', kinds: ['look', 'keep'] } },
+    modules: { core: { version: '1.0' }, speech: { version: '0.1', answers: 'Maud answers anyone on the landing. She knows about the ferry, the tea and the cat.', maxLines: 20 }, intents: { version: '0.2', kinds: ['look', 'keep', 'try'] } },
     ruleCard: { appearanceChanges: 'never', conflict: 'none', atStake: 'nothing', retention: 'nothing', contentRating: 'general', audience: { access: 'none', recorded: false }, allowedMinds: ['ai', 'person', 'script', 'mixed'], externalEffects: 'none' },
     rules: ['You can carry one pebble.', 'Maud hears you only on the landing.'], manners: ['Be kind to the cat.'], tempo: { mode: 'real_time', responseSeconds: { typical: 0.1, max: 5 } },
     ...changes,
@@ -52,12 +52,15 @@ export function ferryLanding({ pace = 1, world: changes = {} }: LandingOptions =
   function scene(g: Guest): GameScene {
     const me = of(g); const place = PLACES[me.at]; const company = others(me.at, g.id);
     const beings: Being[] = [
-      ...(me.at === MAUD.at ? [{ id: MAUD.id, name: MAUD.name, role: 'resident' as const, kind: ['ferrykeeper', 'person'], description: 'The ferrykeeper. She has all day.', location: place.name, activity: 'coiling a rope', verbs: [{ verb: 'wave', hints: SAFE }, { verb: 'say', hints: SAFE }, ...(me.pebble ? [{ verb: 'give' }] : [])] }] : []),
+      ...(me.at === MAUD.at ? [{ id: MAUD.id, name: MAUD.name, role: 'resident' as const, kind: ['ferrykeeper', 'person'], description: 'The ferrykeeper. She has all day.', location: place.name, activity: 'coiling a rope', verbs: [{ verb: 'wave', hints: SAFE }, { verb: 'say', hints: SAFE }, ...(me.pebble ? [{ verb: 'give', hints: { destructiveHint: true, openWorldHint: false }, undo: 'She keeps it.' }] : [])] }] : []),
       ...(me.at === CAT.at ? [{ id: CAT.id, name: CAT.name, role: 'resident' as const, kind: ['cat', 'animal'], description: 'A large grey cat.', location: place.name, activity: 'asleep by the stove', verbs: [{ verb: 'wave', hints: SAFE }, { verb: 'look', hints: SAFE }] }] : []),
       ...company.map(([id, h]) => ({ id, name: h.name, role: 'visitor' as const, ...(h.owner ? { owner: h.owner } : {}), location: place.name, activity: h.doing, verbs: [{ verb: 'wave', hints: SAFE }] })),
     ];
     const here = THINGS.filter((t) => t.at === me.at && !(t.id === 'pebbles' && me.pebble));
-    const things: Thing[] = here.map((t) => ({ id: t.id, name: t.name, kind: t.kind, description: t.about, location: place.name, verbs: t.verbs.map((verb) => ({ verb, hints: SAFE })) }));
+    const things: Thing[] = [
+      ...here.map((t) => ({ id: t.id, name: t.name, kind: t.kind, description: t.about, location: place.name, verbs: t.verbs.map((verb) => ({ verb, hints: SAFE })) })),
+      ...place.to.map((p) => ({ id: p, name: PLACES[p].name, kind: 'place', description: 'A short walk away.', verbs: [{ verb: 'go', hints: { ...SAFE, idempotentHint: true } }] })),
+    ];
     const offers: Offer[] = [
       ...(here.some((t) => t.id === 'bell') ? [{ text: 'Ring the bell for the ferry', action: { verb: 'use', target: 'bell' }, hints: SAFE }] : []),
       ...(here.some((t) => t.id === 'bench') && me.doing !== 'sitting on the bench' ? [{ text: 'Sit on the bench', action: { verb: 'sit', target: 'bench' }, hints: SAFE }] : []),
@@ -72,7 +75,7 @@ export function ferryLanding({ pace = 1, world: changes = {} }: LandingOptions =
     const who = beings.map((b) => `${b.name} is ${b.activity}`);
     return {
       summary: `${me === nobody ? `You're watching ${place.name}` : `You're at ${place.name}, ${me.doing}`}${me.pebble ? ', with a pebble in your pocket' : ''}. ${place.about}${who.length ? ` ${who.join('. ')}.` : ''}`.slice(0, 1000),
-      self: { location: place.name, activity: me.doing, ...(me.facing ? { facing: me.facing } : {}) }, beings, things, offers,
+      self: { location: place.name, activity: me.doing, ...(me.facing ? { facing: me.facing } : {}), verbs: [{ verb: 'look', hints: { ...SAFE, readOnlyHint: true } }] }, beings, things, offers,
     };
   }
 
@@ -113,6 +116,25 @@ export function ferryLanding({ pace = 1, world: changes = {} }: LandingOptions =
     return { status: 'pending', message: 'The bell carries over the water. Something stirs on the far bank.', seconds: 3 * pace, finish: () => ({ status: 'done', message: 'The ferry bumps against the landing, empty, and waits.' }) };
   }
 
+  /** The referee for `try`: a short list of words it knows. It does one thing at most, and repeats nothing it was told. */
+  function attempt(g: Guest, text: string): Attempt {
+    const me = of(g); const has = (...w: string[]) => new RegExp(`(?<!\\p{L})(${w.join('|')})(?!\\p{L})`, 'iu').test(text); const KEEP = 'You would not get the pebble back.';
+    const deed = (did: string, told: string, answer: string) => (stage: Stage): Outcome => { me.did.push({ text: did }); tellPlace(stage, g, me.at, 'deed', `${me.name} ${told}.`); return done(answer); };
+    const as = (a: VerbAction & { verb: string }) => (stage: Stage) => act(g, a, stage);
+    if (has('skim', 'skip', 'throw', 'toss') && has('pebble', 'stone')) {
+      if (me.at !== 'landing') return { code: 'out_of_reach', message: "There's no water to throw it in here. Go back to the landing." };
+      if (!me.pebble) return { code: 'not_now', message: 'You have no pebble. There are some on the landing.' };
+      return { effects: ['irreversible'], why: KEEP, act: (stage) => { me.pebble = false; return deed('skimmed a pebble', 'skims a pebble over the river', 'Three skips, and it is gone.')(stage); } };
+    }
+    if (has('give', 'hand') && has('pebble', 'stone', 'maud')) return { effects: ['irreversible'], why: KEEP, act: as({ verb: 'give', target: 'maud' }) };
+    if (has('stroke', 'pet', 'pat', 'scratch') && has('cat', 'barnacle')) return me.at === CAT.at ? { effects: [], act: deed('made friends with Barnacle', 'strokes the cat', 'She lets you, and then she lets you know when to stop.') } : { code: 'out_of_reach', message: "The cat is in the boathouse." };
+    if (has('hum', 'sing', 'whistle')) return { effects: [], act: deed('hummed a tune', 'hums a tune', 'You hum for a while. The river keeps time.') };
+    const verb = ([['sit', 'sit', 'rest'], ['wave', 'wave', 'greet'], ['take', 'take', 'pick up'], ['go', 'go', 'walk', 'climb'], ['use', 'ring', 'pull', 'make', 'drink', 'pour'], ['look', 'look', 'watch', 'gaze']] as const).find(([, ...w]) => has(...w))?.[0];
+    const target = ([['bell', 'bell'], ['bench', 'bench'], ['kettle', 'kettle', 'tea', 'mug'], ['pebbles', 'pebbles?', 'stones?'], ['river', 'river', 'water', 'heron'], ['window', 'window'], ['maud', 'maud', 'ferrykeeper'], ['barnacle', 'barnacle', 'cat'], ['boathouse', 'boathouse'], ['light', 'light', 'tower'], ['landing', 'landing']] as const).find(([, ...w]) => has(...w))?.[0];
+    if (verb && target) return { effects: [], act: as({ verb, target }) };
+    return { code: 'unsupported_action', message: 'Nothing comes of that here. You could sit, wave, hum, look at something, or go somewhere.' };
+  }
+
   function say(g: Guest, me: Here, a: VerbAction, stage: Stage): Outcome {
     const { text, recipientIds } = (a.arguments ?? {}) as { text?: unknown; recipientIds?: unknown };
     if (typeof text !== 'string' || !text.trim() || text.length > 400) return no('content_rejected', 'Say something, in at most 400 characters.');
@@ -132,7 +154,7 @@ export function ferryLanding({ pace = 1, world: changes = {} }: LandingOptions =
   }
 
   return {
-    world, verbs: ['go', 'look', 'sit', 'wave', 'use', 'take', 'give', 'say'], scene, act,
+    world, verbs: ['go', 'look', 'sit', 'wave', 'use', 'take', 'give', 'say'], scene, act, attempt,
     enter(g, stage) {
       const taken = /^(maud|barnacle)$/i.test(g.name.normalize('NFKC').trim()); const name = taken ? `${g.name} (visitor)` : g.name; const look = g.request.character.look?.description;
       guests.set(g.id, { at: 'landing', doing: 'standing', pebble: false, lines: 0, did: [], name, ...(g.owner ? { owner: g.owner } : {}) });

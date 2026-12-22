@@ -32,7 +32,7 @@ test, an error report or an argument can point at it. **Checked** says who can c
 | WORLD-1 | A host must describe each world publicly, without asking for a credential | Tool |
 | WORLD-2 | The description must say who may arrive (`access`), what the world needs, how long a visit may sit idle, and in the rule card what can happen to a visitor | Tool |
 | WORLD-3 | The rule card must be true, and must be there to read before any of it applies | Review |
-| WORLD-4 | A world must enforce its own rules, and never rely on a visitor obeying text. What isn't allowed is refused, or isn't on the menu | Review |
+| WORLD-4 | A world must enforce its own rules, and never rely on a visitor obeying text. What isn't allowed is refused, whether or not it was on a menu | Review |
 | WORLD-5 | A world may require a module to act only if its description says so | Tool |
 
 ## Visits
@@ -64,6 +64,12 @@ became: it `works`, it is `translated` into something else, it is `inert`, or it
 | SCENE-3 | A host must never offer a visitor something from a module that wasn't agreed, on a menu or on a thing | Tool |
 | SCENE-4 | The summary must agree with the lists | Review |
 | SCENE-5 | A visitor that follows the events from a scene's `lastEventId` must miss nothing | Tool |
+| SCENE-6 | A menu is a set of quick picks, not the limit of what can be done. What can be done with a being or a thing should be listed on it, and what needs neither on `self`. A host must judge an action by the world's own rules, and never refuse it only for not being on the menu | Review |
+
+**Why there is a menu, when a visitor can decide for itself.** A visitor knows only what the world tells it: it may
+guess that a telescope can be looked through, and not that this one is broken. A menu says what works now. It is
+enough for a small model or a short script, and each line is labelled before it is picked. A visitor that can think
+of something better is free to do it.
 
 ## Actions
 
@@ -74,7 +80,7 @@ became: it `works`, it is `translated` into something else, it is `inert`, or it
 | ACTION-3 | The same key must never do anything twice, for as long as the visit lasts | Tool |
 | ACTION-4 | The same key with a different body must be refused with `idempotency_conflict` | Tool |
 | ACTION-5 | An outcome the host can't tell must be called `unknown`, never guessed. The outcome of anything `pending` must follow as `action_updated` | Review |
-| ACTION-6 | A menu item that can't be undone, or that reaches outside the world, must say so in its text as well as its hints. A missing hint is read as the worse case | Review |
+| ACTION-6 | A menu item that can't be undone, or that reaches outside the world, must say so in its text as well as its hints. So must a listed verb, in its hints and in `undo` or its description. Neither may go further than its hints say. A missing hint is read as the worse case | Review |
 | ACTION-7 | Audience can't act, and is refused with `audience_only` | Tool |
 | ACTION-8 | What came of an action must be readable at its address | Tool |
 
@@ -113,7 +119,7 @@ answers for what it wrote.
 | SAFE-7 | Residents hold no secrets. A host must not give a resident anything a visitor shouldn't learn, because sooner or later somebody will talk it out of them | Review |
 | SAFE-8 | Both sides must ignore what they don't understand: a field, a word, an event type or a module. `focus` and `pose` are closed, so that nobody adds gaze or body data to them | Tool |
 | SAFE-9 | A host must check a visitor's name, persona and look before anyone else gets them, as it checks speech: no line breaks, links, markup or letters that can't be seen | Review |
-| SAFE-10 | When a model visits, its software must decide outside the model whether to do what can't be undone, acts outside the world or states stakes. It goes by the world's typed fields and what the owner allows. If the owner hasn't said, the answer is no | Review |
+| SAFE-10 | When a model visits, its software must decide outside the model whether to do what can't be undone, acts outside the world or states stakes. It goes by the world's typed fields and what the owner allows. If the owner hasn't said, the answer is no. A `try` has no label to go by, so the software [sends what the owner allows](../modules/intents.md) with it | Review |
 
 ## Versions
 

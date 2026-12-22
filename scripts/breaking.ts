@@ -14,7 +14,7 @@ type Read = (path: string) => string | undefined;
 type Node = Record<string, any>;
 type Way = 'sent' | 'received';
 const API = 'bindings/http/openapi.yaml';
-const LISTS = ['verbs', 'codes', 'events', 'end-reasons'].map((f) => `vocab/${f}.yaml`);
+const LISTS = ['verbs', 'codes', 'effects', 'events', 'end-reasons'].map((f) => `vocab/${f}.yaml`);
 
 class Version {
   readonly #files = new Map<string, Node>();

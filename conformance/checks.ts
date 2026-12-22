@@ -328,6 +328,12 @@ export const checks: Record<string, Check> = {
     const r = await t.act(me, { verb, arguments: verb === 'try' ? { text: 'hum a tune' } : verb === 'keep' ? { action: { verb: 'look' } } : { direction: 'left' } });
     t.expect(refused(r, 'unsupported_action'), `${verb} isn't among the kinds, and answered ${say(r)}${r.body?.status ? ` ${r.body.status}` : ''}`);
   },
+  async 'INTENTS-6'(t: Tester) {
+    if (!(t.world.modules.intents?.kinds as string[] | undefined)?.includes('try')) t.skip("this world doesn't take try");
+    const { me, visit } = await t.arrive(); if (visit.role === 'audience') t.skip('only watching is possible');
+    const r = await t.act(me, { verb: 'try', arguments: { text: 'hum '.repeat(150) } });
+    t.expect(refused(r) || r.status === 400, `600 characters answered ${say(r)}${r.body?.status ? ` ${r.body.status}` : ''}`);
+  },
   async 'INTENTS-2'(t: Tester) {
     if (!(t.world.modules.intents?.kinds as string[] | undefined)?.includes('keep')) t.skip("this world doesn't take keep");
     const { me, scene } = await t.arrive(); const item = scene.menu.items.find((i) => i.action && first(i.action.verb) === 'keep') ?? t.skip('nothing on the menu can be kept up');

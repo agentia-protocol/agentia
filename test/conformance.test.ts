@@ -65,7 +65,8 @@ const breaks: Break[] = [
   { rule: 'SAFE-8', how: "turns away what it doesn't know", call: () => (c, next, id) => (c.operation === 'createVisit' && 'comingLater' in (c.body as object) ? no('invalid_request', id) : next(c)) },
   { rule: 'SPEECH-1', how: "doesn't say how much is left", call: edit(['createAction'], (b) => { delete b.remainingAllowance; }) },
   { rule: 'SPEECH-2', how: 'cuts it short', call: () => (c, next) => { const b = structuredClone(c.body) as any; if (typeof b?.arguments?.text === 'string') b.arguments.text = b.arguments.text.slice(0, 400).trim(); return next({ ...c, body: b }); } },
-  { rule: 'INTENTS-1', how: "takes a kind it doesn't list", call: edit(['createAction'], (b, c) => { if ((c.body as any).verb === 'try') { b.status = 'done'; delete b.code; } }) },
+  { rule: 'INTENTS-1', how: "takes a kind it doesn't list", world: { modules: { core: { version: '1.0' }, intents: { version: '0.2', kinds: ['look', 'keep'] } } }, call: edit(['createAction'], (b, c) => { if ((c.body as any).verb === 'try') { b.status = 'done'; delete b.code; } }) },
+  { rule: 'INTENTS-6', how: 'cuts it short', call: () => (c, next) => { const b = structuredClone(c.body) as any; if (b?.verb === 'try') b.arguments.text = b.arguments.text.slice(0, 400); return next({ ...c, body: b }); } },
   { rule: 'INTENTS-2', how: "doesn't stop", call: () => (c, next) => next(c.operation === 'stopAction' ? { ...c, operation: 'getAction' } : c) },
 ];
 
@@ -95,7 +96,7 @@ test('CONNECT-1: catches a host with no way in', async () => {
 const core = ferryLanding().world.modules.core!;
 const odd: [string, Omit<Break, 'rule' | 'how'>][] = [
   ['the landing', {}], ['the landing at night', { night: true }], ['a world by invitation', { world: { access: 'invitation' }, options: { invitation: INVITATION } }], ['a world with only core', { world: { modules: { core } } }],
-  ['a world with room for one', { world: { maxVisitors: 1 } }], ['a world that ends idle visits in 2 seconds', { world: { idleTimeoutSeconds: 2 } }], ['a world with short visits', { world: { maxVisitSeconds: 30 } }],
+  ['a world that takes no try', { world: { modules: { core, intents: { version: '0.2', kinds: ['look', 'keep'] } } } }], ['a world with room for one', { world: { maxVisitors: 1 } }], ['a world that ends idle visits in 2 seconds', { world: { idleTimeoutSeconds: 2 } }], ['a world with short visits', { world: { maxVisitSeconds: 30 } }],
   ['a world by invitation, from outside', { world: { access: 'invitation' } }], ['a world that is closed', { world: { open: false } }],
 ];
 for (const [name, b] of odd) test.concurrent(`finds nothing wrong with ${name}`, async () => {
