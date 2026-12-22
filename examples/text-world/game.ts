@@ -3,7 +3,7 @@
  * AI model in it, and nothing here knows how a visitor is connected.
  */
 import { plain, type Attempt, type Game, type GameScene, type Guest, type Offer, type Outcome, type Stage } from '../../src/host.ts';
-import type { Being, Thing, VerbAction, World } from '../../src/types.ts';
+import type { Being, Thing, VerbAction } from '../../src/types.ts';
 
 type Place = 'landing' | 'boathouse' | 'light';
 const PLACES: Record<Place, { name: string; to: Place[]; about: string }> = {
@@ -27,11 +27,11 @@ const SAFE = { destructiveHint: false, openWorldHint: false };
 export interface LandingOptions {
   /** Stretches or shrinks every wait. Tests use a small one. */
   pace?: number;
-  world?: Partial<World>;
+  world?: Partial<Game['world']>;
 }
 
 export function ferryLanding({ pace = 1, world: changes = {} }: LandingOptions = {}): Game {
-  const world: World = {
+  const world: Game['world'] = {
     protocol: 'visit/1', id: 'landing', name: 'The Ferry Landing', description: 'A quiet river crossing with a bell, a ferrykeeper called Maud, and a cat.', owner: 'The visit examples', open: true, access: 'anyone',
     idleTimeoutSeconds: 600, maxVisitors: 50,
     modules: { core: { version: '1.0' }, speech: { version: '0.1', answers: 'Maud answers anyone on the landing. She knows about the ferry, the tea and the cat.', maxLines: 20 }, intents: { version: '0.2', kinds: ['look', 'keep', 'try'] } },

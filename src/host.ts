@@ -6,10 +6,11 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { faults, vocabulary } from './schemas.ts';
 import type { Item, Store } from './store.ts';
-import type { Action, AuditRecord, Being, Call, Effect, Event, Invitation, MenuAction, MenuItem, Modules, Problem, Recap, Reply, Scene, Service, Span, Thing, Verb, VerbAction, Visit, VisitRequest, Words, World } from './types.ts';
+import type { Action, AuditRecord, Being, Body, BodyFit, Call, Effect, Event, Invitation, MenuAction, MenuItem, Modules, Perception, Problem, Recap, Reply, Scene, Service, Span, Thing, Verb, VerbAction, Visit, VisitRequest, Words, World } from './types.ts';
 
 // --- what a game is ---------------------------------------------------------------------------
-export interface Guest { id: string; name: string; owner?: string; request: VisitRequest }
+export type { BodyFit };
+export interface Guest { id: string; name: string; owner?: string; request: VisitRequest; /** What they sent, if the `body` module was agreed. */ body?: Body }
 export interface Offer extends Omit<MenuItem, 'number' | 'action'> { action: VerbAction }
 export interface GameScene {
   summary: string;
@@ -34,17 +35,18 @@ export type Attempt = { effects: Effect[]; why?: string; act: (stage: Stage) => 
 export interface NewEvent extends Omit<Event, 'id' | 'createdAt' | 'relevance'> { to: string[]; mentions?: string[] }
 /** What a game may ask of its host. */
 export interface Stage {
-  /** Tells the visits in `to`. Returns the event's id for each. */
+  /** Tells the visits in `to`. A `perception` is one visitor's, so tell each on its own. Returns the event's id for each. */
   tell(event: NewEvent): Map<string, string>;
   /** Does something later. With `forGuest`, not if they have left by then. A restart forgets it. */
   later(seconds: number, act: () => void, forGuest?: string): void;
 }
 export interface Game {
-  world: World;
+  /** Without its `url`, which depends on where it is served. */
+  world: Omit<World, 'url'>;
   /** The verbs it takes, `look` and `say` included. The host sees to `keep`, and `attempt` to `try`. */
   verbs: string[];
-  /** Says how the guest appears. Not called for audience, so `scene` may be asked about somebody who never entered. */
-  enter(guest: Guest, stage: Stage): string;
+  /** Says how the guest appears, and what became of a body they sent. Not called for audience, so `scene` may be asked about somebody who never entered. */
+  enter(guest: Guest, stage: Stage): string | { appearance: string; bodyFit?: BodyFit[] };
   scene(guest: Guest): GameScene;
   act(guest: Guest, action: VerbAction & { verb: string }, stage: Stage, retryOf: string): Outcome;
   /** The referee for `try`, for a world whose `kinds` list it. It changes nothing, and gives the words to nobody else. */
@@ -106,9 +108,44 @@ const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(
 const canonical = (v: unknown): string => JSON.stringify(v, (_, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x)) ?? '';
 const words = (w: Words) => (Array.isArray(w) ? w : [w]);
 /** Whether this visit's modules have the verb, down to the kinds of intent the world takes. */
-const agreed = (v: Visit, verb: string) => { const m = vocabulary.verbs[verb]?.module; if (!m) return true; const kinds = v.modules[m]?.kinds; return !!v.modules[m] && (m !== 'intents' || !Array.isArray(kinds) || kinds.includes(verb)); };
+const agreed = (v: Pick<Visit, 'modules'>, verb: string) => { const m = vocabulary.verbs[verb]?.module; if (!m) return true; const kinds = v.modules[m]?.kinds; return !!v.modules[m] && (m !== 'intents' || !Array.isArray(kinds) || kinds.includes(verb)); };
+/** Only what the visit's modules cover: `visibility` is from `sight`, `audibility` from `hearing`, and the rest from either. */
+const felt = <T extends { perception?: Perception }>(v: Pick<Visit, 'modules'>, x: T): T => {
+  if (!x.perception) return x;
+  const { perception: { visibility, audibility, ...either }, ...rest } = x; const { sight, hearing } = v.modules;
+  return (sight || hearing ? { ...rest, perception: { ...either, ...(sight && visibility ? { visibility } : {}), ...(hearing && audibility ? { audibility } : {}) } } : rest) as T;
+};
+/** What a schema can't say about a body: every parent is there, and none goes round in a circle (BODY-3). */
+function misplaced({ anchors = {} }: Body): { pointer: string; detail: string }[] {
+  return Object.keys(anchors).flatMap((name) => {
+    const seen = new Set<string>();
+    for (let k: string | undefined = name; k !== undefined && k !== 'root'; k = anchors[k]!.parent) {
+      if (!Object.hasOwn(anchors, k)) return [{ pointer: `/body/anchors/${name}/parent`, detail: 'must lead to root or to another anchor of this body' }];
+      if (seen.has(k)) return [{ pointer: `/body/anchors/${name}/parent`, detail: 'goes round in a circle' }];
+      seen.add(k);
+    }
+    return [];
+  });
+}
 const newId = (kind: string) => `${kind}_${randomBytes(9).toString('base64url')}`;
 const number = (eventId: string) => Number(eventId.slice(4));
+/** For a host that is called without a connection, as in a test. */
+const NOWHERE = 'http://localhost/v1';
+/** Puts the world's address in an answer (WORLD-6). It isn't kept, because it belongs to where the host is served. */
+function placed<T extends { status: number; body?: any }>(r: T, { operation, base = NOWHERE }: Call): T {
+  if (r.status >= 300 || !r.body) return r;
+  const world = (w: any) => { const { protocol, id, ...rest } = w; return { ...(protocol ? { protocol } : {}), id, url: `${base}/worlds/${id}`, ...rest }; };
+  const visit = (v: any) => { const { id, worldId, ...rest } = v; return { id, worldId, worldUrl: `${base}/worlds/${worldId}`, ...rest }; };
+  const { body } = r; const items = (one: (x: any) => any) => ({ ...body, items: body.items.map(one) });
+  switch (operation) {
+    case 'getWorld': return { ...r, body: world(body) };
+    case 'listWorlds': return { ...r, body: items(world) };
+    case 'getVisit': return { ...r, body: visit(body) };
+    case 'listVisits': return { ...r, body: items(visit) };
+    case 'createVisit': case 'getVisitRecord': return { ...r, body: { ...body, visit: visit(body.visit) } };
+    default: return r;
+  }
+}
 const MENUS_KEPT = 5;
 const PAGE = 25;
 const REMOVED = 'somebody';
@@ -117,7 +154,7 @@ const REMOVED = 'somebody';
 type Answer = Omit<Reply, 'requestId' | 'rate'>;
 interface Done { request: VerbAction | MenuAction; action: Action; mentions?: string[] }
 interface Kept {
-  seq: number; visit: Visit; guest: Guest; tokenHash: string; ownerKey: string; recap?: Recap; recapMentions?: string[];
+  seq: number; visit: Omit<Visit, 'worldUrl'>; guest: Guest; tokenHash: string; ownerKey: string; recap?: Recap; recapMentions?: string[];
   menus: { id: string; items: MenuItem[] }[]; events: Event[]; /** Who else is named in an event, by its id. Never sent. */ mentions?: Record<string, string[]>; nextEvent: number; actions: Done[]; retries: Record<string, { body: string; answer: Answer }>;
   standing?: { actionId: string; inner: VerbAction & { verb: string }; next: number }; sent?: { beings: string; things: string; at: number };
 }
@@ -165,7 +202,7 @@ export class Host {
     if (secrets.some((s) => s.length < 32)) throw new Error('A secret must be at least 32 characters');
     this.#secrets = new Map(secrets.map((s) => [digest(`id:${s}`).slice(0, 8), s])); this.#secretId = [...this.#secrets.keys()][0]!;
     for (const g of games) {
-      const wrong = faults('core#World', g.world);
+      const wrong = faults('core#World', { ...g.world, url: `${NOWHERE}/worlds/${g.world.id}` });
       if (wrong.length) throw new Error(`${g.world.id}: ${JSON.stringify(wrong)}`);
       this.#games.set(g.world.id, g);
     }
@@ -229,7 +266,7 @@ export class Host {
   call(c: Call, requestId = newRequestId()): Reply {
     const started = this.#o.now(); let r: Reply;
     this.#actor = { role: 'unknown' };
-    try { this.#tick(); r = { ...this.#run(c), requestId }; } catch (e) { r = this.#wrong(e, c.operation, requestId); }
+    try { this.#tick(); r = { ...placed(this.#run(c), c), requestId }; } catch (e) { r = this.#wrong(e, c.operation, requestId); }
     try { this.#record(c, r); this.#commit(); } catch (e) { r = this.#wrong(e, c.operation, requestId); }
     this.#trace(c, r, started);
     return r;
@@ -406,6 +443,7 @@ export class Host {
     if (!owner && world.access === 'invitation') { this.#public(c); throw new CallError('invitation_required'); }
     const rate = this.#spend(`arrive ${owner?.key ?? c.from ?? ''}`, this.#limits.arrivalsPerMinute);
     this.#valid('core#VisitRequest', c.body);
+    const lost = misplaced((c.body as VisitRequest).body ?? {}); if (lost.length) throw new CallError('invalid_request', undefined, { errors: lost.slice(0, 10) });
     const { owner: sentBy, character: { name, persona, look } } = c.body as VisitRequest;
     if (![sentBy, name, persona, look?.description, ...(look?.features ?? [])].every((x) => x === undefined || plain(x)) || !name.trim()) throw new CallError('invalid_request', "A name, a persona and a look are plain words on one line, without links, markup or letters that can't be seen.");
     const key = this.#key(c);
@@ -423,10 +461,11 @@ export class Host {
     const modules = agree(world.modules, request.modules ?? {});
     const missing = Object.entries(world.modules).filter(([id, m]) => m.required && !modules[id]).map(([id]) => id);
     const id = newId('vis'); const of = `visit ${id}`; const now = this.#iso();
-    const guest: Guest = { id, name: request.character.name.trim() || 'Somebody', owner: owner?.name ?? request.owner, request };
-    const visit: Visit = { id, worldId: world.id, status: 'active', role: missing.length ? 'audience' : 'visitor', characterName: guest.name, appearance: '', modules, createdAt: now, expiresAt: now };
+    const guest: Guest = { id, name: request.character.name.trim() || 'Somebody', owner: owner?.name ?? request.owner, request, ...(modules.body && request.body ? { body: request.body } : {}) };
+    const visit: Omit<Visit, 'worldUrl'> = { id, worldId: world.id, status: 'active', role: missing.length ? 'audience' : 'visitor', characterName: guest.name, appearance: '', modules, createdAt: now, expiresAt: now };
     const s: Stay = { game, followers: new Set(), kept: { seq: ++this.#seq, visit, guest, tokenHash: digest(this.#secret(of)!), ownerKey: owner?.key ?? '', menus: [], events: [], nextEvent: 1, actions: [], retries: {} } };
-    visit.appearance = visit.role === 'audience' ? `You're watching. Nobody here can see you. Acting needs ${missing.join(' and ')}.` : game.enter(guest, this.#stage);
+    const entered = visit.role === 'audience' ? `You're watching. Nobody here can see you. Acting needs ${missing.join(' and ')}.` : game.enter(guest, this.#stage);
+    Object.assign(visit, typeof entered === 'string' ? { appearance: entered } : entered);
     this.#stays.set(id, s); this.#played(game); this.#alive(s);
     const i = c.principal || !owner ? undefined : this.#invitations.get(owner.id);
     if (i) this.#keep('invitation', i.id, { ...i, lastUsedAt: now });
@@ -460,7 +499,7 @@ export class Host {
     const last = k.menus.at(-1);
     const menu = last && canonical(last.items) === canonical(items) ? last : { id: newId('menu'), items };
     if (menu !== last) k.menus = [...k.menus, menu].slice(-MENUS_KEPT);
-    const trim = <T extends { verbs?: { verb: string }[] }>(list: T[]) => list.map((x) => { const verbs = audience ? [] : (x.verbs ?? []).filter((v) => may(v.verb)); const { verbs: _, ...rest } = x; return (verbs.length ? { ...rest, verbs } : rest) as T; });
+    const trim = <T extends { verbs?: { verb: string }[] }>(list: T[]) => list.map((x) => { const verbs = audience ? [] : (x.verbs ?? []).filter((v) => may(v.verb)); const { verbs: _, ...rest } = felt(k.visit, x as T & { perception?: Perception }); return (verbs.length ? { ...rest, verbs } : rest) as T; });
     const missed = k.sent ? k.events.filter((e) => number(e.id) > k.sent!.at && e.type !== 'thinking').map((e) => e.text).slice(-4).join(' ').slice(-600) : '';
     const scene: Scene = {
       lastEventId: `evt_${k.nextEvent - 1}`, createdAt: this.#iso(), summary: g.summary, ...(missed ? { missed } : {}),
@@ -556,7 +595,7 @@ export class Host {
     later: (seconds, act, forGuest) => { this.#due.push({ at: this.#o.now() + seconds * 1000, act, ...(forGuest === undefined ? {} : { forGuest }) }); },
   };
   #send(s: Stay, e: Omit<Event, 'id' | 'createdAt'>, relevance: Event['relevance'], mentions?: string[]): string {
-    const k = s.kept; const event: Event = { id: `evt_${k.nextEvent++}`, ...e, relevance, createdAt: this.#iso() };
+    const k = s.kept; const event: Event = { id: `evt_${k.nextEvent++}`, ...felt(k.visit, e), relevance, createdAt: this.#iso() };
     k.events.push(event);
     if (mentions?.length) k.mentions = { ...k.mentions, [event.id]: mentions };
     if (k.events.length > this.#o.eventsKept) { const { id } = k.events.shift()!; delete k.mentions?.[id]; }

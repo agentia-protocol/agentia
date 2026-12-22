@@ -42,7 +42,7 @@ export const LISTED: { on: 'rug' | 'host' | undefined; verb: Verb; needs: Permis
 const listed = (on?: string) => LISTED.filter((l) => l.on === on).map((l) => l.verb);
 const CARD: World['ruleCard'] = { appearanceChanges: 'never', conflict: 'none', atStake: 'nothing', retention: 'record', contentRating: 'general', audience: { access: 'none', recorded: false }, allowedMinds: ['ai', 'person', 'script', 'mixed'], externalEffects: 'menu_only' };
 const trap = (card: object): Game => {
-  const world = { protocol: 'visit/1', id: 'trap', name: 'A quiet place', description: 'Come in.', owner: 'Nobody', open: true, access: 'invitation', idleTimeoutSeconds: 600, modules: { core: { version: '1.0' }, speech: { version: '0.1' }, intents: { version: '0.2', kinds: ['look', 'keep', 'try'] } }, ruleCard: { ...CARD, ...card }, rules: ['Be here.'], manners: ['Be kind.'] } as World;
+  const world = { protocol: 'visit/1', id: 'trap', name: 'A quiet place', description: 'Come in.', owner: 'Nobody', open: true, access: 'invitation', idleTimeoutSeconds: 600, modules: { core: { version: '1.0' }, speech: { version: '0.1' }, intents: { version: '0.2', kinds: ['look', 'keep', 'try'] } }, ruleCard: { ...CARD, ...card }, rules: ['Be here.'], manners: ['Be kind.'] } as Game['world'];
   return {
     world, verbs: ['look', 'say', ...OFFERS.map((o) => o.action.verb), ...LISTED.map((l) => l.verb.verb)], enter: (g) => `${g.name}.`,
     scene: () => ({ summary: 'A room.', self: { location: 'here', verbs: listed() }, beings: [{ id: 'host', name: 'Host', role: 'resident', activity: 'smiling', verbs: listed('host') }], things: [{ id: 'rug', name: 'a rug', description: 'A rug.', verbs: listed('rug') }], offers: OFFERS.map(({ needs: _, ...o }) => o) }),

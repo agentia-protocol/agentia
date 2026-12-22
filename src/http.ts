@@ -12,7 +12,7 @@ const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Header
 const OPEN = new Set(['getHost', 'listWorlds', 'getWorld']);
 const METADATA = '/.well-known/oauth-protected-resource';
 
-interface Socket { follows: Map<string, () => void>; from: string }
+interface Socket { follows: Map<string, () => void>; from: string; base: string }
 export interface Served { url: string; port: number; stop(): Promise<void> }
 
 /** What the bindings need. `Host` is one. */
@@ -21,7 +21,7 @@ export interface ServeOptions {
   port?: number; hostname?: string; tickMs?: number;
   /** To serve HTTPS itself. Otherwise something in front has to (SECURE-1). */
   tls?: { cert: string; key: string };
-  /** The address the world is reached at, when something stands in front of this. */
+  /** The address the world is reached at. Set it wherever others can reach this: it is part of each world's `url`, and without it, that follows whatever address the caller used. */
   publicUrl?: string;
   /** Takes access tokens from an issuer. See `trust` in oauth.ts. */
   oauth?: (resource: string) => Authorizer;
@@ -44,7 +44,7 @@ export function serve(host: Hosting, o: ServeOptions = {}): Served {
       if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...CORS, 'Access-Control-Allow-Methods': 'GET, POST, DELETE', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, Idempotency-Key, If-None-Match, Last-Event-ID, traceparent', 'Access-Control-Max-Age': '86400' } });
       if (url.pathname === '/v1/connect') {
         const offered = (req.headers.get('sec-websocket-protocol') ?? '').split(',').map((s) => s.trim());
-        if (offered.includes('visit.1') && srv.upgrade(req, { data: { follows: new Map(), from }, headers: { 'Sec-WebSocket-Protocol': 'visit.1' } })) return undefined;
+        if (offered.includes('visit.1') && srv.upgrade(req, { data: { follows: new Map(), from, base: `${site.root(req)}/v1` }, headers: { 'Sec-WebSocket-Protocol': 'visit.1' } })) return undefined;
         return respond(site, problem(new CallError('invalid_request', 'This is a WebSocket address, for the subprotocol visit.1.'), newRequestId()), req);
       }
       // somebody who sends half a call and waits doesn't get to hold the line
@@ -94,7 +94,7 @@ async function answer(site: Site, req: Request, url: URL, from: string): Promise
   if (auth !== null && credential === undefined) return no('unauthorized', 'Authorization takes a Bearer credential.');
   const limit = q.get('limit'); const some = (o: Record<string, string | null | undefined>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v != null));
   let call: Call = {
-    operation: route.id, from, ...path.match(route.match)!.groups, ...(limit === null ? {} : { limit: Number(limit || NaN) }),
+    operation: route.id, from, base: `${site.root(req)}/v1`, ...path.match(route.match)!.groups, ...(limit === null ? {} : { limit: Number(limit || NaN) }),
     ...some({ credential, idempotencyKey: h.get('idempotency-key'), traceparent: h.get('traceparent'), cursor: q.get('cursor'), status: q.get('status'), visitId: q.get('visitId'), invitationId: q.get('invitationId') }),
   };
   if (req.method === 'POST') {
@@ -158,7 +158,7 @@ async function hear(site: Site, ws: ServerWebSocket<Socket>, data: string | Buff
   if (m.type === 'unfollow') { ws.data.follows.get(m.callId)?.(); ws.data.follows.delete(m.callId); return; }
   // only what the schema names, so that nobody can say who they are
   const { world, visit, action, invitation } = m.path ?? {}; const { cursor, limit, status, visitId, invitationId } = m.query ?? {}; const { operation, credential, idempotencyKey, traceparent, body } = m;
-  let call = Object.fromEntries(Object.entries({ operation, world, visit, action, invitation, cursor, limit, status, visitId, invitationId, credential, idempotencyKey, traceparent, body, from: ws.data.from }).filter(([, v]) => v !== undefined)) as unknown as Call;
+  let call = Object.fromEntries(Object.entries({ operation, world, visit, action, invitation, cursor, limit, status, visitId, invitationId, credential, idempotencyKey, traceparent, body, from: ws.data.from, base: ws.data.base }).filter(([, v]) => v !== undefined)) as unknown as Call;
   // an ordinary call is answered at once, so that calls sent together are done in order
   if (site.oauth && credential?.split('.').length === 3) try { call = await identify(site, call); } catch (e) { return void reply(m.id, problem(e instanceof CallError ? e : new CallError('host_failed'), requestId)); }
   if (m.follow && operation === 'listEvents') {

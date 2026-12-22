@@ -29,11 +29,16 @@ An anchor's `position` is measured from its `parent`, or from `root` if it has n
 | Hands | What you can reach | What you can use nearby | How many things you can carry | Nothing |
 | Mouth | Where your voice comes from | Your speech bubble | Speech | A message or voice |
 
-The host answers with `bodyFit`, one line for each part it changed, ignored or refused.
+The host answers with `bodyFit`, so that nothing a visitor sent is dropped in silence.
 
-## What the host must do
+## Rules
 
-- **Work out perception itself.** A 360° field of view is a request. It never shows a visitor what the
-  world's own walls would hide.
-- **Decide size itself**, and say in `bodyFit` what the visitor got.
-- **Accept a different body, or none, on every visit.**
+| Rule | | Checked |
+|---|---|---|
+| BODY-1 | A visitor that sent a body must get a `bodyFit` that covers `heightMeters`, every anchor and every effector, by name. `+` joins parts that go together, as in `eye.l+eye.r`. An effector on an anchor is covered by the anchor's line | Tool |
+| BODY-2 | A host must accept a different body, or none, on every visit | Tool |
+| BODY-3 | A body whose anchors hang from one that isn't there, or go round in a circle, must be refused with `invalid_request` | Tool |
+| BODY-4 | A host must work out what a visitor senses itself. A 360° field of view is a request, and never shows what the world's own walls would hide. It also decides size itself, and says what the visitor got | Review |
+
+**A body isn't a look.** Ears, tails and the like are drawn from `character.look`. A host that ignores the anchor for one
+should say so in its line.

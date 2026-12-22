@@ -3,17 +3,19 @@ import { expect, test } from 'bun:test';
 import { examine } from '../conformance/examine.ts';
 import { checks } from '../conformance/checks.ts';
 import { rules } from '../conformance/rules.ts';
+import { HttpConnection } from '../src/client.ts';
 import type { Options } from '../conformance/tester.ts';
 import { visit } from '../examples/smallest/visitor.ts';
 import { lampRoom } from '../examples/smallest/world.ts';
+import { readingRoom } from '../examples/senses/world.ts';
 import { ferryLanding, nightLanding } from '../examples/text-world/game.ts';
-import { CallError, Host, problem } from '../src/host.ts';
+import { CallError, Host, problem, type Game } from '../src/host.ts';
 import { serve, type Hosting } from '../src/http.ts';
-import type { Call, Reply, World } from '../src/types.ts';
+import type { Call, Perception, Reply } from '../src/types.ts';
 
 const INVITATION = 'inv_for_testing_only_0123456789';
 type Next = (c: Call) => Reply;
-interface Break { rule: string; how: string; night?: boolean; world?: Partial<World>; options?: Options; call?: () => (c: Call, next: Next, id: string) => Reply; follow?: (real: Host) => Hosting['follow'] }
+interface Break { rule: string; how: string; night?: boolean; /** In the reading room, which has senses. */ library?: boolean; world?: Partial<Game['world']>; options?: Options; call?: () => (c: Call, next: Next, id: string) => Reply; follow?: (real: Host) => Hosting['follow'] }
 const no = (code: string, id: string) => problem(new CallError(code), id);
 /** Changes the body of a good answer. */
 const edit = (operations: string[], change: (body: any, c: Call) => void) => () => (c: Call, next: Next) => {
@@ -22,10 +24,17 @@ const edit = (operations: string[], change: (body: any, c: Call) => void) => () 
 };
 const without = (...keys: (keyof Call)[]) => (c: Call) => Object.fromEntries(Object.entries(c).filter(([k]) => !keys.includes(k as keyof Call))) as unknown as Call;
 
+/** Every `perception` in an answer, wherever it is. */
+const sensed = (b: any, change: (p: Perception & Record<string, unknown>, of: any) => void) => { for (const x of [...(b.scene?.beings ?? b.beings ?? []), ...(b.items ?? [])]) change((x.perception ??= {}), x); };
+const lacks = (c: Call, ...modules: string[]) => modules.every((m) => !(c.body as any)?.modules?.[m]);
+
 const breaks: Break[] = [
   { rule: 'WORLD-1', how: 'leaves the world out of its list', call: edit(['listWorlds'], (b) => { b.items = []; }) },
   { rule: 'WORLD-2', how: "doesn't say who may arrive", call: edit(['getWorld'], (b) => { delete b.access; }) },
   { rule: 'WORLD-5', how: "doesn't say it needs a lantern", night: true, call: edit(['getWorld'], (b) => { delete b.modules['com.example/lantern'].required; }) },
+  { rule: 'WORLD-6', how: "gives another world's address", call: edit(['getWorld'], (b) => { b.url = 'https://claims.example/v1/worlds/landing'; }) },
+  { rule: 'WORLD-6', how: 'lists it at another address', call: edit(['listWorlds'], (b) => { for (const w of b.items) w.url += '-2'; }) },
+  { rule: 'WORLD-6', how: "doesn't tell a visit whose it is", call: edit(['createVisit', 'getVisit'], (b) => { delete (b.visit ?? b).worldUrl; }) },
   { rule: 'VISIT-1', how: 'demands to know the agent', call: () => (c, next, id) => (c.operation === 'createVisit' && !(c.body as any).agent ? no('invalid_request', id) : next(c)) },
   { rule: 'VISIT-2', how: 'agrees to anything', call: edit(['createVisit'], (b, c) => { Object.assign(b.visit.modules, (c.body as any).modules); }) },
   { rule: 'VISIT-3', how: 'forgets core', call: edit(['createVisit'], (b, c) => { if (!(c.body as any).modules?.core) delete b.visit.modules.core; }) },
@@ -67,11 +76,21 @@ const breaks: Break[] = [
   { rule: 'SPEECH-2', how: 'cuts it short', call: () => (c, next) => { const b = structuredClone(c.body) as any; if (typeof b?.arguments?.text === 'string') b.arguments.text = b.arguments.text.slice(0, 400).trim(); return next({ ...c, body: b }); } },
   { rule: 'INTENTS-1', how: "takes a kind it doesn't list", world: { modules: { core: { version: '1.0' }, intents: { version: '0.2', kinds: ['look', 'keep'] } } }, call: edit(['createAction'], (b, c) => { if ((c.body as any).verb === 'try') { b.status = 'done'; delete b.code; } }) },
   { rule: 'INTENTS-6', how: 'cuts it short', call: () => (c, next) => { const b = structuredClone(c.body) as any; if (b?.verb === 'try') b.arguments.text = b.arguments.text.slice(0, 400); return next({ ...c, body: b }); } },
+  { rule: 'SIGHT-1', how: 'leaves out who can be seen', library: true, call: edit(['createVisit'], (b) => sensed(b, (p) => { delete p.visibility; })) },
+  { rule: 'SIGHT-2', how: 'tells somebody without sight', library: true, call: edit(['createVisit'], (b, c) => { if (lacks(c, 'sight')) sensed(b, (p) => { p.visibility = 'in_view'; }); }) },
+  { rule: 'HEARING-1', how: 'leaves out who can be heard', library: true, call: edit(['createVisit'], (b) => sensed(b, (p) => { delete p.audibility; })) },
+  { rule: 'HEARING-2', how: 'tells somebody without hearing', library: true, call: edit(['createVisit'], (b, c) => { if (lacks(c, 'hearing')) sensed(b, (p) => { p.audibility = 'clear'; }); }) },
+  { rule: 'HEARING-2', how: 'tells somebody with no senses how near things are', library: true, call: edit(['createVisit'], (b, c) => { if (lacks(c, 'hearing', 'sight')) sensed(b, (p) => { p.distance = 'near'; }); }) },
+  { rule: 'HEARING-3', how: 'gives one ear a direction in the scene', library: true, call: edit(['createVisit'], (b) => sensed(b, (p) => { p.direction ??= 'left'; })) },
+  { rule: 'HEARING-3', how: 'gives one ear a direction for a voice', library: true, call: edit(['listEvents'], (b) => sensed(b, (p) => { p.direction ??= 'left'; })) },
+  { rule: 'BODY-1', how: 'forgets the tail', library: true, call: edit(['createVisit'], (b) => { b.visit.bodyFit = b.visit.bodyFit?.filter((f: any) => f.part !== 'tail'); }) },
+  { rule: 'BODY-2', how: 'wants a body', library: true, call: () => (c, next, id) => (c.operation === 'createVisit' && !(c.body as any).body ? no('invalid_request', id) : next(c)) },
+  { rule: 'BODY-3', how: 'lets in a body that hangs from itself', library: true, call: () => (c, next) => { const b = structuredClone(c.body) as any; if (b?.body?.anchors?.neck) delete b.body; return next({ ...c, body: b }); } },
   { rule: 'INTENTS-2', how: "doesn't stop", call: () => (c, next) => next(c.operation === 'stopAction' ? { ...c, operation: 'getAction' } : c) },
 ];
 
 async function on<T>(b: Omit<Break, 'rule' | 'how'>, then: (url: string, world: string) => Promise<T>): Promise<T> {
-  const game = (b.night ? nightLanding : ferryLanding)({ pace: 0.05, ...(b.world ? { world: b.world } : {}) }); const real = new Host([game], { invitations: { [INVITATION]: 'Somebody' }, log: () => {} }); const call = b.call?.();
+  const game = b.library ? readingRoom() : (b.night ? nightLanding : ferryLanding)({ pace: 0.05, ...(b.world ? { world: b.world } : {}) }); const real = new Host([game], { invitations: { [INVITATION]: 'Somebody' }, log: () => {} }); const call = b.call?.();
   const s = serve({ service: real.service, tick: () => real.tick(), follow: b.follow?.(real) ?? real.follow.bind(real), call: (c, id = 'req_none') => (call ? { ...call(c, (x) => real.call(x, id), id), requestId: id } : real.call(c, id)) }, { tickMs: 10 });
   try { return await then(s.url, game.world.id); } finally { await s.stop(); }
 }
@@ -95,7 +114,7 @@ test('CONNECT-1: catches a host with no way in', async () => {
 
 const core = ferryLanding().world.modules.core!;
 const odd: [string, Omit<Break, 'rule' | 'how'>][] = [
-  ['the landing', {}], ['the landing at night', { night: true }], ['a world by invitation', { world: { access: 'invitation' }, options: { invitation: INVITATION } }], ['a world with only core', { world: { modules: { core } } }],
+  ['the landing', {}], ['the landing at night', { night: true }], ['the reading room', { library: true }], ['a world by invitation', { world: { access: 'invitation' }, options: { invitation: INVITATION } }], ['a world with only core', { world: { modules: { core } } }],
   ['a world that takes no try', { world: { modules: { core, intents: { version: '0.2', kinds: ['look', 'keep'] } } } }], ['a world with room for one', { world: { maxVisitors: 1 } }], ['a world that ends idle visits in 2 seconds', { world: { idleTimeoutSeconds: 2 } }], ['a world with short visits', { world: { maxVisitSeconds: 30 } }],
   ['a world by invitation, from outside', { world: { access: 'invitation' } }], ['a world that is closed', { world: { open: false } }],
 ];
@@ -103,6 +122,24 @@ for (const [name, b] of odd) test.concurrent(`finds nothing wrong with ${name}`,
   const { results } = await on(b, (url, w) => examine(url, w, b.options));
   expect(results.filter((r) => r.outcome === 'failed').map((r) => `${r.rule.id}: ${r.note}`)).toEqual([]);
 }, 60_000);
+
+test('the reading room: what a visitor senses follows from the body it came with', async () => {
+  const s = serve(new Host([readingRoom()]), { tickMs: 10 });
+  try {
+    const http = new HttpConnection(`${s.url}/v1`); const modules = Object.fromEntries(['core', 'sight', 'hearing', 'body', 'speech', 'intents'].map((m) => [m, { version: m === 'core' ? '1.0' : '0.1' }]));
+    const come = async (body?: object, leave: string[] = []) => { const { body: b } = await http.call({ operation: 'createVisit', world: 'reading-room', idempotencyKey: crypto.randomUUID(), body: { agent: { detail: 'full' }, character: { name: 'Pebble' }, modules: Object.fromEntries(Object.entries(modules).filter(([m]) => !leave.includes(m))), ...(body ? { body } : {}) } }); return { visit: b.visit, of: Object.fromEntries(b.scene.beings.map((x: any) => [x.id, x.perception])) }; };
+    const eyes = (y: number, more = {}) => ({ anchors: { 'eye.c': { position: [0, y, 0] }, ...more } });
+    expect((await come()).of).toEqual({ ines: { distance: 'near', visibility: 'in_view', audibility: 'clear', direction: 'ahead' }, pepper: { distance: 'near', visibility: 'behind_you', audibility: 'clear', direction: 'left' }, tove: { distance: 'far', visibility: 'blocked', audibility: 'inaudible', direction: 'right' } });
+    expect((await come(eyes(0.4))).of.ines).toMatchObject({ visibility: 'blocked', audibility: 'clear' });
+    expect((await come(eyes(1.5))).of.ines.visibility).toBe('in_view');
+    // all round is all round, and still not through a wall
+    const all = await come({ ...eyes(1.5), senses: [{ kind: 'sight', anchors: ['eye.c'], fieldOfView: { horizontalDegrees: 360, verticalDegrees: 180 } }] }); expect([all.of.pepper.visibility, all.of.tove.visibility]).toEqual(['in_view', 'blocked']);
+    expect((await come(eyes(1.5, { 'ear.1': { position: [0, 1.5, 0] } }))).of.pepper).toEqual({ distance: 'near', visibility: 'behind_you', audibility: 'clear' });
+    // a body nobody agreed to changes nothing
+    const plain = await come(eyes(0.4), ['body']); expect([plain.of.ines.visibility, plain.visit.bodyFit]).toEqual(['in_view', undefined]);
+    expect(plain.visit.worldUrl).toBe(`${s.url}/v1/worlds/reading-room`);
+  } finally { await s.stop(); }
+});
 
 test('the smallest world and the smallest visitor, from the guides', async () => {
   const s = serve(new Host([lampRoom]), { tickMs: 10 });

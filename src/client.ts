@@ -4,6 +4,8 @@ import type { Call, Event, Reply } from './types.ts';
 
 export interface Connection {
   kind: 'http' | 'websocket';
+  /** The API's address, if it is known. */
+  url?: string;
   call(c: Call): Promise<Reply>;
   /** Events after `cursor`, and then new ones. `done` settles when the host says there will be no more. */
   follow(c: Call, on: (e: Event) => void): Promise<{ reply: Reply; stop: () => void; done: Promise<void> }>;

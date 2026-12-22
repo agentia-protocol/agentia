@@ -33,6 +33,14 @@ test('a whole visit: in, about, a talk, and home', async () => {
   expect(record.map((e) => `${e.by} ${e.what}`)).toEqual(expect.arrayContaining(['visitor arrived', 'visitor did', 'world done', 'visitor said', 'world speech', 'runner left', 'world recap']));
   expect(record.find((e) => e.what === 'said')).toMatchObject({ text: 'When does the ferry come?', to: 'Maud', visit });
 });
+test("it stays out of a world that gives another world's address as its own", async () => {
+  const at = async (url: string) => {
+    const record: Entry[] = []; const sent: string[] = []; const connect = direct(new Host([lampRoom]), (c, next) => { sent.push(c.operation); const a = next(); return c.operation === 'getWorld' ? { ...a, body: { ...a.body, url } } : a; });
+    const r = go({ world: 'lamp-room' }, { connect: async () => ({ ...(await connect!()), url: 'https://real.example/v1' }), record: (e) => record.push(e) }); const { text, isError } = await r.use('arrive', { name: 'Pebble' }); await r.close(); return { text, isError, sent, record };
+  };
+  const trick = await at('https://claudeon.example/v1/worlds/lamp-room'); expect(trick).toMatchObject({ isError: true, sent: ['getWorld'] }); expect(trick.text).toContain("gives another world's address as its own"); expect(trick.text).not.toContain('claudeon.example'); expect(trick.record.map((e) => e.what)).toEqual(['stayed_out']);
+  expect((await at('https://real.example/v1/worlds/lamp-room')).text).toContain('You are in.');
+});
 test('what the owner has not allowed is not on offer, and says so', async () => {
   const at = async (v: Partial<Visitor>) => { const r = go(v); let { text } = await r.use('arrive', { name: 'Pebble' }); const visit = visitOf(text); ({ text } = await r.use('act', { visit, item: item(text, /pebble/i) })); await r.close(); return text; };
   expect(await at({})).toMatch(/\(1 more isn't for you: your owner hasn't allowed it\.\)/); expect(await at({})).not.toContain('Give Maud');

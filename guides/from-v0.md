@@ -24,7 +24,7 @@ limits can stand behind both.
 
 | v0 | v1 |
 |---|---|
-| The manifest | `GET /worlds/{world}`, and `GET /worlds` for the list |
+| The manifest | `GET /worlds/{world}`, and `GET /worlds` for the list. Each world also gives its full address, as `url` |
 | `POST /visit/v0/arrive` | `POST /worlds/{world}/visits` |
 | `key` in the body | `Authorization: Bearer <key>`, on that call only |
 | The visit id, which was also the secret | Two things: `visit.id`, which anyone may see, and `accessToken`, which goes in `Authorization` from then on |

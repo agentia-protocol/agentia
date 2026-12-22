@@ -19,7 +19,15 @@ $defs:
     minLength: 1
     maxLength: 128
     pattern: '^[A-Za-z0-9._~-]+$'
-    description: An id chosen by the host. Not a secret, and not to be taken apart.
+    description: An id chosen by the host. Not a secret, and not to be taken apart. It means something on that host only.
+  WorldUrl:
+    type: string
+    format: uri
+    pattern: '^https?://[^?#]+/worlds/[A-Za-z0-9._~-]+$'
+    maxLength: 2000
+    description: >-
+      A world's full address: the API's address, `/worlds/` and the id. This is what tells a world from every other.
+      Two hosts may both have an `apartment`.
   Timestamp:
     type: string
     format: date-time
@@ -115,19 +123,21 @@ $defs:
   WorldSummary:
     type: object
     description: A world in a list.
-    required: [id, name, description, open]
+    required: [id, url, name, description, open]
     properties:
       id: { $ref: '#/$defs/Id' }
+      url: { $ref: '#/$defs/WorldUrl' }
       name: { type: string, minLength: 1, maxLength: 80 }
       description: { type: string, maxLength: 400 }
       open: { type: boolean }
   World:
     type: object
     description: What a world is and offers. Public, and readable without arriving.
-    required: [protocol, id, name, description, owner, open, access, idleTimeoutSeconds, modules, ruleCard]
+    required: [protocol, id, url, name, description, owner, open, access, idleTimeoutSeconds, modules, ruleCard]
     properties:
       protocol: { const: visit/1 }
       id: { $ref: '#/$defs/Id' }
+      url: { $ref: '#/$defs/WorldUrl' }
       name: { type: string, minLength: 1, maxLength: 80 }
       description: { type: string, maxLength: 400 }
       owner: { type: string, maxLength: 80, description: "Who answers for this world." }
@@ -221,10 +231,11 @@ $defs:
       description: { type: string, maxLength: 300 }
   Visit:
     type: object
-    required: [id, worldId, status, role, characterName, appearance, modules, createdAt]
+    required: [id, worldId, worldUrl, status, role, characterName, appearance, modules, createdAt]
     properties:
       id: { $ref: '#/$defs/Id' }
       worldId: { $ref: '#/$defs/Id' }
+      worldUrl: { $ref: '#/$defs/WorldUrl' }
       status: { type: string, enum: [active, ended] }
       role:
         type: string

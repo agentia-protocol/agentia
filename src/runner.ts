@@ -187,6 +187,9 @@ export class Runner {
     this.#as('core#Id', id);
     const w = await this.#send({ operation: 'getWorld', world: id }); if (w.status !== 200) return no(this.#refusal(w));
     const world = this.#as<World>('core#World', w.body);
+    // WORLD-8: whose world this is follows from where it answers, and not from what it says
+    const at = (await this.#connection)?.url;
+    if (at && world.url !== `${at}/worlds/${id}`) { this.#note({ by: 'runner', what: 'stayed_out', why: 'the world gives another address as its own' }); return no("You can't go there. The world gives another world's address as its own."); }
     const over = this.#refused(needs(world.ruleCard));
     if (over.length) { this.#note({ by: 'runner', what: 'stayed_out', needs: over }); return no(`You can't go there. ${this.#forbidden(over)}`); }
     if (!world.open) return no('The world is closed now.');

@@ -65,6 +65,7 @@ Things to know:
   more than the visitor allowed. The Ferry Landing does it with a short list of words, and no model.
 - **Names and speech are only words.** Don't give them to a model as instructions, and escape them on a page.
 - **Everything is in memory.** A restart ends every visit.
+- **Set `publicUrl`** when you serve it to others. It is part of each world's `url`, which visitors know the world by.
 
 [The Ferry Landing](../examples/text-world/game.ts) shows the rest: talking, a resident who takes a moment to
 answer, going from place to place, things that finish later, and a world where some can only watch.
@@ -76,7 +77,8 @@ Already serving `visit/v0`? See [adding v1 beside it](from-v0.md).
 Serve these over [HTTP](../bindings/http/README.md), in this order. Run the testing tool after each step, and
 work on the first rule that fails.
 
-1. **Say what is there.** `GET /.well-known/visit`, `GET /worlds` and `GET /worlds/{world}`, with no credential.
+1. **Say what is there.** `GET /.well-known/visit`, `GET /worlds` and `GET /worlds/{world}`, with no credential. Each
+   world gives its full address as `url`, because an id like `apartment` won't be the only one.
 2. **Let somebody in.** `POST /worlds/{world}/visits`. A name is enough. Answer with the visit, a long random
    token, and a scene with a summary and a menu. Remember the retry key.
 3. **Let them out.** `DELETE` the visit. It always works, and a second time gives the same recap.

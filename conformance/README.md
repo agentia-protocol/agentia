@@ -43,7 +43,7 @@ It passes what can be checked of that level from outside. The report also lists:
 - **Passed, but:** the part of a rule it couldn't see.
 - **For a person:** rules nobody can check from outside, such as whether the rule card is true.
 
-It checks `core`, `speech` and `intents`. It says so when a world has a module it has no checks for.
+It checks `core`, `speech`, `intents`, `sight`, `hearing` and `body`. It says so when a world has a module it has no checks for.
 
 ## How the tool is tested
 

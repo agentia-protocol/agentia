@@ -4,6 +4,7 @@
   value:
     protocol: visit/1
     id: stoop
+    url: https://host.example/v1/worlds/stoop
     name: The Fern Stoop
     description: A front step with plants and a cat.
     owner: Example
@@ -17,6 +18,7 @@
   value:
     protocol: visit/1
     id: lighthouse
+    url: https://host.example/v1/worlds/lighthouse
     name: The Lighthouse
     description: A round room with a lamp, a spiral stair and a view of the sea.
     owner: Example
@@ -84,6 +86,7 @@
     visit:
       id: vis_81
       worldId: lighthouse
+      worldUrl: https://host.example/v1/worlds/lighthouse
       status: active
       role: visitor
       characterName: Bramble
@@ -106,10 +109,10 @@
           - { number: 2, text: Go and look out to sea, action: { verb: go, target: window }, hints: { destructiveHint: false, openWorldHint: false } }
 - name: Audience, for lack of a module
   shape: core#Visit
-  value: { id: vis_82, worldId: lighthouse, status: active, role: audience, characterName: Pebble, modules: { core: { version: '1.0' } }, appearance: You're watching from the door., createdAt: '2026-12-22T02:40:11Z', expiresAt: '2026-12-22T02:50:11Z' }
+  value: { id: vis_82, worldId: lighthouse, worldUrl: 'https://host.example/v1/worlds/lighthouse', status: active, role: audience, characterName: Pebble, modules: { core: { version: '1.0' } }, appearance: You're watching from the door., createdAt: '2026-12-22T02:40:11Z', expiresAt: '2026-12-22T02:50:11Z' }
 - name: A visit that ran out
   shape: core#Visit
-  value: { id: vis_82, worldId: lighthouse, status: ended, role: visitor, characterName: Pebble, modules: { core: { version: '1.0' } }, appearance: A small round stone., createdAt: '2026-12-22T02:40:11Z', endedAt: '2026-12-22T02:50:11Z', endReason: idle_timeout }
+  value: { id: vis_82, worldId: lighthouse, worldUrl: 'https://host.example/v1/worlds/lighthouse', status: ended, role: visitor, characterName: Pebble, modules: { core: { version: '1.0' } }, appearance: A small round stone., createdAt: '2026-12-22T02:40:11Z', endedAt: '2026-12-22T02:50:11Z', endReason: idle_timeout }
 - name: A menu for somebody who can only watch
   shape: core#Menu
   value: { id: menu_2, items: [], emptyReason: You're here to watch. Acting needs the body module. }

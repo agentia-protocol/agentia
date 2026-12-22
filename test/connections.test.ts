@@ -10,7 +10,7 @@ async function both(name: string) {
   return Promise.all((['http', 'websocket'] as const).map(async (kind) => {
     // a host each, so that neither visit can see the other
     const errors: string[] = []; const s = serve(new Host([ferryLanding({ pace: 0.05 }), nightLanding({ pace: 0.05 })], { log: (l) => errors.push(l) }), { tickMs: 10 });
-    try { const at = await discover(s.url); const lines = await record(name, async () => (kind === 'http' ? new HttpConnection(at.url) : WebSocketConnection.open(at.webSocketUrl!))); expect(errors).toEqual([]); return lines; } finally { await s.stop(); }
+    try { const at = await discover(s.url); const lines = await record(name, async () => (kind === 'http' ? new HttpConnection(at.url) : WebSocketConnection.open(at.webSocketUrl!))); expect(errors).toEqual([]); expect(JSON.stringify(lines)).toContain(`${s.url}/v1/worlds/`); return JSON.parse(JSON.stringify(lines).replaceAll(s.url, 'http://host')) as typeof lines; } finally { await s.stop(); }
   }));
 }
 for (const name of Object.keys(visits)) test.concurrent(`${name}: the same over both`, async () => {

@@ -28,6 +28,9 @@ There is no `PUT` or `PATCH` yet, because nothing in this draft can be edited in
 Fields are `camelCase`. Times end in `At` and are UTC. Numbers with a unit say it: `waitSeconds`,
 `heightMeters`. Fixed words are `snake_case`. Ids are opaque: don't take them apart.
 
+**An id belongs to its host.** To keep or compare a world, use its `url`: the `url` from `/.well-known/visit`, then
+`/worlds/` and the id. A visit gives it as `worldUrl`.
+
 ## Errors and refusals
 
 - **An error** means the call was wrong or couldn't be served. It is

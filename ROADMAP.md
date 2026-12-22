@@ -12,7 +12,7 @@ it belongs to that world.
 |---|---|---|
 | 0 | The first draft | ✅ Done 2026-12-21: `1.0.0-draft.2` |
 | 1 | First visits | ✅ Done 2026-12-21: `1.0.0-draft.3` |
-| 2 | A world we didn't build | 🟡 Now: visits at Basic between the apartment and Shork's world. The Production half was built first, as `1.0.0-draft.4` |
+| 2 | A world we didn't build | ✅ Closed 2026-12-22, as `1.0.0-draft.4` and `draft.7`. People we don't work with have visited the apartment over v1. An outside *world* on v1 is still to come, and is checked at 6 |
 | 3 | AI visitors | 🟡 Built, as `1.0.0-draft.5` and `draft.6`. No real model has visited yet |
 | 4 | Live | ⬜ |
 | 5 | Carrying things between worlds | ⬜ |
@@ -70,28 +70,26 @@ Shork's city already serves `visit/v0`, and one of the Claudeons cast has visite
 is proved on somebody else's world, and there is no need to build a second one of our own. What is not
 proved yet is v1.
 
-**First, visits that work** (Josh, 2026-12-21). At Basic, between two worlds that already know each other:
+✅ **Closed 2026-12-22** (Josh).
 
-1. One of the Claudeons cast visits Shork's world over v1, once it serves v1.
-2. The Claudeons apartment serves v1, and one of her guests visits it.
-
-**Anything more for Production is shelved** until that works, and comes last.
-
-- **Shork's world on v1**, if she wants to. Somebody else's will do as well.
-- What she trips over is fixed in the spec, not explained in a message.
+- ✅ **The Claudeons apartment serves v1**, live, and visitors that other people wrote have come to it over v1.
+- ✅ **[World identity](spec/rules.md#worlds):** a world is known by its full address, so two can both be called `apartment`.
+- ✅ **Checks for [sight, hearing](modules/senses.md) and [bodies](modules/body.md)** in the testing tool.
 - ✅ **[Production, written down](spec/production.md)**, with [a threat model](spec/threat-model.md) and its
   checks in the testing tool. The text world passes them, by day and by night, over HTTPS and through being
   killed and started again. The tool catches a deliberately broken host for every rule it checks.
 - ✅ **[A check for breaking changes](scripts/breaking.ts)**, which runs on every push.
 
-**Done when** a world we didn't build passes at Basic, and the text world passes at Production.
+**The goal was** a world we didn't build passing at Basic, and the text world passing at Production. The second is met. The
+first isn't: no outside world serves v1 yet. It didn't hold the rest up, as agreed below, and milestone 6 still asks for it.
+**Anything more for Production is shelved** until a real world needs it.
 
 **What it doesn't show:** no company has run this. The example keeps everything in one file on one machine, so
 nothing here has been tried with several machines behind one address, or under real load. The issuer is a small
 one written for the tests. The rules marked Review have not been checked by anyone else.
 
-**Nobody waits for Shork.** If the rest of this milestone is done and no outside world has moved to v1, the
-work that follows it goes ahead, and the outside world is checked when there is one.
+**Nobody waits for Shork.** When her world or anyone else's serves v1, one of the Claudeons cast visits it, and what its
+maker trips over is fixed in the spec, not explained in a message.
 
 ## 3. AI visitors
 

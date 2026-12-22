@@ -2,7 +2,7 @@
 export type Words = string | string[];
 export type Modules = Record<string, { version: string; required?: boolean; [setting: string]: unknown }>;
 export interface World {
-  protocol: 'visit/1'; id: string; name: string; description: string; owner: string; open: boolean;
+  protocol: 'visit/1'; id: string; /** Its full address, which is what tells it from every other. */ url: string; name: string; description: string; owner: string; open: boolean;
   access: 'anyone' | 'invitation'; idleTimeoutSeconds: number; maxVisitors?: number; maxVisitSeconds?: number;
   modules: Modules; ruleCard: Record<string, unknown>; rules?: string[]; manners?: string[]; tempo?: Record<string, unknown>;
 }
@@ -11,11 +11,24 @@ export interface VisitRequest {
   agent?: { mind?: string; detail?: 'lean' | 'full'; maxCharacters?: number; changesOnly?: boolean };
   character: { name: string; persona?: string; look?: { description?: string; shape?: Words; features?: string[] } };
   modules?: Modules;
+  body?: Body;
 }
 export interface Visit {
-  id: string; worldId: string; status: 'active' | 'ended'; role: 'visitor' | 'audience'; characterName: string; appearance: string;
-  modules: Modules; createdAt: string; expiresAt?: string; endedAt?: string; endReason?: string;
+  id: string; worldId: string; worldUrl: string; status: 'active' | 'ended'; role: 'visitor' | 'audience'; characterName: string; appearance: string;
+  modules: Modules; bodyFit?: BodyFit[]; createdAt: string; expiresAt?: string; endedAt?: string; endReason?: string;
 }
+/** The `sight` and `hearing` modules. */
+export interface Perception {
+  distance?: 'close' | 'near' | 'far'; visibility?: 'in_view' | 'behind_you' | 'blocked'; audibility?: 'clear' | 'faint' | 'inaudible';
+  direction?: 'ahead' | 'left' | 'right' | 'behind' | 'above' | 'below'; distanceMeters?: number; bearingDegrees?: number;
+}
+/** The `body` module. */
+export interface Body {
+  plan?: Words; heightMeters?: number; anchors?: Record<string, { parent?: string; position: [number, number, number] }>;
+  senses?: { kind: string; anchors: string[]; fieldOfView?: { horizontalDegrees: number; verticalDegrees: number }; layout?: string }[];
+  effectors?: { kind: string; anchor?: string; reachMeters?: number; carryLimit?: number }[];
+}
+export interface BodyFit { part: string; outcome: 'works' | 'translated' | 'inert' | 'refused'; description: string }
 export interface Hints { readOnlyHint?: boolean; destructiveHint?: boolean; idempotentHint?: boolean; openWorldHint?: boolean }
 export interface VerbAction { verb: Words; target?: string; arguments?: Record<string, unknown> }
 export interface MenuAction { menuId: string; item: number }
@@ -23,8 +36,8 @@ export interface MenuItem { number: number; text: string; action?: VerbAction; h
 /** How far an action goes: a word from vocab/effects.yaml. */
 export type Effect = 'external_effects' | 'irreversible' | 'stakes';
 export interface Verb { verb: string; description?: string; argumentsSchema?: Record<string, unknown>; hints?: Hints; undo?: string; stakes?: string }
-export interface Being { id: string; name: string; role: 'resident' | 'visitor'; kind?: Words; owner?: string; description?: string; location?: string; activity: string; verbs?: Verb[] }
-export interface Thing { id: string; name: string; kind?: Words; description: string; location?: string; verbs?: Verb[] }
+export interface Being { id: string; name: string; role: 'resident' | 'visitor'; kind?: Words; owner?: string; description?: string; location?: string; activity: string; perception?: Perception; verbs?: Verb[] }
+export interface Thing { id: string; name: string; kind?: Words; description: string; location?: string; perception?: Perception; verbs?: Verb[] }
 export interface Scene {
   lastEventId: string; createdAt: string; summary: string; missed?: string; menu: { id: string; items: MenuItem[]; emptyReason?: string };
   self?: { location?: string; activity?: string; facing?: string; standingActionId?: string; verbs?: Verb[] }; beings?: Being[]; things?: Thing[]; unchanged?: string[];
@@ -36,7 +49,7 @@ export interface Action {
 export interface Source { role: 'host' | 'resident' | 'visitor' | 'audience' | 'external'; id?: string; name?: string; owner?: string }
 export interface Event {
   id: string; type: string; source: Source; text: string; createdAt: string; relevance?: 'your_turn' | 'you' | 'nearby' | 'background';
-  recipientIds?: string[]; inReplyTo?: string; waitSeconds?: number; actionId?: string; actionStatus?: string;
+  recipientIds?: string[]; inReplyTo?: string; waitSeconds?: number; perception?: Perception; actionId?: string; actionStatus?: string;
 }
 export interface Recap { visitId: string; text: string; keepsake?: { name: string; description: string }; createdAt: string }
 export interface Problem { type: string; title: string; status: number; code: string; requestId: string; detail?: string; [more: string]: unknown }
@@ -47,6 +60,8 @@ export interface Call {
   cursor?: string; limit?: number; status?: string; visitId?: string; invitationId?: string; traceparent?: string; body?: unknown;
   /** Set by the connection, never by the caller: who an access token speaks for, and the address the call came from. */
   principal?: Principal; from?: string;
+  /** Set by the connection: the address of the API this came to, without a slash at the end. */
+  base?: string;
 }
 export interface Principal { issuer: string; subject: string; clientId: string; scopes: string[] }
 export interface Service {

@@ -34,6 +34,12 @@ test, an error report or an argument can point at it. **Checked** says who can c
 | WORLD-3 | The rule card must be true, and must be there to read before any of it applies | Review |
 | WORLD-4 | A world must enforce its own rules, and never rely on a visitor obeying text. What isn't allowed is refused, whether or not it was on a menu | Review |
 | WORLD-5 | A world may require a module to act only if its description says so | Tool |
+| WORLD-6 | A world is told from every other by its `url`: the API's address, `/worlds/` and its id. The world must answer there, and its description, the list and every visit (`worldUrl`) must give the same one. An `id` alone means nothing on another host | Tool |
+| WORLD-7 | A host must never give an id to another world, even after the first has closed. Where it runs worlds for others, it must make up the ids itself, so that nobody can take one somebody else would be looked for under | Review |
+| WORLD-8 | A visitor's software must tell worlds apart by the address it reached, and never by name or `id`. It must not go into a world whose `url` isn't that address. Anyone can claim a name | Review |
+
+**If a world moves to another address, it is a new world to its visitors.** A way to prove it is the same one comes with
+identity, in [milestone 5](../ROADMAP.md).
 
 ## Visits
 

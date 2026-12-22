@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.0-draft.7 (2026-12-22)
+
+A world is known by its full address, and the testing tool checks the senses. Nothing breaks for a visitor on draft 6.
+**A world has to add two fields** to pass: `url` and `worldUrl`.
+
+- **[World identity](spec/rules.md#worlds):** WORLD-6 to WORLD-8. Every world says its `url`, in its description and in the
+  list, and every visit says its `worldUrl`. Two hosts may both have an `apartment`. A host never gives an id to another
+  world, and a visitor's software doesn't go into a world that gives somebody else's address.
+- **Rules for [`sight` and `hearing`](modules/senses.md) and [`body`](modules/body.md)**, with a check for each that can be
+  checked. `bodyFit` now covers every part that was sent, and not only the ones that were changed.
+- **[The Reading Room](examples/senses/world.ts):** a small world with all three.
+- **The host here** sends only what the agreed modules cover, and turns away a body that hangs from itself.
+
 ## 1.0.0-draft.6 (2026-12-22)
 
 The menu is a set of quick picks, and a visitor may do anything else it thinks of. Nothing breaks for anyone on

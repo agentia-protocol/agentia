@@ -2,12 +2,29 @@
 import { isDeepStrictEqual } from 'node:util';
 import { discover, type Connection } from '../src/client.ts';
 import { faults, vocabulary } from '../src/schemas.ts';
-import type { Reply } from '../src/types.ts';
-import { first, longKey, moduleOf, say, type Tester } from './tester.ts';
+import type { Modules, Perception, Reply } from '../src/types.ts';
+import { first, longKey, moduleOf, say, type Arrival, type Tester } from './tester.ts';
 
 export type Check = (t: Tester) => Promise<string | void>;
 const NOBODY = { visit: 'vis_nobody', credential: 'n'.repeat(43) };
 const refused = (r: Reply, code?: string) => r.status === 201 && r.body?.status === 'refused' && (code === undefined ? typeof r.body.code === 'string' : r.body.code === code);
+
+const without = (t: Tester, ...gone: string[]): Modules => Object.fromEntries(Object.entries(t.allModules()).filter(([id]) => !gone.includes(id)));
+interface Felt { what: string; perception?: Perception; somebody: boolean }
+/** Everything a visit was told that can say how it was sensed: the lists, and then what was said and done nearby. */
+async function felt(t: Tester, a: Arrival): Promise<Felt[]> {
+  const lists = [...(a.scene.beings ?? []).map((b) => ({ what: b.name, perception: b.perception, somebody: true })), ...(a.scene.things ?? []).map((b) => ({ what: b.name, perception: b.perception, somebody: false }))];
+  if (a.visit.role === 'visitor' && a.visit.modules.speech && t.options.speak !== false) { await t.act(a.me, { verb: 'say', arguments: { text: 'Hello.' } }); await Bun.sleep(300); }
+  const events = await t.events(a.me, a.scene.lastEventId);
+  return [...lists, ...events.filter((e) => e.source.role !== 'host').map((e) => ({ what: `what ${e.source.name ?? 'somebody'} did (${e.type})`, perception: e.perception, somebody: true }))];
+}
+/** Whether a being in the scene is said to be somewhere, by the module's own word. */
+async function says(t: Tester, word: 'visibility' | 'audibility'): Promise<string | void> {
+  const { scene, visit } = await t.arrive(); const beings = scene.beings ?? []; if (visit.role === 'audience') t.skip('only watching is possible');
+  if (!beings.length) t.skip('nobody was there');
+  const silent = beings.find((b) => !b.perception?.[word]); t.expect(!silent, `the scene lists ${silent?.name} without a ${word}`);
+}
+const BODY = { heightMeters: 1.2, anchors: { 'eye.c': { position: [0, 1.1, 0.1] }, 'ear.1': { position: [0, 1.1, 0] }, 'hand.r': { position: [0.3, 0.6, 0.2] }, tail: { position: [0, 0.5, -0.2] } }, senses: [{ kind: 'sight', anchors: ['eye.c'] }, { kind: 'hearing', anchors: ['ear.1'], layout: 'mono' }], effectors: [{ kind: 'hand', anchor: 'hand.r', reachMeters: 0.5 }] };
 
 export const checks: Record<string, Check> = {
   async 'WORLD-1'(t: Tester) {
@@ -33,6 +50,16 @@ export const checks: Record<string, Check> = {
     t.expect(r.status === 201 || out || r.status === 503, `arriving with only core answered ${say(r)}`);
     if (r.status === 503) t.skip(`couldn't get in: ${r.body.code}`);
     t.expect(!out || t.needs().length, "a visitor with only core can't act, and the description doesn't say a module is required");
+  },
+
+  async 'WORLD-6'(t: Tester) {
+    const here = `${t.http.url}/worlds/${t.world.id}`;
+    t.expect(t.world.url === here, `it answers at ${here}, and its description says ${t.world.url ?? 'nothing'}`);
+    const listed = (await t.all({ operation: 'listWorlds' }, 100)).find((w) => w.id === t.world.id);
+    t.expect(!listed || listed.url === here, `it answers at ${here}, and the list says ${listed?.url ?? 'nothing'}`);
+    const a = await t.tryArriving(); if (a.status !== 201) return `it couldn't get in to see what a visit says: ${say(a)}`;
+    const v = await t.call({ operation: 'getVisit', visit: a.body.visit.id, credential: a.body.accessToken });
+    for (const visit of [a.body.visit, v.body]) t.expect(visit?.worldUrl === here, `it answers at ${here}, and a visit there says ${visit?.worldUrl ?? 'nothing'}`);
   },
 
   async 'VISIT-1'(t: Tester) {
@@ -341,5 +368,44 @@ export const checks: Record<string, Check> = {
     t.expect(a.body?.status === 'running', `"${item.text}" came back ${a.body?.status ?? say(a)}`);
     const r = await t.call({ operation: 'stopAction', ...me, action: a.body.id }); const b = await t.call({ operation: 'getAction', ...me, action: a.body.id });
     t.expect(r.status === 200 && b.body?.status === 'stopped', `once deleted, it is ${b.body?.status ?? say(b)}`);
+  },
+
+  async 'SIGHT-1'(t: Tester) { return says(t, 'visibility'); },
+  async 'SIGHT-2'(t: Tester) {
+    const a = await t.arrive({ modules: without(t, 'sight') });
+    const x = (await felt(t, a)).find((f) => f.perception?.visibility); t.expect(!x, `a visitor without sight was told whether it can see ${x?.what}`);
+  },
+  async 'HEARING-1'(t: Tester) { return says(t, 'audibility'); },
+  async 'HEARING-2'(t: Tester) {
+    const a = await t.arrive({ modules: without(t, 'hearing') });
+    const x = (await felt(t, a)).find((f) => f.perception?.audibility); t.expect(!x, `a visitor without hearing was told how well it hears ${x?.what}`);
+    await t.tidy();
+    const b = await t.arrive({ modules: without(t, 'hearing', 'sight') });
+    const y = (await felt(t, b)).find((f) => f.perception); t.expect(!y, `a visitor with neither sight nor hearing was told how ${y?.what} reaches it`);
+  },
+  async 'HEARING-3'(t: Tester) {
+    if (!t.world.modules.body) t.skip("this world doesn't have body");
+    const a = await t.arrive({ body: BODY }); if (a.visit.role === 'audience') t.skip('only watching is possible');
+    const unseen = (await felt(t, a)).filter((f) => f.somebody && f.perception && f.perception.visibility !== 'in_view');
+    const x = unseen.find((f) => f.perception!.direction); t.expect(!x, `a visitor with one ear, who can't see ${x?.what}, was told the direction`);
+    if (!unseen.length) t.skip('everybody was in view, so there was nobody it could only hear');
+  },
+  async 'BODY-1'(t: Tester) {
+    const { visit } = await t.arrive({ body: BODY }); if (visit.role === 'audience') t.skip('only watching is possible');
+    const told = new Set((visit.bodyFit ?? []).flatMap((f) => f.part.split('+')));
+    const left = ['heightMeters', ...Object.keys(BODY.anchors)].filter((p) => !told.has(p)); t.expect(!left.length, `it says nothing about ${left.join(', ')}`);
+  },
+  async 'BODY-2'(t: Tester) {
+    for (const [what, more] of [['none', {}], ['an empty one', { body: {} }], ['one of 40 cm', { body: { heightMeters: 0.4 } }]] as const) {
+      const r = await t.tryArriving(more); if (r.status === 503) t.skip(`couldn't get in: ${r.body.code}`);
+      t.expect(r.status === 201, `after a visit with one body, arriving with ${what} answered ${say(r)}`); await t.tidy();
+    }
+  },
+  async 'BODY-3'(t: Tester) {
+    const at = [0, 1, 0];
+    for (const [what, anchors] of [['whose head hangs from itself', { head: { parent: 'neck', position: at }, neck: { parent: 'head', position: at } }], ['with an eye on a head that isn\'t there', { 'eye.c': { parent: 'head', position: at } }]] as const) {
+      const r = await t.tryArriving({ body: { anchors } }); if (r.status === 503) t.skip(`couldn't get in: ${r.body.code}`);
+      t.expect(r.status === 400 && r.body?.code === 'invalid_request', `arriving with a body ${what} answered ${say(r)}`);
+    }
   },
 };
