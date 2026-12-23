@@ -65,10 +65,12 @@ export interface Problem { type: string; title: string; status: number; code: st
 
 /** One call, whichever connection it came by. */
 export interface Call {
-  operation: string; world?: string; visit?: string; action?: string; invitation?: string; session?: string; knock?: string; credential?: string; idempotencyKey?: string;
+  operation: string; world?: string; visit?: string; action?: string; invitation?: string; session?: string; knock?: string; credential?: string; idempotencyKey?: string; /** A proof of the visitor's seal, for this call alone. */ dpop?: string;
   cursor?: string; limit?: number; status?: string; visitId?: string; invitationId?: string; traceparent?: string; body?: unknown;
   /** Set by the connection, never by the caller: who an access token speaks for, and the address the call came from. */
   principal?: Principal; from?: string;
+  /** Set by the connection, never by the caller: the fingerprint of the seal in `dpop`, which was good. */
+  seal?: string;
   /** Set by a live session, never by the caller: the visit it belongs to. */
   live?: string;
   /** Set by the connection, for a pass that is no good: why. */
@@ -86,7 +88,7 @@ export interface Principal {
   /** The token is for the world being called, and not for the whole API. */
   oneWorld?: boolean;
   /** It was signed by the home of the world's owner, and works once. `givenAt` is by the home's clock. */
-  pass?: { id: string; givenAt: number; owner?: string; /** False: they came by a door that didn't find out who they are, and `owner` is what they wrote. */ ownerVerified?: boolean; /** The way they came in by. */ way?: string; character?: { id: string; name: string }; limits?: PassLimits };
+  pass?: { id: string; givenAt: number; owner?: string; /** False: they came by a door that didn't find out who they are, and `owner` is what they wrote. */ ownerVerified?: boolean; /** The way they came in by. */ way?: string; /** What a door put them on the list as, and the seal they knocked with. */ invitation?: string; seal?: string; character?: { id: string; name: string }; limits?: PassLimits };
 }
 export interface Service {
   level: 'basic' | 'production'; operator: string; securityContactUrl: string; privacyPolicyUrl?: string;
@@ -94,7 +96,7 @@ export interface Service {
   limits: { visitCallsPerMinute: number; publicCallsPerMinute: number; arrivalsPerMinute: number; ownerCallsPerMinute: number; bodyBytes: number };
   restart: 'visits_carry_on' | 'visits_end'; retention: { visitSeconds: number; auditSeconds: number; backupSeconds: number };
 }
-export interface Invitation { id: string; owner: string; status: 'active' | 'expired' | 'revoked'; createdAt: string; expiresAt?: string; lastUsedAt?: string }
+export interface Invitation { id: string; owner: string; status: 'active' | 'expired' | 'revoked'; createdAt: string; expiresAt?: string; lastUsedAt?: string; /** For one seal. */ once?: boolean; /** When a seal took it. */ sealedAt?: string }
 export interface AuditRecord {
   id: string; createdAt: string; actor: { role: 'visitor' | 'owner' | 'operator' | 'host' | 'unknown'; id?: string }; operation: string; worldId: string;
   visitId?: string; invitationId?: string; outcome: 'succeeded' | 'refused' | 'failed'; status: number; code?: string; requestId: string; traceId?: string;

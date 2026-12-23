@@ -210,13 +210,15 @@ paths:
         world, or a pass from its owner's home (`modules/home.md`). Signing in to the host isn't enough. With any of these the host knows who the owner is, and `owner` in
         the request is ignored.
 
-        A world that remembers its visitors sends a `returnToken`. Keep it, and send it next time to be known again.
+        A world that remembers its visitors sends a `returnToken`. Keep it, and send it next time to be known again. A world with `seal` also
+        knows a visitor by its seal, sent in `DPoP`. If its owner has that seal on their list, nothing else is needed.
 
         A refusal at the door is an error, because there is no visit yet. `code` says why.
       x-level: basic
       security: [{}, { invitation: [] }, { oauth: ['visits:create'] }, { home: [] }]
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/DPoP'
       requestBody:
         required: true
         content:
@@ -937,6 +939,8 @@ paths:
         Sent again it is another knock, which does no harm, so there is no `Idempotency-Key`.
       x-level: basic
       security: [{}, { doorKey: [] }]
+      parameters:
+        - $ref: '#/components/parameters/DPoP'
       requestBody:
         required: true
         content:
@@ -961,6 +965,7 @@ paths:
             application/json:
               schema: { $ref: '../../spec/schema/door.yaml#/$defs/KnockCreated' }
         '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '500': { $ref: '#/components/responses/HostFailed' }
@@ -1212,6 +1217,13 @@ components:
         be at least 22 characters, because whoever knows the key can collect the visit's token. With a different body it is refused
         with `409`, code `idempotency_conflict`.
       schema: { type: string, minLength: 1, maxLength: 255 }
+    DPoP:
+      name: DPoP
+      in: header
+      description: |
+        A visitor's seal: a DPoP proof (RFC 9449) for this call, new each time, also when it is sent again. For a world with the `seal` module. Others
+        take no notice of it. One that is no good is refused with `401`, code `seal_invalid`. See `modules/seal.md`.
+      schema: { type: string, maxLength: 2048 }
   headers:
     RequestId:
       description: "This call's id. Quote it when asking for help. A host may take yours if you send one."

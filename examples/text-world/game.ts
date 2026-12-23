@@ -35,7 +35,7 @@ export function ferryLanding({ pace = 1, world: changes = {} }: LandingOptions =
     protocol: 'visit/1', id: 'landing', name: 'The Ferry Landing', description: 'A quiet river crossing with a bell, a ferrykeeper called Maud, and a cat.', owner: 'The visit examples', open: true, access: 'anyone',
     kinds: ['ferry_landing', 'text_adventure'], languages: ['en'], goodFor: ['talking', 'exploring'],
     idleTimeoutSeconds: 600, maxVisitors: 50,
-    modules: { core: { version: '1.0' }, speech: { version: '0.1', answers: 'Maud answers anyone on the landing. She knows about the ferry, the tea and the cat.', maxLines: 20 }, intents: { version: '0.2', kinds: ['look', 'keep', 'try'] } },
+    modules: { core: { version: '1.0' }, speech: { version: '0.1', answers: 'Maud answers anyone on the landing. She knows about the ferry, the tea and the cat.', maxLines: 20 }, intents: { version: '0.2', kinds: ['look', 'keep', 'try'] }, seal: { version: '0.1' } },
     ruleCard: { appearanceChanges: 'never', conflict: 'none', atStake: 'nothing', retention: 'nothing', contentRating: 'general', audience: { access: 'none', recorded: false }, allowedMinds: ['ai', 'person', 'script', 'mixed'], externalEffects: 'none' },
     rules: ['You can carry one pebble.', 'Maud hears you only on the landing.'], manners: ['Be kind to the cat.'], entrance: { kind: 'walk_in', text: 'You come down the path to the jetty.' }, tempo: { mode: 'real_time', responseSeconds: { typical: 0.1, max: 5 } },
     ...changes,

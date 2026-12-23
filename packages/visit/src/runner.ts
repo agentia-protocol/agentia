@@ -19,6 +19,7 @@ import { discoverWarily, HttpConnection, type Connection } from './client.ts';
 import { LiveVisit } from './live-client.ts';
 import { Gate, lines as spoken, type LiveMind, type LiveOutcome } from './live-mind.ts';
 import { compile, faults, vocabulary } from './schemas.ts';
+import { Seal } from './seal.ts';
 import { liveTools, tools } from './tools.ts';
 import type { Action, Being, Call, Effect, Event, MenuItem, Reply, Scene, Thing, Verb, VisitRequest, World } from './types.ts';
 
@@ -70,6 +71,8 @@ export interface RunnerOptions {
   record?: (e: Entry) => void;
   /** Where keys to doors are kept between runs, by the address of the world. They are secrets. */
   keys?: { load(): Record<string, string>; save(all: Record<string, string>): void };
+  /** Its secret (`newSeal`), to be known as the same one at each world that takes seals. Worlds can't tell from it that they had the same visitor. */
+  seal?: string;
   /** To the host at `address`. */
   connect?: () => Promise<Connection>;
   now?: () => number;
@@ -166,11 +169,13 @@ export class Runner {
   /** One for each host, by its address. */
   readonly #lines = new Map<string, Promise<Connection>>();
   readonly #doors = new Map<string, AtDoor>();
+  readonly #seal?: Seal;
 
   constructor(visitor: Visitor, o: RunnerOptions = {}) {
     this.#v = structuredClone(checkVisitor(visitor)); this.limits = { ...LIMITS, ...this.#v.limits };
     this.#o = { record: () => {}, now: Date.now, sleep: (ms) => new Promise((ok) => setTimeout(ok, ms)), ...o };
-    for (const x of [this.#v.invitation, this.#v.home?.key, ...Object.values(this.#v.door?.answers ?? {})]) if (x) this.#secrets.add(x);
+    if (o.seal !== undefined) this.#seal = new Seal(o.seal);
+    for (const x of [o.seal?.trim(), this.#v.invitation, this.#v.home?.key, ...Object.values(this.#v.door?.answers ?? {})]) if (x) this.#secrets.add(x);
     for (const [url, key] of Object.entries(o.keys?.load() ?? {})) { this.#doors.set(url, { key }); this.#secrets.add(key); }
   }
   get visiting() { return this.#stays.size; }
@@ -235,13 +240,15 @@ export class Runner {
     let id = p.world; if (!id) { const r = await this.#send(c, { operation: 'listWorlds' }); if (r.status !== 200) return no(this.#refusal(r)); id = (r.body as { items?: { id?: string }[] }).items?.[0]?.id; if (!id) return no('There is no world at that address.'); }
     return this.#as<string>('core#Id', id);
   }
-  async #send(line: Connection | Promise<Connection>, c: Call): Promise<Reply> {
+  async #send(line: Connection | Promise<Connection>, c: Call, worldUrl?: string): Promise<Reply> {
     const connection = await line;
     // the same key both times, so it can't happen twice
     const once = { ...c, ...(['createVisit', 'createAction'].includes(c.operation) ? { idempotencyKey: randomBytes(24).toString('base64url') } : {}) };
     for (let again = false; ; again = true) {
       let r: Reply | undefined;
-      try { r = await connection.call(once); } catch (e) { if (again) throw e; }
+      // (a seal is shown anew each time, because a proof works once)
+      const dpop = worldUrl === undefined ? undefined : await this.#seal!.proof(worldUrl, c.operation, this.#o.now());
+      try { r = await connection.call(dpop === undefined ? once : { ...once, dpop }); } catch (e) { if (again) throw e; }
       if (r && (again || ![429, 500, 502, 503, 504].includes(r.status))) return r;
       const wait = r?.retryAfterSeconds ?? 1; if (r && !(wait <= 5)) return r;
       await this.#o.sleep(Math.max(0, wait) * 1000);
@@ -350,11 +357,12 @@ export class Runner {
     // its own owner's home is asked, and never one that the world names. (`at`: a pass only ever goes where it is for)
     const pass = at && this.#v.home && world.modules.home ? await this.#pass(this.#v.home, world.url, body.character.name) : undefined;
     const invitation = place.set && world.access === 'invitation' ? this.#v.invitation : undefined; const atDoor = !pass && !invitation && at && world.access === 'invitation' ? await this.#knock(c, world, body, place, answer, saying) : undefined; if (typeof atDoor === 'object') return atDoor;
+    const sealed = pass ? undefined : this.#sealed(world, at);
     const credential = pass ?? invitation ?? (atDoor || undefined);
     // (asked again, because another arrival may have got here first)
     if (enough()) return enough()!;
     const now = this.#o.now(); this.#arrivals.push(now);
-    const r = await this.#send(c, { operation: 'createVisit', world: id, body, ...(credential ? { credential } : {}) });
+    const r = await this.#send(c, { operation: 'createVisit', world: id, body, ...(credential ? { credential } : {}) }, sealed);
     if (r.status !== 201 && r.status !== 200) { this.#arrivals.splice(this.#arrivals.indexOf(now), 1); if (atDoor && r.status === 401) delete this.#doors.get(world.url)!.knock; return no(`You could not go in. ${this.#refusal(r)}`); }
     const { visit, accessToken, returnToken, scene } = this.#as<{ visit: { id: string; role: string; appearance: string; modules: { speech?: { maxLines?: unknown }; intents?: { version: string; kinds?: unknown } } }; accessToken: string; returnToken?: string; scene: Scene }>('core#VisitCreated', r.body);
     this.#secrets.add(accessToken); if (returnToken) this.#secrets.add(returnToken); if (atDoor !== undefined) delete this.#doors.get(world.url)!.knock;
@@ -373,6 +381,8 @@ export class Runner {
       ...[['How it works', world.rules], ['What it asks of guests', world.manners]].flatMap(([what, list]) => ((list as string[] | undefined) ?? []).slice(0, 8).map((x) => `${what as string}: ${this.#quote(x, 400)}`)),
     ], scene);
   }
+  /** Where to show a seal: at a world that takes them, by the address it was found at, which is the one it says (SEAL-7). */
+  #sealed(world: World, at?: string): string | undefined { return this.#seal && at && world.modules.seal ? world.url : undefined; }
   /** A pass for this world, or nothing if nobody has shared it. The mind is never told that there is one (HOME-14). */
   async #pass(home: { address: string; key: string }, worldUrl: string, character: string): Promise<string | undefined> {
     const r = await askHome(home, 'passes', { worldUrl, character }).catch((e) => { this.#note({ by: 'runner', what: 'home_failed', why: this.#why(e) }); return undefined; });
@@ -391,7 +401,7 @@ export class Runner {
     const away = (x: Omit<Settled, 'status'>) => { delete mine.knock; const wait = x.retryAfterSeconds; const text = `You were turned away at the door. It says: ${this.#quote(x.message, 400)} ${wait ? `You can try again in ${wait < 90 ? plural(wait, 'second') : wait < 5400 ? plural(Math.round(wait / 60), 'minute') : wait < 129_600 ? plural(Math.round(wait / 3600), 'hour') : plural(Math.round(wait / 86_400), 'day')}.` : 'There is no use in knocking again, unless something has changed.'}`; if (!wait || wait > 5) mine.shut = { text, /* with no time given, long enough that nobody hammers on it, and short enough for an owner to change their mind */ until: now + (wait ?? 60) * 1000 }; this.#note({ by: 'world', what: 'turned_away', why: this.#clean(x.reason ?? '', 60) }); return no(text); };
     if (mine.knock && mine.knock.as === as) { const r = await this.#send(c, { operation: 'getKnock', world: world.id, knock: mine.knock.id, credential: mine.knock.token }); if (r.status === 200) k = got(r); else if (![401, 404].includes(r.status)) return no(this.#refusal(r)); }
     if (!k) {
-      const r = await this.#send(c, { operation: 'createKnock', world: world.id, body: { character: { name: as }, ...(body.owner ? { owner: body.owner } : {}), ...(mineToGive?.way ? { wayId: mineToGive.way } : {}), ...(saying && this.limits.lines > 0 ? { saying } : {}), mind: 'ai', ...(this.#v.alone ? { can: ['fields', 'wait'] } : {}) }, ...(mine.key ? { credential: mine.key } : {}) }); if (r.status !== 200 && r.status !== 201) return no(`You could not knock. ${this.#refusal(r)}`);
+      const r = await this.#send(c, { operation: 'createKnock', world: world.id, body: { character: { name: as }, ...(body.owner ? { owner: body.owner } : {}), ...(mineToGive?.way ? { wayId: mineToGive.way } : {}), ...(saying && this.limits.lines > 0 ? { saying } : {}), mind: 'ai', ...(this.#v.alone ? { can: ['fields', 'wait'] } : {}) }, ...(mine.key ? { credential: mine.key } : {}) }, this.#sealed(world, c.url)); if (r.status !== 200 && r.status !== 201) return no(`You could not knock. ${this.#refusal(r)}`);
       if (r.status === 200) { const { knock } = this.#as<{ knock: Settled }>('door#KnockSettled', r.body); return knock.status === 'open' ? '' : away(knock); }
       const { knock, knockToken } = this.#as<{ knock: Knock; knockToken: string }>('door#KnockCreated', r.body); this.#secrets.add(knockToken); mine.knock = { id: knock.id, token: knockToken, as }; k = knock; this.#note({ by: 'visitor', what: 'knocked', world: this.#clean(world.name, 80) });
     }

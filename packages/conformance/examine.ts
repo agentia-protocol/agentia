@@ -3,6 +3,7 @@ import { discover, HttpConnection, type Fetch } from 'visit/client';
 import type { Service, World } from 'visit/types';
 import { checks as basic } from './checks.ts';
 import { checks as door } from './door.ts';
+import { checks as seal } from './seal.ts';
 import { checks as home } from './home.ts';
 import { checks as live } from './live.ts';
 import { checks as production } from './production.ts';
@@ -10,7 +11,7 @@ import { rules, type Rule } from './rules.ts';
 import { Broken, Skip, Tester, type Options } from './tester.ts';
 
 export interface Result { rule: Rule; outcome: 'passed' | 'failed' | 'not_checked'; note?: string }
-export const checks = { ...basic, ...live, ...home, ...door, ...production };
+export const checks = { ...basic, ...live, ...home, ...door, ...seal, ...production };
 export interface Report { world: World; level: Rule['level']; results: Result[]; review: Rule[]; unknownModules: string[] }
 
 /** Nothing else can be checked without this one. */
@@ -34,7 +35,7 @@ export async function examine(root: string, id: string, options: Options & { onl
   const mine = rules.filter((r) => r.by === 'Tool' && has(r)).sort((a, b) => last(a) - last(b));
   for (const rule of mine) {
     if (options.only && !options.only.includes(rule.id)) continue;
-    if (locked && rule.module !== 'door' && !rule.id.startsWith('KNOCK-') && !['WORLD-1', 'WORLD-2', 'WORLD-6', 'WORLD-9', 'WORLD-10', 'CONNECT-1', 'CONNECT-5', 'RELY-1', 'SECURE-1', 'SECURE-2', 'SECURE-5', 'SECURE-6', 'SECURE-10', 'SCALE-3', 'PRIVACY-1', 'STABLE-1'].includes(rule.id)) { results.push({ rule, outcome: 'not_checked', note: world.modules.door ? "it wasn't told how to get past the door" : 'it takes an invitation to get in' }); continue; }
+    if (locked && rule.module !== 'door' && !rule.id.startsWith('KNOCK-') && !['SEAL-3', 'SEAL-4', 'WORLD-1', 'WORLD-2', 'WORLD-6', 'WORLD-9', 'WORLD-10', 'CONNECT-1', 'CONNECT-5', 'RELY-1', 'SECURE-1', 'SECURE-2', 'SECURE-5', 'SECURE-6', 'SECURE-10', 'SCALE-3', 'PRIVACY-1', 'STABLE-1'].includes(rule.id)) { results.push({ rule, outcome: 'not_checked', note: world.modules.door ? "it wasn't told how to get past the door" : 'it takes an invitation to get in' }); continue; }
     try {
       const note = await checks[rule.id]!(t); results.push({ rule, outcome: 'passed', ...(note ? { note } : {}) });
     } catch (e) {

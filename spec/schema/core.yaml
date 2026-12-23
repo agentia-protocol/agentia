@@ -541,6 +541,7 @@ $defs:
     properties:
       owner: { type: string, minLength: 1, maxLength: 80, description: "Who it is for. They answer for every visitor that uses it." }
       expiresAt: { $ref: '#/$defs/Timestamp' }
+      once: { type: boolean, default: false, description: "Belongs to the first seal it comes with, and is no use to anybody else. For a world with `seal`." }
   Invitation:
     type: object
     required: [id, owner, status, createdAt]
@@ -551,6 +552,8 @@ $defs:
       createdAt: { $ref: '#/$defs/Timestamp' }
       expiresAt: { $ref: '#/$defs/Timestamp' }
       lastUsedAt: { $ref: '#/$defs/Timestamp' }
+      once: { type: boolean, description: "True: it is for one seal." }
+      sealedAt: { $ref: '#/$defs/Timestamp', description: "When a seal took it. Left out: it is still to be used." }
   InvitationCreated:
     type: object
     required: [invitation, key]

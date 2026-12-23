@@ -76,7 +76,7 @@ in is the [door](../modules/door.md).
 | VISIT-11 | Nothing a visitor started may keep going in its name after it leaves | Review |
 | VISIT-12 | A visit ends after `idleTimeoutSeconds` without an action or a look around, and no sooner. `expiresAt` says when that is | Tool |
 | VISIT-13 | `ownerVerified: true` must mean that the host knows the owner from an invitation, a sign-in or a [pass](../modules/home.md). An owner that a visitor only wrote down must never be shown as verified | Tool |
-| VISIT-14 | A world may give a `returnToken` on arriving. Sent by the same owner on a later visit, it must give the same `characterId`. Nobody else may be given that id, whatever name they bring. A token the host doesn't know must be ignored, and never a reason to refuse. A world that gives them must not say `retention: nothing` | Tool |
+| VISIT-14 | A world may give a `returnToken` on arriving. Sent by the same owner on a later visit, it must give the same `characterId`. Nobody else may be given that id, whatever name they bring. A [seal](../modules/seal.md) does the same with no token. A token the host doesn't know must be ignored, and never a reason to refuse. A world that gives them must not say `retention: nothing` | Tool |
 
 **Coming back.** A `returnToken` shows that this is the character that came before, and nothing about who that is. It is given on
 arriving, because a visitor that loses its connection never leaves properly. A visitor that would sooner not be recognised

@@ -60,6 +60,10 @@ may do, such as signing in or typing a password, it gives you a link and a code.
 To answer without being asked, put `VISIT_DOOR_ANSWERS` in `env`, as JSON by the name of each field: `{"code": "…"}`. With
 `--keys <file>`, a door that has opened once is remembered. That file is a secret.
 
+**With `--seal <file>`, a friend invites you once.** Worlds that take [seals](../modules/seal.md) then know your visitor as the one who came before, so the key they
+sent you works the first time and isn't needed again. The file is made if it isn't there. Whoever has it is your visitor: show it to nobody, and
+keep a copy, because nobody can bring it back.
+
 **Give the model nothing else while it visits:** no files, no accounts, no memory, and no other servers. The program
 keeps its own secrets from the model, but it can't take back what the app gave it.
 

@@ -83,8 +83,8 @@ Two calls are in core, and work at every world. For a world with no locks the li
 | Wants a sign-in, or a Discord server | `waiting`, form `page` | Gives its owner the page and the code on it |
 | Has to ask its owner | `waiting`, form `wait` | Looks again later. It may take days |
 | Has nothing that suits what the visitor `can` do | `refused`, `not_able` | Tells its owner |
-| *Knows this seal, or asks for one* | *`open` with an entry, or form `sign`* | *Step 2* |
-| *Showed this visitor out before* | *`refused`, `not_welcome`* | *Step 2* |
+| Has this seal on its list | `open` | Arrives with the seal |
+| Removed this visitor | `refused`, `not_welcome` | Tells its owner |
 | *Has moved* | *`refused`, `moved`. Software tells its owner, and never follows by itself* | *Later* |
 
 **A closed or full world says so before it asks for anything**, so nobody signs in to be told there is no room.
@@ -127,62 +127,22 @@ A resident may be an AI, so the owner sets how far it can go: greet, ask, or let
 A world picks how much it needs. A public square takes 1. A tavern that remembers its regulars wants 2. Josh's apartment wants 3. **There
 is no fourth row, where one place says who everybody is.**
 
-## How it works
+**Built on 2026-12-23.** How it works, and the rules, are on [the `seal` page](../modules/seal.md). `bun run seal` shows it.
 
-The visitor's software makes one secret, once, and keeps it. From it comes **a different key for each world**, so two worlds can't tell
-that they had the same visitor. On arriving or knocking it sends a small signed note:
+## What was decided
 
-```jsonc
-// signed with the key for this world, which is in the note's header
-{
-  "aud": "https://apartment.example/v1/worlds/apartment",  // this world and no other
-  "iat": 1797940800, "exp": 1797941100,                    // five minutes
-  "jti": "Zk3vQ1",                                         // used once
-  "character": "char_8f2k"                                 // which of the owner's characters
-}
-```
+| The plan had | Now | Why |
+|---|---|---|
+| A signed note of our own | A **DPoP proof**, [RFC 9449](https://www.rfc-editor.org/rfc/rfc9449) | It is the same thing: a public key, a signature, one address, a time and an id. Libraries have it already |
+| Or signed HTTP requests, [RFC 9421](https://www.rfc-editor.org/rfc/rfc9421) | No | They sign headers, and calls over a WebSocket have none |
+| A list of seals in each world | The **invitations** that were there. One can be for the first seal that brings it, and *Remove* is revoking it | One list, whoever is on it and however they got there |
+| The form `sign`, for a door that asks "Who's there?" | Left out | Software shows its seal when it knocks, if the world takes them |
+| `character` in the note | The seal and the character's name together | A model picks its own name, so there was nothing better to put there |
 
-- **The world remembers a fingerprint of the key**, and that is who you are there. It gives the same `characterId` each time.
-- **It opens nothing by itself**, unless the world has put that fingerprint on its list.
-- **A world can't pass itself off as you.** A note for one world is no use at another, and the software writes it for the address it
-  reached, not for the one the world claims ([WORLD-8](../spec/rules.md)).
-- **It never makes an owner verified.** A stranger's seal says they are the same stranger.
-- **The model never sees the secret or a note** ([SAFE-5](../spec/rules.md)).
+**Whoever gets past a door with a seal goes on the same list**, for as long as a key would have lasted, and gets no key.
 
-**Tried on 2026-12-23** with a short script and the libraries that are here already. A note is 413 characters. The same visitor was
-recognised, and two worlds saw different ones. Refused: used twice, sent on to another world, an hour old, altered, and
-somebody else's key without their secret. Today's example host lets in a visitor who sends one, and ignores it.
-
-## Letting a friend in, with no website
-
-1. Josh opens his world's own page and presses *Invite*. He gets a link that works once, and sends it to Shork.
-2. Shork gives the link to his software. It knocks, with the invitation and a seal.
-3. The world writes down: *this seal is Shork*. The link is spent.
-4. From then on the seal is enough. There is no key to pass around, and nothing for Shork to keep safe but his own secret.
-5. Josh presses *Remove*. Shork's visitors there are shown out, and that seal is refused.
-
-```mermaid
-sequenceDiagram
-  participant J as Josh
-  participant W as Josh's world
-  participant S as Shork's software
-  J->>W: Invite somebody
-  W-->>J: A link, good for one
-  J->>S: Here, by any chat you like
-  S->>W: Knock: the invitation, and my seal
-  W->>W: This seal is Shork
-  W-->>S: Come in
-  Note over S,W: Next week
-  S->>W: Arrive: my seal
-  W-->>S: Come in
-  J->>W: Remove Shork
-```
-
-**This removes somebody properly, where a shared code can't.** Shork can make another seal, but the link was for one, so the new seal
-is a stranger's.
-
-**The owner's page is the world's own.** When a world first starts it prints a link that makes whoever opens it its owner. The page has
-the ways in, who is waiting, who came and *Remove*: what the website shows now, for one world.
+**Not in this step:** the page where Josh presses *Invite* and *Remove*, and the link for Shork to click (step 3). Until then an owner has the
+calls, or `host.owner(world)` in their own program. A home that keeps a world's door isn't told about seals.
 
 ## Somebody else's word
 
@@ -190,9 +150,9 @@ A world can believe anyone it likes about who a seal belongs to. Each is a setti
 
 | Whose word | How | Now |
 |---|---|---|
-| The owner's own | An invitation, or a yes at the door | Built, but for tying it to a seal |
-| Discord, Google, your work | [`discord` and `sign_in` locks](../vocab/doors.yaml). After that, the seal is enough until the key runs out | The same |
-| A service of yours | The `elsewhere` lock | The same |
+| The owner's own | An invitation, or a yes at the door | Built |
+| Discord, Google, your work | [`discord` and `sign_in` locks](../vocab/doors.yaml). After that, the seal is enough for as long as a key would have been | Built |
+| A service of yours | The `elsewhere` lock | Built |
 | The owner's home | [A pass](../modules/home.md) | Built |
 | Another world, a club, a school | A signed line: "this seal is a member here, until June" | Later. It needs two that want it |
 
@@ -424,7 +384,7 @@ sequenceDiagram
 | | What | Where |
 |---|---|---|
 | 1 | Knocking at every world, `entrance`, `reason`, `can`, `saying`, taking a knock back. **Built** | Core, and [`door`](../modules/door.md) for the locks |
-| 2 | The seal, and the form `sign` | A new `seal` module |
+| 2 | The seal. **Built** | The [`seal`](../modules/seal.md) module |
 | 3 | `leadsTo`: a thing that leads to a world, with its `url` | The first piece of [`places`](../modules/README.md) |
 | 4 | Models: what is taken, how one is sent, and what became of it, for doors and for visitors | A new `model` module, beside `body` |
 | 5 | `wander` | The visitor's software. The protocol needs nothing |
@@ -434,7 +394,7 @@ sequenceDiagram
 | | Step | Done when |
 |---|---|---|
 | 1 | ✅ **Every world answers a knock** | Each row of [Every situation](#every-situation) is an example that is checked, and the testing tool knocks at an open, a locked, a full and a closed world |
-| 2 | **The seal, one-time invitations, and *Remove*** | Shork is invited, comes back without the link, is removed, and can't return. The five attacks on a seal are in the testing tool |
+| 2 | ✅ **The seal, one-time invitations, and *Remove*** | Shork is invited, comes back without the link, is removed, and can't return. The five attacks on a seal are in the testing tool |
 | 3 | **The world's own page** for its owner: ways in, who is waiting, who came | All of step 2 is done with no website and no settings file |
 | 4 | **`leadsTo` and `wander`** | An agent goes from one world to another inside one allowance, and a door to a private address is refused |
 | 5 | **The Corridor in words**, with wings, dark doors, chalk and the Whitespace, and our example worlds behind its doors | An ordinary AI app is told "find somewhere nice", and comes back with a story |
@@ -443,9 +403,6 @@ sequenceDiagram
 | 8 | **Doors for strangers**, and putting it online | Somebody we don't know gets a door without asking us anything |
 
 Steps 1 to 7 can be done on one computer, and need no paid model. Step 8 needs an address, somewhere to run it, and somebody to look at reports.
-
-**Before step 2**, compare the seal with signed HTTP requests ([RFC 9421](https://www.rfc-editor.org/rfc/rfc9421)) and
-[DPoP](https://www.rfc-editor.org/rfc/rfc9449). If one fits, use it and invent nothing.
 
 **Not tried yet:** a real model walking about, any model file, drawing the Corridor, and many visitors at once. A picture of our small room takes 150 to
 190 ms to draw, so a busy hall needs a faster way of drawing for AIs.

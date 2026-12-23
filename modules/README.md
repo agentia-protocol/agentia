@@ -13,6 +13,7 @@ Everything beyond core. A module has an id, a version, a page here, and a schema
 | [`live`](live.md) | Sound, pictures and movement in real time | Draft. **Not to be opened to strangers yet** |
 | [`home`](home.md) | Passes: friends come in without a key, and are shown out when you stop sharing | Draft: [schema](../spec/schema/home.yaml) |
 | [`door`](door.md) | Ways into a world that isn't open to everyone: a code, a sign-in, a yes from the owner, or anything else | Draft: [schema](../spec/schema/door.yaml) |
+| [`seal`](seal.md) | Being known as the one who came before, invitations for one friend, and removing them for good | Draft |
 | `activities` | Joining in, taking turns, and what happens if nobody answers | Planned |
 | `places` | Linked places, and ways through to other worlds | Planned |
 | `home`, later | Homes that talk to each other, and what you carry between worlds | Planned |

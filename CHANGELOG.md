@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+Nothing breaks for anyone on draft 10.
+
+- **[Invite a friend once](modules/seal.md): the `seal` module, 0.1.** A visitor's software signs a note each time it arrives, with a key it has for that world
+  alone, and the world knows it as the one who came before. An invitation can now be for one seal (`once: true`), and is then no use to anybody
+  else. Revoking it shows the friend out and refuses that seal for good. The note is a DPoP proof (RFC 9449), so there is no new format. New
+  rules SEAL-1 to SEAL-7, codes `seal_invalid` and `not_welcome`, and an optional `DPoP` header on arriving and knocking. Whoever gets past
+  a [door](modules/door.md) with a seal goes on the same list, and needs no key. `bun run seal` tells the story, and `--seal <file>` gives a visitor one.
+  The Ferry Landing takes seals. **What it adds to attack:** a copied secret is that visitor everywhere, until each world removes it.
+- **In the example host,** `host.owner(world)` invites, lists and removes without signing in, for whoever runs the world in the same program.
+
 ## 1.0.0-draft.10 (2026-12-23)
 
 Friends without keys, and the fourth, fifth and seventh steps of [Live](plans/live.md), and half of the sixth: the hostile script, WebRTC for people in a

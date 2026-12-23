@@ -19,6 +19,8 @@ busy: { means: "The host couldn't get to it", at: call }
 method_not_allowed: { means: "That address doesn't take that method", at: call }
 host_failed: { means: "The host broke and can't say what happened. Send it again with the same key", at: call }
 not_permitted: { means: "The world's rules don't allow it", at: action }
+seal_invalid: { means: "The seal is no good: it was altered, used before, for somewhere else, or from another time", at: call }
+not_welcome: { means: "You were removed from this world", at: call }
 not_now: { means: "Not at this moment", at: action }
 out_of_reach: { means: "It can't be done from where you are", at: action }
 unsupported_action: { means: "This world has no such thing to do", at: action }

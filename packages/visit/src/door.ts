@@ -189,11 +189,11 @@ const LETTERS = 'ACDEFGHJKLMNPQRTUVWXY34679';
 
 /** One knock, as it is kept. All of it is JSON. */
 export interface Kept {
-  id: string; world: string; url: string; name: string; origin: string; wayId: string; mark: string; code: string; character: string; owner?: string; saying?: string; can?: string[]; /** For whoever runs the door. */ tag?: string;
+  id: string; world: string; url: string; name: string; origin: string; wayId: string; mark: string; code: string; character: string; owner?: string; saying?: string; can?: string[]; /** For whoever runs the door. */ tag?: string; /** The fingerprint of their seal. Then that is what lets them in again, and they get no key. */ seal?: string;
   at: number; status: 'waiting' | 'open' | 'refused'; ask?: Wants & { id: string; kind: string; problem?: string }; message?: string; reason?: string; retryAfterSeconds?: number; notes: Record<string, string>; who: Who; wrong: number; createdAt: number; expiresAt: number; /** When the key they came with, or will get, runs out. */ keyUntil?: number;
 }
 export interface Place { /** What the door goes by. */ world: string; url: string; name: string; /** Where its pages are, without a slash at the end. */ origin: string }
-export interface Admission { world: string; url: string; wayId: string; mark: string; /** The same each time they come, by the same way. */ subject: string; /** What the lock found out. Without it, `owner` is only what they say. */ name?: string; owner?: string; character: string; limits: PassLimits }
+export interface Admission { world: string; url: string; wayId: string; mark: string; /** The same each time they come, by the same way. */ subject: string; /** What the lock found out. Without it, `owner` is only what they say. */ name?: string; owner?: string; character: string; limits: PassLimits; /** The seal they knocked with, and until when it may let them in again. */ seal?: string; until: number }
 export interface DoorsOptions {
   /** Long and random, and the same after a restart, or every key stops working. */
   secret: string;
@@ -245,7 +245,7 @@ export class Doors {
 
   // --- the four calls
   /** Answers one of the four, for a world that is there. Throws `CallError`. */
-  async call(p: Place, c: Pick<Call, 'operation' | 'knock' | 'credential' | 'from' | 'body'>): Promise<Answer> {
+  async call(p: Place, c: Pick<Call, 'operation' | 'knock' | 'credential' | 'from' | 'body' | 'seal'>): Promise<Answer> {
     this.tick();
     switch (c.operation) {
       case 'getDoor': return { status: 200, body: { locked: true, ways: this.#o.ways(p.world).map(asWay) } };
@@ -257,14 +257,14 @@ export class Doors {
     }
   }
   /** Somebody is at the door. With a `tag`, what comes of it goes to `opened`. */
-  async knock(p: Place, { wayId, character, owner, saying, can }: KnockRequest, { credential, from = '', tag }: { credential?: string; from?: string; tag?: string } = {}): Promise<{ knock: Kept; token: string }> {
+  async knock(p: Place, { wayId, character, owner, saying, can }: KnockRequest, { credential, from = '', tag, seal }: { credential?: string; from?: string; tag?: string; seal?: string } = {}): Promise<{ knock: Kept; token: string }> {
     const name = character.name.trim(); if (!name || !plain(name) || (owner !== undefined && !plain(owner)) || (saying !== undefined && !plain(saying))) throw new CallError('invalid_request', "A name, and what you say, are plain words on one line, without links, markup or letters that can't be seen.");
     const ways = this.#o.ways(p.world); const key = credential === undefined ? undefined : this.#key(p.world, credential);
     // a key is worth something, so whoever has one isn't held up by those who guess
     this.#count(`knock ${key ? `key ${p.world} ${key.s}` : `${p.world} ${from}`}`, key ? MOST.keysAMinute : MOST.knocksAMinute); const way = ways.find((w) => w.id === (wayId ?? key?.w ?? (ways.find((x) => x.locks.every((l) => !l.form || able(can, l.form))) ?? ways[0])?.id)); if (!way) throw new CallError('not_found', 'There is no such way in.');
     // whoever knocks the most can't push out somebody who is on the way in
     if (this.#knocks.size >= MOST.knocks) throw new CallError('busy', 'Too many are at the door.', {}, 60);
-    const now = this.#o.now(); const k: Kept = { id: id('knk'), world: p.world, url: p.url, name: p.name, origin: p.origin, wayId: way.id, mark: this.mark(p.world, way), code: Array.from({ length: 4 }, () => LETTERS[randomInt(LETTERS.length)]).join(''), character: name, ...(owner ? { owner } : {}), ...(saying ? { saying } : {}), ...(can ? { can } : {}), ...(tag === undefined ? {} : { tag }), at: 0, status: 'waiting', notes: {}, who: {}, wrong: 0, createdAt: now, expiresAt: now + LASTS };
+    const now = this.#o.now(); const k: Kept = { id: id('knk'), world: p.world, url: p.url, name: p.name, origin: p.origin, wayId: way.id, mark: this.mark(p.world, way), code: Array.from({ length: 4 }, () => LETTERS[randomInt(LETTERS.length)]).join(''), character: name, ...(owner ? { owner } : {}), ...(saying ? { saying } : {}), ...(can ? { can } : {}), ...(tag === undefined ? {} : { tag }), ...(seal === undefined ? {} : { seal }), at: 0, status: 'waiting', notes: {}, who: {}, wrong: 0, createdAt: now, expiresAt: now + LASTS };
     if (key && key.w === way.id && key.m === k.mark) { k.who = { subject: key.s, ...(key.n === undefined ? {} : { name: key.n }) }; k.keyUntil = key.u; this.#open(k); } else await this.#start(k, way);
     this.#save(k); return { knock: k, token: this.#mac(`token ${k.id}`) };
   }
@@ -317,12 +317,12 @@ export class Doors {
     if (k.status === 'open' && k.tag === undefined) {
       let e = this.#entries.get(k.id); const way = this.#way(k);
       if (!e && way) {
-        const subject = k.who.subject ?? `knock ${k.id}`; k.who.subject = subject;
-        e = await this.#o.admit({ world: k.world, url: k.url, wayId: k.wayId, mark: k.mark, subject, ...(k.who.name ? { name: k.who.name } : {}), ...(k.owner ? { owner: k.owner } : {}), character: k.character, limits: way.limits ?? {} });
-        if (e) { this.#entries.set(k.id, e); k.expiresAt = e.expiresAt; k.keyUntil ??= this.#o.now() + (way.keyDays ?? 30) * DAY; }
+        const subject = k.who.subject ?? `knock ${k.id}`; k.who.subject = subject; const until = k.keyUntil ?? this.#o.now() + (way.keyDays ?? 30) * DAY;
+        e = await this.#o.admit({ world: k.world, url: k.url, wayId: k.wayId, mark: k.mark, subject, ...(k.who.name ? { name: k.who.name } : {}), ...(k.owner ? { owner: k.owner } : {}), character: k.character, limits: way.limits ?? {}, until, ...(k.seal === undefined ? {} : { seal: k.seal }) });
+        if (e) { this.#entries.set(k.id, e); k.expiresAt = e.expiresAt; k.keyUntil = until; }
       }
-      if (!e) { if (way) this.#refuse(k, 'You can’t come in here.'); else this.#refuse(k, 'The door has changed. Knock again.', 'door_changed', 1); }
-      else return { ...base, expiresAt: iso(k.expiresAt), entry: e.entry, entryExpiresAt: iso(e.expiresAt), ...(k.keyUntil! > this.#o.now() ? { key: this.#newKey(k), keyExpiresAt: iso(k.keyUntil!) } : {}) };
+      if (!e) { if (way) this.#refuse(k, 'You can’t come in here.', 'not_welcome'); else this.#refuse(k, 'The door has changed. Knock again.', 'door_changed', 1); }
+      else return { ...base, expiresAt: iso(k.expiresAt), entry: e.entry, entryExpiresAt: iso(e.expiresAt), ...(k.seal === undefined && k.keyUntil! > this.#o.now() ? { key: this.#newKey(k), keyExpiresAt: iso(k.keyUntil!) } : {}) };
     }
     if (k.status === 'refused') return { ...base, status: 'refused', expiresAt: iso(k.expiresAt), reason: k.reason ?? 'turned_away', message: k.message, ...(k.retryAfterSeconds ? { retryAfterSeconds: k.retryAfterSeconds } : {}) };
     const { id: aid, kind, form, text, problem } = k.ask!; const fields = (k.ask as { fields?: Field[] }).fields;

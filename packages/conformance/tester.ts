@@ -18,6 +18,8 @@ export interface Options {
   restart?: () => Promise<void>;
   /** How to get past the world's door: which way, and what to answer, by the name of each field. */
   door?: { way?: string; answers: Record<string, string> };
+  /** A one-time invitation that nobody has used (SEAL-4). */
+  once?: string;
   /** Instead of `fetch`, for an address that a stranger gave. */
   fetch?: Fetch;
   /** Only over HTTP. */

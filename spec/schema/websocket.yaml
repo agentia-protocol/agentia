@@ -31,6 +31,7 @@ $defs:
       credential: { type: string, maxLength: 8192, description: "What HTTP has in `Authorization`, without the word Bearer." }
       traceparent: { type: string, maxLength: 128, description: "W3C Trace Context, as in the HTTP header." }
       idempotencyKey: { type: string, minLength: 1, maxLength: 255 }
+      dpop: { type: string, maxLength: 2048, description: "What HTTP has in `DPoP`, for the address the call would have there." }
       follow: { type: boolean, default: false, description: "On `listEvents`: keep sending events as they happen." }
       body: true
   Reply:

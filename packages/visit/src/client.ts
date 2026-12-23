@@ -55,7 +55,7 @@ export class HttpConnection implements Connection {
     if (c.limit !== undefined) q.set('limit', String(c.limit));
     return (this.limits.fetch ?? fetch)(`${this.url}${path}${q.size ? `?${q}` : ''}`, {
       method: o.method, signal: signal ?? AbortSignal.timeout(this.limits.timeoutMs ?? 30_000), redirect: 'error',
-      headers: { ...(c.credential === undefined ? {} : { Authorization: `Bearer ${c.credential}` }), ...(c.idempotencyKey === undefined ? {} : { 'Idempotency-Key': c.idempotencyKey }), ...(c.traceparent === undefined ? {} : { traceparent: c.traceparent }), ...(o.method === 'POST' ? { 'Content-Type': 'application/json' } : {}), ...more },
+      headers: { ...(c.credential === undefined ? {} : { Authorization: `Bearer ${c.credential}` }), ...(c.idempotencyKey === undefined ? {} : { 'Idempotency-Key': c.idempotencyKey }), ...(c.traceparent === undefined ? {} : { traceparent: c.traceparent }), ...(c.dpop === undefined ? {} : { DPoP: c.dpop }), ...(o.method === 'POST' ? { 'Content-Type': 'application/json' } : {}), ...more },
       ...(o.method === 'POST' ? { body: JSON.stringify(c.body ?? null) } : {}),
     });
   }

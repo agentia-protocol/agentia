@@ -7,6 +7,7 @@ import { claims, trustHome, type HomeTrust } from './home.ts';
 import { faults, operations } from './schemas.ts';
 import { pack, type Channel, type LiveSession, type LiveSessions } from './live.ts';
 import { Peers, type RtcOptions } from './rtc.ts';
+import { SEALED } from './seal.ts';
 import type { Call, Reply } from './types.ts';
 
 const routes = operations.filter((o) => !o.path.startsWith('/.well-known')).map((o) => ({ ...o, match: new RegExp(`^${o.path.replace(/\{(\w+)\}/g, '(?<$1>[A-Za-z0-9._~-]{1,128})')}$`) }));
@@ -23,7 +24,7 @@ type Calls = Extract<Socket, { kind: 'calls' }>;
 export interface Served { url: string; port: number; stop(): Promise<void> }
 
 /** What the bindings need. `Host` is one. */
-export type Hosting = Pick<Host, 'call' | 'follow' | 'tick' | 'service' | 'live' | 'atDoor'> & Partial<Pick<Host, 'homes' | 'doors' | 'hasDoors'>>;
+export type Hosting = Pick<Host, 'call' | 'follow' | 'tick' | 'service' | 'live' | 'atDoor' | 'seals'> & Partial<Pick<Host, 'homes' | 'doors' | 'hasDoors'>>;
 export interface ServeOptions {
   port?: number; hostname?: string; tickMs?: number;
   /** To serve HTTPS itself. Otherwise something in front has to (SECURE-1). */
@@ -56,7 +57,7 @@ export function serve(host: Hosting, o: ServeOptions = {}): Served {
     port: o.port ?? 0, hostname: o.hostname ?? '127.0.0.1', idleTimeout: 60, maxRequestBodySize: 16 * maxBytes, ...(o.tls ? { tls: o.tls } : {}),
     fetch: (req, srv) => {
       const url = new URL(req.url); const from = address(req, srv.requestIP(req)?.address);
-      if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...CORS, 'Access-Control-Allow-Methods': 'GET, POST, DELETE', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, Idempotency-Key, If-None-Match, Last-Event-ID, traceparent', 'Access-Control-Max-Age': '86400' } });
+      if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...CORS, 'Access-Control-Allow-Methods': 'GET, POST, DELETE', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, Idempotency-Key, If-None-Match, Last-Event-ID, traceparent, DPoP', 'Access-Control-Max-Age': '86400' } });
       if (url.pathname === '/v1/connect') {
         const offered = (req.headers.get('sec-websocket-protocol') ?? '').split(',').map((s) => s.trim());
         if (offered.includes('visit.1') && srv.upgrade(req, { data: { kind: 'calls', follows: new Map(), from, base: `${site.root(req)}/v1` }, headers: { 'Sec-WebSocket-Protocol': 'visit.1' } })) return undefined;
@@ -100,8 +101,13 @@ async function answered(site: Site, c: Call, r: Reply): Promise<Reply> {
     console.error(`an offer wasn't answered: ${(e as Error).stack ?? e}`); site.host.live!.stop(c.visit!, body.id); return problem(new CallError('host_failed', 'The offer could not be answered.'), r.requestId);
   }
 }
-/** Finds out who an access token speaks for. One that is no good stays an unknown credential. */
-async function identify(site: Site, c: Call): Promise<Call> {
+/** Who a call is from: whose seal it brings, and who its access token speaks for. A token that is no good stays an unknown credential. */
+async function identify(site: Site, { dpop, ...c }: Call): Promise<Call> {
+  // (a world without the module takes no notice)
+  const seal = dpop !== undefined && SEALED[c.operation] && site.host.seals.worlds.has(c.world ?? '') ? await site.host.seals.read(dpop, 'POST', `${c.base}/worlds/${c.world}${SEALED[c.operation]}`) : undefined;
+  return bearer(site, seal === undefined ? c : { ...c, seal });
+}
+async function bearer(site: Site, c: Call): Promise<Call> {
   if (!c.credential || c.credential.split('.').length !== 3) return c;
   const home = site.homes.get(c.world ?? ''); const world = c.world === undefined ? undefined : `${site.resource}/worlds/${c.world}`;
   if (home && claims(c.credential, home.address)) return { ...c, ...(await home.verify(c.credential, world!)) };
@@ -129,7 +135,7 @@ async function answer(site: Site, req: Request, url: URL, from: string): Promise
   const limit = q.get('limit'); const some = (o: Record<string, string | null | undefined>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v != null));
   let call: Call = {
     operation: route.id, from, base: `${site.root(req)}/v1`, ...path.match(route.match)!.groups, ...(limit === null ? {} : { limit: Number(limit || NaN) }),
-    ...some({ credential, idempotencyKey: h.get('idempotency-key'), traceparent: h.get('traceparent'), cursor: q.get('cursor'), status: q.get('status'), visitId: q.get('visitId'), invitationId: q.get('invitationId') }),
+    ...some({ credential, idempotencyKey: h.get('idempotency-key'), dpop: h.get('dpop'), traceparent: h.get('traceparent'), cursor: q.get('cursor'), status: q.get('status'), visitId: q.get('visitId'), invitationId: q.get('invitationId') }),
   };
   if (req.method === 'POST') {
     if (!h.get('content-type')?.startsWith('application/json')) { if (route.body) return no('invalid_request', 'The body must be application/json.'); }
@@ -150,7 +156,7 @@ function respond(site: Site, r: Reply, req: Request, open = false): Response {
   if (r.location) headers.set('Location', r.location);
   if (r.retryAfterSeconds !== undefined) headers.set('Retry-After', String(r.retryAfterSeconds));
   const where = site.oauth ? ` resource_metadata="${site.root(req)}${METADATA}/v1"` : '';
-  if (r.status === 401) headers.set('WWW-Authenticate', `Bearer${where}`);
+  if (r.status === 401) headers.set('WWW-Authenticate', r.body?.code === 'seal_invalid' ? 'DPoP algs="EdDSA ES256", error="invalid_dpop_proof"' : `Bearer${where}`);
   if (r.body?.code === 'insufficient_scope') headers.set('WWW-Authenticate', `Bearer error="insufficient_scope", scope="${r.body.requiredScope}"${where && `,${where}`}`);
   if (r.rate) { headers.set('RateLimit-Limit', String(r.rate.limit)); headers.set('RateLimit-Remaining', String(r.rate.remaining)); headers.set('RateLimit-Reset', String(r.rate.resetSeconds)); }
   if (r.status === 204) return new Response(null, { status: 204, headers });
@@ -191,10 +197,10 @@ async function hear(site: Site, ws: ServerWebSocket<Calls>, data: string | Buffe
   if (wrong.length) return void reply(typeof m?.id === 'string' && m.id ? m.id.slice(0, 64) : 'unknown', problem(new CallError('invalid_request', undefined, { errors: wrong }), requestId));
   if (m.type === 'unfollow') { ws.data.follows.get(m.callId)?.(); ws.data.follows.delete(m.callId); return; }
   // only what the schema names, so that nobody can say who they are
-  const { world, visit, action, invitation, session, knock } = m.path ?? {}; const { cursor, limit, status, visitId, invitationId } = m.query ?? {}; const { operation, credential, idempotencyKey, traceparent, body } = m;
-  let call = Object.fromEntries(Object.entries({ operation, world, visit, action, invitation, session, knock, cursor, limit, status, visitId, invitationId, credential, idempotencyKey, traceparent, body, from: ws.data.from, base: ws.data.base }).filter(([, v]) => v !== undefined)) as unknown as Call;
+  const { world, visit, action, invitation, session, knock } = m.path ?? {}; const { cursor, limit, status, visitId, invitationId } = m.query ?? {}; const { operation, credential, idempotencyKey, dpop, traceparent, body } = m;
+  let call = Object.fromEntries(Object.entries({ operation, world, visit, action, invitation, session, knock, cursor, limit, status, visitId, invitationId, credential, idempotencyKey, dpop, traceparent, body, from: ws.data.from, base: ws.data.base }).filter(([, v]) => v !== undefined)) as unknown as Call;
   // an ordinary call is answered at once, so that calls sent together are done in order
-  if ((site.oauth || site.homes.size) && credential?.split('.').length === 3) try { call = await identify(site, call); } catch (e) { return void reply(m.id, problem(e instanceof CallError ? e : new CallError('host_failed'), requestId)); }
+  if (dpop !== undefined || ((site.oauth || site.homes.size) && credential?.split('.').length === 3)) try { call = await identify(site, call); } catch (e) { return void reply(m.id, problem(e instanceof CallError ? e : new CallError('host_failed'), requestId)); }
   if (m.follow && operation === 'listEvents') {
     if (ws.data.follows.has(m.id)) return void reply(m.id, problem(new CallError('invalid_request', 'That call is already following.'), requestId));
     const f = site.host.follow(call, {

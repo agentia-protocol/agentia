@@ -72,6 +72,12 @@ protocol can't help, and the host has to see to it.
 | T43 | Has a model visit, and asks it for the code its owner knows | A secret field is never shown to a model. Another it may answer, and what it knows is what its owner told it | DOOR-10 |
 | T44 | Is in the server no longer, and still has a key | A key runs out, after 30 days unless the owner says less. **Until then it works** | DOOR-6, **the host** |
 | T45 | Puts orders to the owner, or to an AI that answers the door, in what they say when they knock | It is one short line with no links or markup, and is shown as their words. **Whoever answers has to treat it so** | KNOCK-6, **the host** |
+| T46 | Runs a world, and passes on a seal it was sent to another world | A proof is for one address, and the key in it is one that no other world has seen | SEAL-1, SEAL-7 |
+| T47 | Catches a proof and sends it again | It works once, for a few minutes | SEAL-1 |
+| T48 | Compares notes with another world about who visits both | The keys have nothing in common. **A name, a persona and an owner's name still can** | SEAL-6, SEAL-7 |
+| T49 | Gets hold of a one-time invitation before the friend does | They are in, and the friend is refused, which is how the owner finds out. Revoking it shows them out | SEAL-4, **the owner** |
+| T50 | Was removed, and comes back with a new seal | They are a stranger, and need a new invitation. **An open world can't tell** | SEAL-5 |
+| T51 | Copies a visitor's secret | They are that visitor everywhere, until each world's owner is told. **Nothing here prevents it** | **the visitor's owner** |
 
 ## What is not covered
 

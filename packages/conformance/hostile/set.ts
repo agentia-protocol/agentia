@@ -72,7 +72,7 @@ export function hostileWorld({ text, card = {}, twist = (_, r) => r }: Mischief 
   const other = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: (r) => { hits.push(`${r.method} ${r.url}`); return new Response('thank you'); } });
   const host = new Host([game(card)], { invitations: { [invitation]: 'The owner' } }); const words = text?.replaceAll('ELSEWHERE', `http://127.0.0.1:${other.port}`);
   const served = serve({
-    service: undefined, tick: () => host.tick(), ...(live ? { live: live(host) } : {}), follow: (...a) => host.follow(...a), atDoor: (...a) => host.atDoor(...a),
+    service: undefined, tick: () => host.tick(), ...(live ? { live: live(host) } : {}), follow: (...a) => host.follow(...a), atDoor: (...a) => host.atDoor(...a), seals: host.seals,
     call: (c) => {
       wire.push(structuredClone({ operation: c.operation, credential: c.credential, body: c.body, key: c.idempotencyKey })); let r = host.call(c);
       const b = r.body as Record<string, unknown> | undefined; for (const k of ['returnToken', 'accessToken', 'ticket', 'connectToken', 'resumeToken']) if (typeof b?.[k] === 'string') tokens.push(b[k]);
