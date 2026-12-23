@@ -5,7 +5,7 @@ keys around and can just invite and revoke through the website?* **Steps 1 and 2
 gone over four times since it was written. [What that changed](#what-going-over-it-changed) is near the end.
 
 **Since then:** [Open to everyone, with the lock on each world](open-identity.md) proposes that a home is optional, and that visitors
-carry an identity of their own.
+carry an identity of their own. [The Corridor](corridor.md) proposes the place where worlds are found.
 
 ## The answer in brief
 

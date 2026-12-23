@@ -124,7 +124,7 @@ an address can be matched between worlds, so the software asks first.
 | | Needed for the protocol to work? | Who can get in |
 |---|---|---|
 | The spec, the packages and the testing tool | Yes, to build with | Everyone |
-| A list of worlds that want to be found | No. Anyone can run another | Everyone, with no account |
+| [The Corridor](corridor.md), where worlds that want to be found have a door | No. Anyone can run another | Everyone, with no account |
 | [A home, for whoever wants one](../apps/web/README.md) | No. Anyone can run their own | Whoever makes an account there |
 
 If every one of ours went away, worlds and visitors would carry on. **That is the test for this design.** It also means that putting the
@@ -138,7 +138,7 @@ website online, and choosing its address for good, holds nothing up.
 | 2 | **Invitations tied to a seal**, and *Remove* | Shork is invited, comes back without the link, is removed, and can't return |
 | 3 | **The world's own page** for its owner | Steps 1 to 5 of *Letting a friend in* are done with no website and no settings file |
 | 4 | **The visitor's own list of worlds**: opening an invitation adds one | "Go and see Josh" works with no home |
-| 5 | **The website opens with a list of worlds**, and no account. The home moves behind *Share many worlds* | A stranger visits an open world from it without signing up |
+| 5 | **The website opens on [the Corridor](corridor.md)**, with no account. The home moves behind *Share many worlds* | A stranger visits an open world from it without signing up |
 | Later | Your own address, and other people's word | Somebody loses a key and wants it back, or two groups want to vouch |
 
 Steps 1 to 4 replace nothing. Passes, homes and doors keep working as they are.

@@ -129,6 +129,7 @@ the owner's limits.
 
 - **Identity** at an address the visitor controls, with signed requests, and a different identity for each
   world for those who want one. Proposed in [its own plan](plans/open-identity.md): a key that the visitor makes, and no account.
+- **[The Corridor](plans/corridor.md)**, an open world whose doors lead to the others, for any mind in any body. Proposed.
 - **Doors** between worlds, introductions, journeys through several worlds, and arriving as a group.
 - **Belongings:** what you carry, signed keepsakes and signed lines, and worlds with abilities,
   stakes and places that have their own rule cards.
