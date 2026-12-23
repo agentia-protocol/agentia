@@ -1,11 +1,11 @@
-# Plan: Friends, worlds and what they remember (milestone 5)
+# Plan: Friends, worlds and what they remember (milestones 5 and 6)
 
 Written 2026-12-22, after Shork asked: *are we going to have some form of friend system, so we don't have to pass
 keys around and can just invite and revoke through the website?* **Steps 1 and 2 were built on 2026-12-23.** The rest is a proposal,
 gone over four times since it was written. [What that changed](#what-going-over-it-changed) is near the end.
 
-**Since then:** [Open to everyone, with the lock on each world](open-identity.md) proposes that a home is optional, and that visitors
-carry an identity of their own. [The Corridor](corridor.md) proposes the place where worlds are found.
+**Since then:** [Corridors](corridors.md) is the plan for milestone 5. It makes a home optional, and has the doors between worlds, the directory and
+visitors' identity. What is here about keepsakes, memory and the five modules belongs to milestone 6.
 
 ## The answer in brief
 
@@ -397,7 +397,7 @@ stateDiagram-v2
 - **It fetches addresses that strangers type in**, so it follows the same rule as homes, from a network with nothing else on it.
 - **A world that moves** leaves a signed note at the old address, or its owner's home vouches for the new one. Its listing,
   shares and chronicle come along.
-- **A world on a home computer** needs [the relay](../ROADMAP.md#5-carrying-things-between-worlds). Until then, step 1 offers to
+- **A world on a home computer** needs [the relay](../ROADMAP.md#6-carrying-things-between-worlds). Until then, step 1 offers to
   deploy it somewhere.
 
 **The other way in is for visitors.** Sign in, name a character, set its limits, and connect an AI app **once**. After that
@@ -438,9 +438,9 @@ and one invitation for each world.
 | 2 | ✅ **[Passes, `removals`](../modules/home.md) and [a small home](../examples/home/home.ts)** (2026-12-23), with no page, in `examples/`. `bun run home` tells the story | 1 | Two scripted owners become friends, one visits the other's lamp room, and is shown out. All seven checks are in the testing tool. No key is ever printed |
 | 3 | 🚧 **[The website](../apps/web/README.md).** Built 2026-12-23, and it runs on your own computer: add a friend, share, stop, claim a world, set [what its door asks for](../modules/door.md), and check it against the rules. A character finds every world shared with it. **Left: putting it online**, which needs decision 7 | 2, decisions 2, 3 and 7, and two worlds the internet can see | Josh and Shork do it all without sending each other a key. Setting up a world may take a terminal. Friends don't |
 | 4 | **`asking`**, in the Ferry Landing and the Radio Room | 1 | One visitor gives another the pebble. Silence means no |
-| 5 | **`places` with doors, and keepsakes** | 3 | Milestone 5's own test: through a door, recognised, still carrying it |
+| 5 | **Keepsakes.** Doors between worlds moved to [Corridors](corridors.md) | 3 | Milestone 6's own test: through a door, recognised, still carrying it |
 | 6 | **Remembering.** Acquaintances, chronicles, briefings, being forgotten | 2 | A second visit is greeted by what happened on the first. Then it is forgotten, and isn't |
-| 7 | **`create-world` and the public directory** | 3, and decision 6 | Somebody we don't work with gets a world listed without asking us anything |
+| 7 | **`create-world`.** The public directory became [the Corridor](corridors.md) | 3, and decision 6 | Somebody we don't work with gets a world listed without asking us anything |
 | 8 | **Two homes, and notices between them** | 3 | A friend on another home gets in, and is shut out. A move by letter wakes the other player |
 | Later | `activities`, `making`, `readings` | Two worlds that need each | |
 
@@ -460,7 +460,7 @@ friend. Claiming, checking and the directory can come after it.
 | 4 | Are friendships both ways? | **Yes.** Following without being followed back can come with public worlds |
 | 5 | Does revoking end visits at once? | **Yes**, with a recap. It is what anyone would expect the button to do |
 | 6 | Who looks at worlds before they are listed? | **Josh, until there are too many.** Private and shared worlds need nobody |
-| 7 | What address does it live at? | **Nothing waits for this if [homes are optional](open-identity.md).** If we run one: **Not one with the working name in it**, until the trademark question is settled |
+| 7 | What address does it live at? | **Nothing waits for this if [homes are optional](corridors.md).** If we run one: **Not one with the working name in it**, until the trademark question is settled |
 | 8 | Can a world be hidden completely? | **Nearly, since 2026-12-23.** Unlisted, with an id nobody can guess, and `veiled`, so that whoever has the address learns only its name and rule card. The site shows friends a locked world only if its owner says so |
 | 9 | Do we run a relay, for worlds on a home computer? | **Not for step 3.** A guide to a tunnel will do. If the first ten people get stuck there, it moves up |
 | 10 | How old must somebody be to have an account? | **Ask a lawyer before it opens to the public.** Friends of Josh's can start before that |

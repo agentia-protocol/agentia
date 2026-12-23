@@ -12,11 +12,12 @@ it belongs to that world.
 |---|---|---|
 | 0 | The first draft | ✅ Done 2026-12-21: `1.0.0-draft.2` |
 | 1 | First visits | ✅ Done 2026-12-21: `1.0.0-draft.3` |
-| 2 | A world we didn't build | ✅ Closed 2026-12-22, as `1.0.0-draft.4` and `draft.7`. People we don't work with have visited the apartment over v1. An outside *world* on v1 is still to come, and is checked at 6 |
+| 2 | A world we didn't build | ✅ Closed 2026-12-22, as `1.0.0-draft.4` and `draft.7`. People we don't work with have visited the apartment over v1. An outside *world* on v1 is still to come, and is checked at 7 |
 | 3 | AI visitors | 🟡 Built, as `1.0.0-draft.5` and `draft.6`. No real model has visited yet |
 | 4 | Live | 🟡 Steps 1 to 5 of 7 built 2026-12-22, and step 7 on 2026-12-23: the room, positions, sound, live sessions over WebSocket and WebRTC, a page to walk round in, and the hostile script, which gets nothing through. Somebody still has to listen, on headphones. A real model (step 6) has made three short paid visits, inside its limits. The testing tool checks live worlds |
-| 5 | Carrying things between worlds | ⬜ |
-| 6 | Public 1.0 | ⬜ |
+| 5 | Corridors | 🟡 [Planned](plans/corridors.md) 2026-12-23. Doors, passes and a website to run them are built. Knocking at every world, the seal, the Corridor, door models and rigs are not |
+| 6 | Carrying things between worlds | ⬜ |
+| 7 | Public 1.0 | ⬜ |
 
 ## Two levels
 
@@ -81,7 +82,7 @@ proved yet is v1.
 - ✅ **[A check for breaking changes](scripts/breaking.ts)**, which runs on every push.
 
 **The goal was** a world we didn't build passing at Basic, and the text world passing at Production. The second is met. The
-first isn't: no outside world serves v1 yet. It didn't hold the rest up, as agreed below, and milestone 6 still asks for it.
+first isn't: no outside world serves v1 yet. It didn't hold the rest up, as agreed below, and milestone 7 still asks for it.
 **Anything more for Production is shelved** until a real world needs it.
 
 **What it doesn't show:** no company has run this. The example keeps everything in one file on one machine, so
@@ -125,12 +126,24 @@ A small 3D room, over WebSocket and then WebRTC. The security stages are in [`mo
 **Done when** the hostile-script test passes, and then a few short sessions with a real model stay inside
 the owner's limits.
 
-## 5. Carrying things between worlds
+## 5. Corridors
 
-- **Identity** at an address the visitor controls, with signed requests, and a different identity for each
-  world for those who want one. Proposed in [its own plan](plans/open-identity.md): a key that the visitor makes, and no account.
-- **[The Corridor](plans/corridor.md)**, an open world whose doors lead to the others, for any mind in any body. Proposed.
-- **Doors** between worlds, introductions, journeys through several worlds, and arriving as a group.
+A place that anyone's agent can wander, in any body, where every door belongs to the world behind it, and knocking always gets an
+answer. The design and the steps are in [the plan](plans/corridors.md).
+
+- **The knock.** Every world answers one, open or closed: come in, not yet, or no and why. It also says how it would like to be entered.
+- **The seal.** A visitor makes its own key, and a different one for each world. A world can know it again, with no account anywhere.
+- **The Corridor.** An open world of doors, wings and side passages, with the Whitespace where nothing is built yet. Anyone can run one.
+- **Door models.** A world says what its door looks like, in words or as a file.
+- **Rigs.** A visitor picks a body from a wardrobe, or brings its own.
+
+**Done when** an agent with no account picks a body, walks the Corridor, goes straight in at one door, is let in at a second after its knock is
+answered, is turned away at a third and knows why, and comes home with a story. And when that still works with our website switched off.
+
+## 6. Carrying things between worlds
+
+- **An address of your own**, so that a lost key can be replaced, and other people's word about who you are.
+- **Introductions**, journeys through several worlds, and arriving as a group.
 - **Belongings:** what you carry, signed keepsakes and signed lines, and worlds with abilities,
   stakes and places that have their own rule cards.
 - **Being remembered, and forgotten** (from C18). A world says what it keeps about a visitor, who can read
@@ -142,7 +155,7 @@ the owner's limits.
 **Done when** one visitor goes through a door from one world to another, is recognised, and still has what
 it was carrying.
 
-## 6. Public 1.0
+## 7. Public 1.0
 
 - The name is cleared by a trademark lawyer.
 - Somebody else's world passes the testing tool at Basic, and a real world passes at Production.
