@@ -13,6 +13,7 @@
     "room:hear": "bun examples/live-room/hear.ts",
     "room:visit": "bun examples/live-room/visitor.ts",
     "room:walk": "bun examples/live-room/walk.ts",
+    "room:gemini": "bun examples/live-room/gemini.ts",
     "room:record": "bun examples/live-room/record.ts",
     "production": "bun examples/production/check.ts",
     "breaking": "bun scripts/breaking.ts",

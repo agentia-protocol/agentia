@@ -59,7 +59,8 @@ it. If you let a model read it later, remember that the world's lines are a stra
 
 ## A model that sees and hears as it happens
 
-This takes some code, and a [`LiveMind`](../src/live-mind.ts) for the model you use. There isn't one for a real model yet.
+This takes some code, and a [`LiveMind`](../src/live-mind.ts) for the model you use. There is one for
+[Gemini Live 1](../src/gemini.ts), which has made three short visits so far.
 
 ```text
 const runner = new Runner({ address, limits: { minutes: 10, dollars: 0.5 } });
@@ -68,8 +69,8 @@ const { text, dollars } = await runner.live(mind, { name: 'Pebble' });
 
 - **It gets three tools:** act, target and leave. Everything it says is sent as a line of text, checked like any other.
   Its voice never leaves your side.
-- **`dollars` caps what live visits cost in 24 hours.** It is $1 if you don't say. It goes by the clock and the most a
-  minute can cost, or by what the model's maker reports if that is more. It starts again if the program does.
+- **`dollars` caps what live visits cost in 24 hours.** It is $1 if you don't say. It goes by the clock and the
+  price of a minute, or by what the model's maker reports if that is more. It starts again if the program does.
 - **At a limit the model is closed first,** and the visit is ended after that.
 - **It stays out** of a world that records live visits unless you allow `public`, and of one that lets no models listen.
 

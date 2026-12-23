@@ -9,14 +9,15 @@ import type { Tool } from './tools.ts';
 export interface LiveMind {
   /** The company whose model it is. Everybody there is shown it. */
   provider: string;
-  /** The most a minute can cost, with sound and pictures both ways. The owner's cap is worked out from it. */
+  /** What a minute costs at list price, with sound and pictures both ways. The owner's cap goes by it, or by `spent` if that is more. */
   dollarsPerMinute: number;
   /** What it can take: one channel of sound at this many samples a second, and pictures. */
   hears?: 16_000 | 24_000 | 48_000;
   sees?: { framesPerSecond: number; size: Size };
   /** Gets it going, with these tools and no others. */
   start(o: { instructions: string; tools: Tool[] }, on: LiveMindEvents): Promise<void>;
-  tell(text: string): void;
+  /** `turn`: it is its move now. Without that, it is only something to know. */
+  tell(text: string, turn?: boolean): void;
   hear(pcm: Uint8Array): void;
   see(jpeg: Uint8Array): void;
   answer(id: string, a: Answer): void;
@@ -27,7 +28,7 @@ export interface LiveMindEvents {
   /** What it said, as text, when it has finished saying it. */
   said(text: string): void;
   use(id: string, tool: string, args: unknown): void;
-  /** What this session has cost so far, if its maker says. It counts if it is more than the clock makes it. */
+  /** What this session has cost so far, as far as anybody can tell. It counts if it is more than the clock makes it. */
   spent(dollars: number): void;
   gone(): void;
 }

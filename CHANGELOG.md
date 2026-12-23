@@ -2,9 +2,13 @@
 
 ## Unreleased
 
-The fourth and fifth steps of [Live](plans/live.md): the hostile script, and WebRTC for people in a browser. Nothing breaks
-for anyone on draft 9.
+The fourth, fifth and first half of the sixth step of [Live](plans/live.md): the hostile script, WebRTC for people in a browser,
+and a connection to a real model. Nothing breaks for anyone on draft 9.
 
+- **[Gemini Live 1](src/gemini.ts) can visit live.** `bun run room:gemini --pretend` tries it for nothing, and `--pay` does it with
+  your own key, under a cap. The real one has made three short visits, inside every limit.
+- **The Radio Room** allows 60 lines a visit, and its residents don't tell somebody the same thing twice in a minute.
+- **A `LiveMind` is told when it is its move** (`tell(text, turn)`): on arrival, and when something it started is over.
 - **[Live sessions over WebRTC](bindings/webrtc/README.md).** The offer goes in the request, and the answer comes back in the
   reply. The messages are the same, and sound is Opus on a track of its own. The example host has it off until it is given
   an address (`rtc` in `serve`).
@@ -17,7 +21,7 @@ for anyone on draft 9.
 - **[The hostile set](conformance/hostile/README.md#live) goes live, both ways:** a world that misuses a live visit, with a
   script in place of the model, and a visitor that raids a live room.
 - **The runner takes a live model** (`Runner.live`), with three tools, a new cap on `dollars`, and the same limits as
-  before. Nothing real is connected to it yet.
+  before.
 - **The example host** lets one address have 20 live connections open that haven't said who they are. A refused `action`
   always comes back with its key.
 - **The visitor's software** checks every live message, gives up on a world that keeps hanging up, and never repeats a

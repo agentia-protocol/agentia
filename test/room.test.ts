@@ -109,4 +109,9 @@ test('the residents talk while somebody is there, and answer', () => {
   const { come, pass } = open(); const v = come(); pass(62); const said = v.events().filter((e) => e.type === 'speech'); expect(said.length).toBe(5); expect(said.every((e) => e.perception.audibility)).toBe(true);
   v.act({ verb: 'say', arguments: { text: 'What is on the radio?', recipientIds: ['marta'] } }); pass(2); expect(v.events().filter((e) => e.recipientIds?.includes(v.id)).map((e) => [e.type, e.text])).toEqual([['thinking', 'Marta looks up.'], ['speech', 'Weather, mostly. And a man who reads out the tides.']]); expect(v.leave().text).toContain('talked');
 });
+test('a resident does not say the same thing to somebody twice in a minute', () => {
+  const { come, pass } = open(); const v = come(); const ask = (text: string) => { const said = v.act({ verb: 'say', arguments: { text, recipientIds: ['otto'] } }).message; pass(2); return [said, v.events().filter((e) => e.type === 'speech' && e.recipientIds?.includes(v.id)).map((e) => e.text).at(-1)]; };
+  expect(ask('Hello.')).toEqual(['You say it. Otto looks up.', 'Hello. I am working. It is going well.']); expect(ask('Hello again.')[0]).toBe('You say it. Otto nods.'); expect(ask('Where is the ball?')[1]).toBe('Is it lower than me? I do not look lower than me.');
+  pass(60); expect(ask('Hello.')[0]).toBe('You say it. Otto looks up.');
+});
 test('every thing has its place in the room', () => { for (const t of THINGS) { const { position, sizeMeters } = placed(t.id); expect(sizeMeters.every((n) => n > 0)).toBe(true); expect(position[1] - sizeMeters[1] / 2).toBeGreaterThanOrEqual(-1e-3); } expect(figure({ id: 'x', height: 0.4, colour: [1, 1, 1] }, { at: [0, 0], heading: 0, pitch: 0 }, 0).length).toBeGreaterThan(5); });

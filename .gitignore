@@ -1,3 +1,5 @@
 node_modules
 pictures/
 .DS_Store
+.env
+sessions/

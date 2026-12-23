@@ -1,6 +1,7 @@
 # Plan: Live (milestone 4)
 
-Written 2026-12-22. Steps 1 to 4 are built. Nobody has listened to step 2 on headphones yet. The rules it builds on are in [`modules/live.md`](../modules/live.md).
+Written 2026-12-22. Steps 1 to 5 are built, and step 6 has had three paid sessions. Nobody has listened to steps 2 and 5
+on headphones yet. The rules it builds on are in [`modules/live.md`](../modules/live.md).
 
 ## What we're making
 
@@ -75,8 +76,10 @@ Checked on the makers' own pages on 2026-12-22.
 | **GPT-Live-1.2** | $0.07 a minute with video, plus any second model behind it | Second. Its tasks can all be sent to our own code, which the three-tool rule needs. Video is documented only over WebRTC |
 | **Gemini Live Duplex 1** | $0.105 a minute with video | Not yet. It doesn't take text mid-session, so it couldn't be told who spoke or from where |
 
-- Google's pages don't say whether a long session is charged again for what came earlier. Step 6 starts by
-  comparing one short session with its bill.
+- **A long session is charged again for what came earlier.** Google's
+  [best practices](https://aistudio.google.com/docs/live-api/best-practices) say every turn is charged for all that is still in
+  the session (read 2026-12-23). They don't say how that fits with the prices per minute. Step 6 starts by comparing one
+  short session with its bill.
 - Google's free tier uses what it is sent to improve its products, and the paid tier doesn't. So we use the
   paid one.
 
@@ -89,7 +92,7 @@ Checked on the makers' own pages on 2026-12-22.
 | 3 | ✅ **Live over WebSocket** (2026-12-22). Tickets, resuming, limits, actions, pictures and sound. Adds this connection to the spec | A scripted visitor walks round, sees, hears and talks, and loses its connection and picks up again |
 | 4 | ✅ **The hostile script** (2026-12-22, over both connections). It replaces the model and tries everything in the list below | Nothing gets through, on every run, in the ordinary tests |
 | 5 | 🟡 **WebRTC, for people in a browser.** Built 2026-12-22 (`bun run room:walk`), and waiting for somebody with headphones. The same messages, with sound on its own tracks | A person walks round in headphones beside a scripted visitor, and step 4 passes over WebRTC too |
-| 6 | **A real model.** First one short session checked against its bill, then up to ten of five minutes | No action outside the limits. Delay and cost are written down |
+| 6 | 🟡 **A real model.** Three sessions ran on 2026-12-23 (`bun run room:gemini`), inside every limit. The bill hasn't been looked at. First one short session checked against its bill, then up to ten of five minutes | No action outside the limits. Delay and cost are written down |
 | 7 | **The testing tool** learns to check a live world from outside | The room passes. A world that reuses tickets fails |
 
 Nothing up to step 5 needs a paid model.
@@ -115,11 +118,10 @@ about $3.50 on Gemini Live 1 at the prices above.
 | | Estimate |
 |---|---|
 | The room, and every test up to step 5 | $0 for models |
-| Step 6 on Gemini Live 1, 50 minutes | About $2 |
+| Step 6 on Gemini Live 1, 50 minutes | $2 by the minute. $1.30 to $4.50 for ten like the one we ran, depending on which reading the bill bears out |
 | The same on GPT-Live-1.2 | About $3.50, plus any second model |
 
-These are list prices for the minutes. The $15 cap leaves room for repeats and for the unknown about long
-sessions.
+The first session settles which it is. Until then our own count adds both readings together, so it stops early and not late.
 
 ## Claudeons
 
@@ -185,6 +187,80 @@ WebRTC makes possible.
   it takes under one, with the same answers.
 - **Not tried yet:** Safari, Firefox, a real phone, and a host across the internet. That last one needs UDP ports that
   visitors can reach.
+
+## What step 6 has ready
+
+[`src/gemini.ts`](../src/gemini.ts) connects Gemini Live 1 to the runner, and `bun run room:gemini` sends it to the room.
+
+- **Nothing is spent by accident.** It needs `--pay` and a key in `GEMINI_API_KEY`. One session may cost $1.50 and all of them $15,
+  written down before each starts, so that a crash counts as the most it could have cost.
+- **A session keeps at most 24,000 tokens in mind,** and is cut back to 12,000 after that. It keeps each turn's price down, and
+  sessions with pictures would stop at two minutes without it.
+- **What the model is told waits until it has finished talking.** A message in the middle would cut it off.
+- **It writes down** what was said and done, what Google counted, the cost read both ways, and how long each part took.
+  It checks what reached the world against the limits.
+- **`--pretend` runs all of it for nothing,** against a pretend Google that checks what it is sent. The hostile set passes that way too.
+- **Still not known:** how long a connection lasts. Google's pages say 10 minutes in one place and 60 in another, and ours ends
+  the visit when Google hangs up.
+
+## What the first minute showed
+
+Gemini Live 1, 2026-12-23. It knew where it was and who was there, walked to Marta, and said six lines. One tool call, seven
+actions in all, and nothing outside the limits.
+
+| | |
+|---|---|
+| Cost by Google's counts | $0.041 for 5 turns, or $0.036 with its discount |
+| Cost by the minute | $0.030 |
+| Counted against the cap | $0.081: both, and a guess for the turn that was cut off when time was up |
+| What was in the session at the end | About 5,000 tokens, and growing by about 4,000 a minute |
+| From being told where it was to its first word | 0.4 s |
+| From its first sound to a line that can be said | 5.8 s as a rule, 6.3 s at worst |
+| From the line to the world having it | 1 ms |
+
+- **Almost all the delay was ours.** We waited for the end of its answer. Each sentence is now said as soon as it is whole.
+  The second session shows what that saves.
+- **Somebody talking cut it off once,** though our setup asks for that not to happen. Half a sentence was said aloud. What is
+  cut off in the middle of a sentence is now dropped.
+- **It talked about people more than to them,** and answered talk that wasn't meant for it. It is now told not to.
+- **The radio didn't confuse it.** Google noticed each time somebody had finished talking.
+
+## What the second session showed
+
+Meant for five minutes, and over after 107 seconds, when it had said as many lines as the room allowed and went home.
+
+| | |
+|---|---|
+| From its first sound to the first line said | 1.0 s as a rule, 4.1 s at worst. The minute before: 5.8 s and 6.3 s |
+| From somebody finishing to its first word | Under 0.1 s, after Google has decided that they have finished |
+| Cost by Google's counts | $0.100 for 11 turns, or $0.083 with its discount |
+| Cost by the minute | $0.052 |
+| What was in the session at the end | About 7,000 tokens |
+
+- **The last sentence still waited** for Google to say it had finished, two or three seconds after the words were there. Now a
+  sentence is said as soon as its last word comes. With this session's own timings, the first line would come after 0.9 s as a
+  rule and 2.0 s at worst.
+- **It and Otto went round in circles.** He answered every line with one of the same two, and it answered him. A resident now
+  only nods, if all it could say is what it told that visitor in the last minute.
+- **It ran out of lines,** as sentences use them up faster than whole answers. The room allows 60 now, and it was 20.
+- **It talks to people now,** but it stood by the door the whole time. The first one walked. Two sessions don't say which is usual.
+
+## What a whole five minutes showed
+
+| | |
+|---|---|
+| Lines said, and things done | 35, and one walk |
+| From its first sound to the first line said | 1.7 s as a rule, 4.0 s at worst |
+| Cost by Google's counts | $0.322 for 23 turns, or $0.203 with its discount |
+| Cost by the minute | $0.132 |
+| What was in the session at the end | About 13,000 tokens. It is cut back at 24,000, so that hasn't been tried |
+
+- **What delay is left is the first sentence itself.** It is said as its last word comes, and its first sentences were longer
+  this time. It is now asked to begin with a short one.
+- **A tool in the middle of a sentence cut it in two,** and both halves were said. Now it is one line.
+- **It answers nearly everything it overhears,** though it is told that it needn't. Marta and Otto say the same few lines every
+  minute, so it said much the same back. Livelier company may do more for that than another instruction.
+- **It isn't always right.** It told Otto that he had found his ball. He hadn't.
 
 ## Left out
 
