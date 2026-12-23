@@ -154,7 +154,7 @@ bun run conformance http://127.0.0.1:4100
 
 ```text
 bun run conformance <address> [world] [--level basic|production] [--restart <command>]
-                    [--no-speech] [--patience <seconds>] [--json]
+                    [--home <port>] [--no-speech] [--patience <seconds>] [--json]
 ```
 
 | It exits with | When |

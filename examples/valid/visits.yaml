@@ -264,3 +264,15 @@
 - name: A visitor whose owner the host knows
   shape: core#Being
   value: { id: vis_2, name: Moss, role: visitor, owner: Shork, ownerVerified: true, activity: looking at the river }
+- name: A pass, as it is before it is signed
+  shape: home#Pass
+  value: { iss: 'https://home.example/h/7fk2', aud: 'https://apartment.example/v1/worlds/apartment', iat: 1797940800.25, exp: 1797941100, jti: pas_Zk3v, client_id: 'https://home.example/h/7fk2', sub: own_5t9x, scope: 'visits:create', owner: Shork, character: { id: char_8f2k, name: Pebble }, limits: { atOnce: 2, visitMinutes: 120 } }
+- name: No longer sharing with somebody
+  shape: home#RemovalRequest
+  value: { subject: own_5t9x, removedAt: '2026-12-23T12:00:00.250Z' }
+- name: Two of theirs were inside
+  shape: home#Removal
+  value: { subject: own_5t9x, removedAt: '2026-12-23T12:00:00.250Z', endedVisits: 2 }
+- name: One visit too many
+  shape: core#Problem
+  value: { type: 'https://visit.example/problems/too-many-visits', title: No more visits at once, status: 409, code: too_many_visits, requestId: req_9f3k }

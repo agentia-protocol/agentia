@@ -1,5 +1,6 @@
 /** What a check has to work with: calls whose every answer is held against the schemas, and visits that get tidied up. */
 import { HttpConnection, WebSocketConnection, type Connection } from '../src/client.ts';
+import type { TestHome } from './home.ts';
 import { faults, operations, vocabulary } from '../src/schemas.ts';
 import type { Call, Event, MenuItem, Modules, Reply, Scene, Service, Visit, World } from '../src/types.ts';
 
@@ -8,6 +9,8 @@ export class Broken extends Error {}
 /** The issuer wouldn't give a token. */
 export class NoToken extends Error {}
 export interface Options {
+  /** The tool itself, as the home this world was set up with. */
+  home?: TestHome;
   /** Signs in as whoever runs the world. The secret is only ever sent to this issuer. */
   client?: { issuer: string; id: string; secret: string };
   /** Stops the host dead, and starts it again. Returns once it answers. */
@@ -19,6 +22,7 @@ type Body = Record<string, unknown>;
 
 const ANSWERS: Record<string, string> = { getWorld: 'core#World', createVisit: 'core#VisitCreated', getVisit: 'core#Visit', endVisit: 'core#Recap', getRecap: 'core#Recap', getScene: 'core#Scene', createAction: 'core#Action', getAction: 'core#Action', stopAction: 'core#Action',
   createLiveTicket: 'live#LiveTicket', createLiveSession: 'live#LiveSession',
+  createRemoval: 'home#Removal',
   getHost: 'service#Host', getVisitRecord: 'service#VisitRecord', createInvitation: 'core#InvitationCreated', getInvitation: 'core#Invitation', revokeInvitation: 'core#Invitation', createInvitationKey: 'service#InvitationKeyCreated',
 };
 const LISTS: Record<string, string> = { listWorlds: 'core#WorldSummary', listEvents: 'core#Event', listVisits: 'core#Visit', listActions: 'core#Action', listInvitations: 'core#Invitation', listAuditRecords: 'service#AuditRecord' };

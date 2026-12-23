@@ -33,7 +33,7 @@ export async function discoverWarily(root: string, maxBytes = 1_048_576): Promis
   return url.replace(/\/+$/, '');
 }
 /** The body as text, and an error instead of more than `max` bytes of it. */
-async function textOf(r: Response, max = Infinity): Promise<string> {
+export async function textOf(r: Response, max = Infinity): Promise<string> {
   let size = 0; let text = ''; const decoder = new TextDecoder();
   if (r.body) for await (const chunk of r.body as unknown as AsyncIterable<Uint8Array>) {
     if ((size += chunk.length) > max) throw new Error(`an answer was over ${max} bytes`);

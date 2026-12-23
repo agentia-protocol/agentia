@@ -13,6 +13,7 @@
  * It doesn't make a mind wise. A model can still be talked into saying something foolish. It limits what that costs.
  */
 import { randomBytes } from 'node:crypto';
+import { askHome, homeAddress } from './home.ts';
 import { discoverWarily, HttpConnection, type Connection } from './client.ts';
 import { LiveVisit } from './live-client.ts';
 import { Gate, lines as spoken, type LiveMind, type LiveOutcome } from './live-mind.ts';
@@ -50,6 +51,8 @@ export interface Visitor {
   /** Which world there. Left out: the first. */
   world?: string;
   invitation?: string;
+  /** The owner's own home, which gives out passes to friends' worlds, and the key to it. Used for worlds with the `home` module. */
+  home?: { address: string; key: string };
   /** Who answers for this visitor. The world is told. */
   owner?: string;
   /** Who the visitor is there. Left out: the mind says. */
@@ -67,9 +70,10 @@ export interface RunnerOptions {
 export function checkVisitor(v: unknown): Visitor {
   const known = (o: object, keys: string[], what: string) => { for (const k of Object.keys(o)) if (!keys.includes(k)) throw new Error(`${what} has no ${k}. It has: ${keys.join(', ')}`); };
   if (!v || typeof v !== 'object') throw new Error('A visitor is an object');
-  const o = v as Visitor; known(o, ['address', 'world', 'invitation', 'owner', 'character', 'limits'], 'A visitor');
+  const o = v as Visitor; known(o, ['address', 'world', 'invitation', 'home', 'owner', 'character', 'limits'], 'A visitor');
   if (typeof o.address !== 'string' || !URL.canParse(o.address)) throw new Error('A visitor needs the address of a world');
   for (const k of ['world', 'invitation', 'owner'] as const) if (o[k] !== undefined && (typeof o[k] !== 'string' || !o[k])) throw new Error(`${k} is text`);
+  if (o.home !== undefined) { if (!o.home || typeof o.home !== 'object') throw new Error('home is an address and a key'); known(o.home, ['address', 'key'], 'home'); if (typeof o.home.key !== 'string' || !o.home.key) throw new Error('home: key is text'); homeAddress(String(o.home.address)); }
   if (o.character) { const wrong = faults('core#Character', o.character); if (wrong.length) throw new Error(`character: ${wrong[0]!.pointer} ${wrong[0]!.detail}`); }
   if (o.limits !== undefined) {
     if (!o.limits || typeof o.limits !== 'object') throw new Error('limits is an object');
@@ -142,7 +146,7 @@ export class Runner {
   constructor(visitor: Visitor, o: RunnerOptions = {}) {
     this.#v = structuredClone(checkVisitor(visitor)); this.limits = { ...LIMITS, ...this.#v.limits };
     this.#o = { record: () => {}, now: Date.now, sleep: (ms) => new Promise((ok) => setTimeout(ok, ms)), ...o };
-    if (this.#v.invitation) this.#secrets.add(this.#v.invitation);
+    if (this.#v.invitation) this.#secrets.add(this.#v.invitation); if (this.#v.home) this.#secrets.add(this.#v.home.key);
   }
   get visiting() { return this.#stays.size; }
 
@@ -289,7 +293,10 @@ export class Runner {
     // (asked again, because another arrival may have got here first)
     if (enough()) return enough()!;
     const now = this.#o.now(); this.#arrivals.push(now);
-    const r = await this.#send({ operation: 'createVisit', world: id, body, ...(this.#v.invitation && world.access === 'invitation' ? { credential: this.#v.invitation } : {}) });
+    // its own owner's home is asked, and never one that the world names. (`at`: a pass only ever goes where it is for)
+    const pass = at && this.#v.home && world.modules.home ? await this.#pass(this.#v.home, world.url, body.character.name) : undefined;
+    const credential = pass ?? (world.access === 'invitation' ? this.#v.invitation : undefined);
+    const r = await this.#send({ operation: 'createVisit', world: id, body, ...(credential ? { credential } : {}) });
     if (r.status !== 201 && r.status !== 200) { this.#arrivals.splice(this.#arrivals.indexOf(now), 1); return no(`You could not go in. ${this.#refusal(r)}`); }
     const { visit, accessToken, returnToken, scene } = this.#as<{ visit: { id: string; role: string; appearance: string; modules: { speech?: { maxLines?: unknown }; intents?: { version: string; kinds?: unknown } } }; accessToken: string; returnToken?: string; scene: Scene }>('core#VisitCreated', r.body);
     this.#secrets.add(accessToken); if (returnToken) this.#secrets.add(returnToken);
@@ -305,6 +312,12 @@ export class Runner {
       `The world: ${this.#quote(world.name, 80)}. ${this.#quote(world.description, 400)}`, `How you appear: ${this.#quote(visit.appearance, 400)}`,
       ...[['How it works', world.rules], ['What it asks of guests', world.manners]].flatMap(([what, list]) => ((list as string[] | undefined) ?? []).slice(0, 8).map((x) => `${what as string}: ${this.#quote(x, 400)}`)),
     ], scene);
+  }
+  /** A pass for this world, or nothing if nobody has shared it. The mind is never told that there is one (HOME-14). */
+  async #pass(home: { address: string; key: string }, worldUrl: string, character: string): Promise<string | undefined> {
+    const r = await askHome(home, 'passes', { worldUrl, character }).catch((e) => { this.#note({ by: 'runner', what: 'home_failed', why: this.#why(e) }); return undefined; });
+    if (r?.status !== 201) { if (r) this.#note({ by: 'runner', what: 'no_pass', status: r.status }); return undefined; }
+    const { pass } = this.#as<{ pass: string }>('home#PassCreated', r.body); this.#secrets.add(pass); return pass;
   }
   /** A host that agreed to less than 0.2 may take no notice of what is allowed, so all of it has to be. */
   #mayTry(intents: { version: string; kinds?: unknown } | undefined): boolean {

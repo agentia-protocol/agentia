@@ -33,6 +33,10 @@ const fine: [string, string, string | RegExp, string][] = [
   ['a request may be longer', CORE, 'owner: { type: string, minLength: 1, maxLength: 80', 'owner: { type: string, minLength: 1, maxLength: 160'], ['other words in a description', CORE, 'A world in a list.', 'One world, in a list.'], ['a new shared word', 'vocab/verbs.yaml', /^wave:/m, 'bow: { means: "Bow" }\nwave:'],
 ];
 for (const [name, file, from, to] of fine) test(`not a break: ${name}`, () => expect(changed(file, from, to).breaks).toEqual([]));
+test('a new call breaks worlds that had its module, and nobody if the module is as new', () => {
+  const without = (page: boolean) => (p: string) => { const t = read(p); return p === 'modules/home.md' && !page ? undefined : p === API ? t!.replace(/  \/worlds\/\{world\}\/removals:\n[\s\S]*?(?=  \/worlds)/, '') : t; };
+  expect(breaking(without(false), read).breaks).toEqual([]); expect(breaking(without(true), read).breaks.join()).toContain('/removals: is new');
+});
 test('a break is allowed with the right number', () => {
   const r = (from: string, to: string, breaks = ['x']) => honest({ from, to, breaks });
   expect([r('1.0.0-draft.4', '1.0.0-draft.5'), r('1.0.0-draft.4', '1.0.0-draft.4'), r('1.2.0', '1.3.0'), r('1.2.0', '2.0.0'), r('1.2.0', '1.3.0', [])]).toEqual([true, false, false, true, true]);

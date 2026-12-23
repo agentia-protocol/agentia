@@ -18,7 +18,8 @@ info:
     6. `DELETE /worlds/{world}/visits/{visit}` leaves, and returns a recap.
 
     `x-level` on each call says which level of host must serve it: `basic` or `production`. The calls
-    under Live sessions are only for worlds with the `live` module.
+    under Live sessions are only for worlds with the `live` module, and those under Friends for ones with `home`.
+    A call with `x-module` is only for worlds with that module.
 
     **Draft.** Anything may change before 1.0.0.
   license:
@@ -39,6 +40,8 @@ tags:
     description: The `live` module. Sound, pictures and movement beside a visit.
   - name: Invitations
     description: For whoever runs the world.
+  - name: Friends
+    description: The `home` module. What the home of a world's owner may ask of it.
   - name: Privacy
     description: What is kept about a visit, and having it erased.
   - name: Audit
@@ -199,14 +202,14 @@ paths:
       summary: "Arrive"
       description: |
         Starts a visit. A world that isn't open to everyone takes an invitation, or an access token for that
-        world. Signing in to the host isn't enough. With any of these the host knows who the owner is, and `owner` in
+        world, or a pass from its owner's home (`modules/home.md`). Signing in to the host isn't enough. With any of these the host knows who the owner is, and `owner` in
         the request is ignored.
 
         A world that remembers its visitors sends a `returnToken`. Keep it, and send it next time to be known again.
 
         A refusal at the door is an error, because there is no visit yet. `code` says why.
       x-level: basic
-      security: [{}, { invitation: [] }, { oauth: ['visits:create'] }]
+      security: [{}, { invitation: [] }, { oauth: ['visits:create'] }, { home: [] }]
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -847,6 +850,43 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '500': { $ref: '#/components/responses/HostFailed' }
+  /worlds/{world}/removals:
+    parameters:
+      - $ref: '#/components/parameters/World'
+    post:
+      tags: [Friends]
+      operationId: createRemoval
+      summary: "Show an owner out"
+      description: |
+        Only for worlds with the `home` module, and only for the home of the world's owner. Every visit of that owner here ends, as
+        `removed`, and the passes they were given up to `removedAt` stop working. See `modules/home.md`.
+
+        Doing it twice is the same as doing it once, so there is no `Idempotency-Key`. Sign a new token each time, because each works once.
+        With a good token it is never refused for being over a limit.
+      x-level: basic
+      x-module: home
+      security: [{ home: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '../../spec/schema/home.yaml#/$defs/RemovalRequest' }
+      responses:
+        '200':
+          description: "Done. Nobody of theirs is inside."
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
+          content:
+            application/json:
+              schema: { $ref: '../../spec/schema/home.yaml#/$defs/Removal' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/HostFailed' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /worlds/{world}/audit-records:
     parameters:
       - $ref: '#/components/parameters/World'
@@ -891,6 +931,11 @@ components:
       type: http
       scheme: bearer
       description: "The token from arriving. Good for that visit alone."
+    home:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: "Signed by the home of the world's owner, for this world: a pass to arrive, or a token to remove somebody. Works once, for five minutes at most."
     ticket:
       type: http
       scheme: bearer

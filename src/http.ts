@@ -3,6 +3,7 @@ import type { ServerWebSocket } from 'bun';
 import { createHash } from 'node:crypto';
 import { CallError, newRequestId, problem, type Host } from './host.ts';
 import { SCOPES, type Authorizer } from './oauth.ts';
+import { claims, trustHome, type HomeTrust } from './home.ts';
 import { faults, operations } from './schemas.ts';
 import { pack, type Channel, type LiveSession, type LiveSessions } from './live.ts';
 import { Peers, type RtcOptions } from './rtc.ts';
@@ -20,7 +21,7 @@ type Calls = Extract<Socket, { kind: 'calls' }>;
 export interface Served { url: string; port: number; stop(): Promise<void> }
 
 /** What the bindings need. `Host` is one. */
-export type Hosting = Pick<Host, 'call' | 'follow' | 'tick' | 'service' | 'live'>;
+export type Hosting = Pick<Host, 'call' | 'follow' | 'tick' | 'service' | 'live'> & Partial<Pick<Host, 'homes'>>;
 export interface ServeOptions {
   port?: number; hostname?: string; tickMs?: number;
   /** To serve HTTPS itself. Otherwise something in front has to (SECURE-1). */
@@ -38,7 +39,7 @@ export interface ServeOptions {
 }
 /** Live sockets one address may have open before it says who it is, and a fiftieth of all there may be. */
 const STRANGERS = 20;
-interface Site { host: Hosting; peers?: Peers; root: (req: Request) => string; oauth?: Authorizer; resource: string; maxBytes: number; always: Record<string, string>; retiresAt?: string; silence: number }
+interface Site { host: Hosting; peers?: Peers; root: (req: Request) => string; oauth?: Authorizer; /** By world. */ homes: Map<string, HomeTrust>; resource: string; maxBytes: number; always: Record<string, string>; retiresAt?: string; silence: number }
 
 export function serve(host: Hosting, o: ServeOptions = {}): Served {
   const maxBytes = host.service?.limits.bodyBytes ?? 65_536; const callSeconds = Math.ceil(host.service?.timeouts.callSeconds ?? 30);
@@ -78,10 +79,11 @@ export function serve(host: Hosting, o: ServeOptions = {}): Served {
     },
   });
   const url = o.publicUrl ?? `${o.tls ? 'https' : 'http'}://${server.hostname}:${server.port}`; const oauth = o.oauth?.(`${url}/v1`);
+  const homes = new Map([...(host.homes ?? [])].map(([world, home]) => [world, trustHome(home)] as const));
   site = {
-    host, ...(peers ? { peers } : {}), resource: `${url}/v1`, maxBytes, silence: host.service?.timeouts.streamSilenceSeconds ?? 25, ...(oauth ? { oauth } : {}),
-    // a token is good for one address, so with OAuth the address is never taken from the call
-    root: (req) => (o.publicUrl || oauth ? url : new URL(req.url).origin), ...(o.retiring ? { retiresAt: o.retiring.retiresAt.toISOString() } : {}),
+    host, homes, ...(peers ? { peers } : {}), resource: `${url}/v1`, maxBytes, silence: host.service?.timeouts.streamSilenceSeconds ?? 25, ...(oauth ? { oauth } : {}),
+    // a token or a pass is good for one address, so with either the address is never taken from the call
+    root: (req) => (o.publicUrl || oauth || homes.size ? url : new URL(req.url).origin), ...(o.retiring ? { retiresAt: o.retiring.retiresAt.toISOString() } : {}),
     always: { ...CORS, ...(o.retiring ? { Deprecation: `@${Math.floor(o.retiring.deprecatedAt.getTime() / 1000)}`, Sunset: o.retiring.retiresAt.toUTCString(), Link: `<${o.retiring.moreUrl}>; rel="deprecation"; type="text/html"` } : {}) },
   };
   const timer = setInterval(() => host.tick(), o.tickMs ?? 250); const quick = host.live && setInterval(() => { host.live!.tick(); peers?.tick(); }, 20);
@@ -97,8 +99,11 @@ async function answered(site: Site, c: Call, r: Reply): Promise<Reply> {
 }
 /** Finds out who an access token speaks for. One that is no good stays an unknown credential. */
 async function identify(site: Site, c: Call): Promise<Call> {
-  if (!site.oauth || !c.credential || c.credential.split('.').length !== 3) return c;
-  const principal = await site.oauth.verify(c.credential, c.world === undefined ? undefined : `${site.resource}/worlds/${c.world}`);
+  if (!c.credential || c.credential.split('.').length !== 3) return c;
+  const home = site.homes.get(c.world ?? ''); const world = c.world === undefined ? undefined : `${site.resource}/worlds/${c.world}`;
+  if (home && claims(c.credential, home.address)) return { ...c, ...(await home.verify(c.credential, world!)) };
+  if (!site.oauth) return c;
+  const principal = await site.oauth.verify(c.credential, world);
   return principal ? { ...c, principal } : c;
 }
 
@@ -186,7 +191,7 @@ async function hear(site: Site, ws: ServerWebSocket<Calls>, data: string | Buffe
   const { world, visit, action, invitation, session } = m.path ?? {}; const { cursor, limit, status, visitId, invitationId } = m.query ?? {}; const { operation, credential, idempotencyKey, traceparent, body } = m;
   let call = Object.fromEntries(Object.entries({ operation, world, visit, action, invitation, session, cursor, limit, status, visitId, invitationId, credential, idempotencyKey, traceparent, body, from: ws.data.from, base: ws.data.base }).filter(([, v]) => v !== undefined)) as unknown as Call;
   // an ordinary call is answered at once, so that calls sent together are done in order
-  if (site.oauth && credential?.split('.').length === 3) try { call = await identify(site, call); } catch (e) { return void reply(m.id, problem(e instanceof CallError ? e : new CallError('host_failed'), requestId)); }
+  if ((site.oauth || site.homes.size) && credential?.split('.').length === 3) try { call = await identify(site, call); } catch (e) { return void reply(m.id, problem(e instanceof CallError ? e : new CallError('host_failed'), requestId)); }
   if (m.follow && operation === 'listEvents') {
     if (ws.data.follows.has(m.id)) return void reply(m.id, problem(new CallError('invalid_request', 'That call is already following.'), requestId));
     const f = site.host.follow(call, {

@@ -85,7 +85,9 @@ export function breaking(readOld: Read, readNew: Read): { from: string; to: stri
       for (const type of Object.keys(x.n!.content ?? {})) compare(body(x.n, type), x.file, body(y.n, type), y.file, 'received', `${at} ${code}`);
     }
   }
-  for (const [at, op] of after) if (!before.has(at) && op['x-level'] === 'basic') say(at, 'is new, and every Basic host has to serve it');
+  // (a call for a module that is new itself asks nothing of anybody who doesn't take the module)
+  const fresh = (op: Node) => op['x-module'] !== undefined && a.read(`modules/${op['x-module']}.md`) === undefined;
+  for (const [at, op] of after) if (!before.has(at) && op['x-level'] === 'basic' && !fresh(op)) say(at, 'is new, and every Basic host has to serve it');
   const WS = 'spec/schema/websocket.yaml'; if (a.read(WS)) for (const [k, way] of [['FromVisitor', 'sent'], ['FromHost', 'received']] as const) compare({ $ref: `#/$defs/${k}` }, WS, { $ref: `#/$defs/${k}` }, WS, way, k);
   for (const f of LISTS) for (const w of Object.keys(a.file(f))) if (!(w in b.file(f))) say(f, `${w} is gone`);
   return { from: a.file(API).info.version, to: b.file(API).info.version, breaks: [...breaks] };

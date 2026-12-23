@@ -58,7 +58,7 @@ identity, in [milestone 5](../ROADMAP.md).
 | VISIT-10 | Any other call for a visit that is over must answer `visit_ended`, with the reason | Tool |
 | VISIT-11 | Nothing a visitor started may keep going in its name after it leaves | Review |
 | VISIT-12 | A visit ends after `idleTimeoutSeconds` without an action or a look around, and no sooner. `expiresAt` says when that is | Tool |
-| VISIT-13 | `ownerVerified: true` must mean that the host knows the owner from an invitation or a sign-in. An owner that a visitor only wrote down must never be shown as verified | Tool |
+| VISIT-13 | `ownerVerified: true` must mean that the host knows the owner from an invitation, a sign-in or a [pass](../modules/home.md). An owner that a visitor only wrote down must never be shown as verified | Tool |
 | VISIT-14 | A world may give a `returnToken` on arriving. Sent by the same owner on a later visit, it must give the same `characterId`. Nobody else may be given that id, whatever name they bring. A token the host doesn't know must be ignored, and never a reason to refuse. A world that gives them must not say `retention: nothing` | Tool |
 
 **Coming back.** A `returnToken` shows that this is the character that came before, and nothing about who that is. It is given on
@@ -127,7 +127,7 @@ answers for what it wrote.
 | SAFE-2 | A host must never contact an address a visitor names, including one inside a WebRTC offer | Review |
 | SAFE-3 | A host must work out for itself what a visitor senses. What the visitor declared is a request | Review |
 | SAFE-4 | A visit's token must work for that visit alone | Tool |
-| SAFE-5 | A visitor's software must keep the visit's token, and any `returnToken`, from the model | Review |
+| SAFE-5 | A visitor's software must keep the visit's token, and any `returnToken` or pass, from the model | Review |
 | SAFE-6 | A visitor travels light. Its software must not give the model that visits anything its owner wouldn't say aloud there: no files, accounts, or private memory | Review |
 | SAFE-7 | Residents hold no secrets. A host must not give a resident anything a visitor shouldn't learn, because sooner or later somebody will talk it out of them | Review |
 | SAFE-8 | Both sides must ignore what they don't understand: a field, a word, an event type or a module. `focus` and `pose` are closed, so that nobody adds gaze or body data to them | Tool |

@@ -1,0 +1,80 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: Home
+description: The `home` module. Passes, which let a friend's visitor in without a key. See ../../modules/home.md.
+$defs:
+  HomeUrl:
+    type: string
+    format: uri
+    maxLength: 256
+    pattern: '^https?://[^?#]*[^/?#]$'
+    description: The address of an owner's home, without a slash at the end. HTTPS, except on the same machine.
+  PassLimits:
+    type: object
+    description: What the visitor may do with it. The world enforces these. One it doesn't know is a reason to refuse the pass, and not to ignore it.
+    additionalProperties: false
+    properties:
+      atOnce: { type: integer, minimum: 1, maximum: 1000, description: "How many visits this owner may have going on in this world." }
+      visitMinutes: { type: integer, minimum: 1, maximum: 10080, description: "How long the visit may last. The world's own limit still holds." }
+  HomeClaims:
+    type: object
+    description: What every token signed by a home says. It is a JWT access token (RFC 9068), so the names are that standard's.
+    required: [iss, aud, iat, exp, jti, client_id, sub, scope]
+    properties:
+      iss: { $ref: '#/$defs/HomeUrl', description: "The home of the world's owner." }
+      aud: { type: string, format: uri, maxLength: 2000, description: "The world's `url`. One world, and exactly as the world gives it." }
+      iat: { type: number, minimum: 0, description: "When it was given, by the home's clock, in seconds. Never rounded up. It may have a fraction." }
+      exp: { type: number, minimum: 0, description: "At most five minutes after `iat`." }
+      jti: { $ref: './core.yaml#/$defs/Id', description: "Which one this is." }
+      client_id: { type: string, minLength: 1, maxLength: 256, description: "The home's address again. RFC 9068 asks for it." }
+      sub: { $ref: './core.yaml#/$defs/Id', description: "The friend, by an id made up for this pair of owners." }
+      scope: { type: string, minLength: 1, maxLength: 200, description: "`visits:create` to arrive, and `visits:end` for a removal. Never both." }
+  Pass:
+    description: A signed note that this owner may bring this character into this world, in the next five minutes.
+    allOf: [{ $ref: '#/$defs/HomeClaims' }]
+    type: object
+    required: [owner, character]
+    properties:
+      owner: { type: string, minLength: 1, maxLength: 80, description: "The friend, by the name the world's owner saw and confirmed." }
+      character:
+        type: object
+        required: [id, name]
+        properties:
+          id: { $ref: './core.yaml#/$defs/Id', description: "Made up for this pair of owners, and the same each time." }
+          name: { type: string, minLength: 1, maxLength: 40 }
+      limits: { $ref: '#/$defs/PassLimits' }
+  RemovalRequest:
+    type: object
+    description: Sent by the home of the world's owner, with a token it signed for `visits:end`.
+    required: [subject, removedAt]
+    properties:
+      subject: { $ref: './core.yaml#/$defs/Id', description: "The `sub` of the passes it is about." }
+      removedAt: { $ref: './core.yaml#/$defs/Timestamp', description: "By the home's clock. Passes given then or before are refused." }
+  Removal:
+    type: object
+    description: It is done. Every visit this owner had here is over.
+    required: [subject, removedAt, endedVisits]
+    properties:
+      subject: { $ref: './core.yaml#/$defs/Id' }
+      removedAt: { $ref: './core.yaml#/$defs/Timestamp', description: "The latest removal the world knows of for this owner." }
+      endedVisits: { type: integer, minimum: 0, description: "How many visits this ended." }
+  Share:
+    type: object
+    description: A world that somebody opened to you.
+    required: [worldUrl, owner]
+    properties:
+      worldUrl: { type: string, format: uri, maxLength: 2000 }
+      owner: { type: string, maxLength: 80, description: "Whose world it is, by the name you know them by." }
+      limits: { $ref: '#/$defs/PassLimits' }
+  PassRequest:
+    type: object
+    description: From an owner's software, to that owner's own home.
+    required: [worldUrl, character]
+    properties:
+      worldUrl: { type: string, format: uri, maxLength: 2000 }
+      character: { type: string, minLength: 1, maxLength: 40, description: "The name of the character that is going." }
+  PassCreated:
+    type: object
+    required: [pass, expiresAt]
+    properties:
+      pass: { type: string, minLength: 22, maxLength: 4096, description: "Send it as the credential when you arrive. Good for that alone, and once." }
+      expiresAt: { $ref: './core.yaml#/$defs/Timestamp' }

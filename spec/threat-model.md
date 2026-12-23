@@ -20,6 +20,7 @@ protocol can't help, and the host has to see to it.
 | A visitor's owner | Answer for their visitors | See anybody else's |
 | Whoever runs the world | Run the world, within their scopes | Read keys, or change audit records |
 | The issuer | Say who somebody is | Anything after its tokens expire |
+| The owner's home | Say who may come into that owner's worlds, and who must leave | Enter anybody else's worlds |
 | A world, seen by a visitor | Describe itself | Give orders to the visitor's model |
 
 ## Threats
@@ -56,6 +57,14 @@ protocol can't help, and the host has to see to it.
 | T28 | Writes down somebody else as their owner, to be greeted as a friend | It is never shown as verified. **A page or a resident has to look** | VISIT-13, **the host** |
 | T29 | Copies a `returnToken` | They pass for that character, in that one world, if they also come from the same owner. It lets nobody in, and is no proof of who somebody is | VISIT-14 |
 | T30 | Looks for a private world | It isn't in the list, and its id can't be guessed. **Whoever is given the address can read its description** | WORLD-9 |
+| T31 | Copies a pass | It works once, for one world, for five minutes at most | HOME-3, HOME-4, HOME-7 |
+| T32 | Makes up a pass, or has one from another home | The world takes the word of one home, whose key it gets from the address it was set up with | HOME-2, HOME-10 |
+| T33 | Is a friend no longer, and has a visit going or a pass in hand | A removal ends the visit and refuses the pass. A world that can't be reached is one the home goes on trying, and says so | HOME-6, HOME-13 |
+| T38 | Runs a world, and gives a friend's world as its own address, to be handed a pass for that one | Visitors stay out of a world whose `url` isn't where it answers, before a pass is asked for | WORLD-8, HOME-14 |
+| T34 | Is a friend, and calls themselves by another friend's name | The name in the pass is the one the world's owner saw and confirmed | HOME-1, **the home** |
+| T35 | Brings more visitors than they were allowed | The world counts who is inside, and refuses limits it doesn't know | HOME-8 |
+| T36 | Steals a home's key | It is replaced at the home's address, and dead in ten minutes at every world that can reach it. **Until then they can enter all of that owner's worlds** | HOME-10, **the home** |
+| T37 | Gets an owner to paste in somebody else's home | The world says whose word it takes when it starts. **The owner has to read it** | **the host** |
 
 ## What is not covered
 

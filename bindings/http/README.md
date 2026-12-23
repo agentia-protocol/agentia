@@ -11,6 +11,7 @@ Things, not actions: plural nouns in lower case, with hyphens. What belongs to s
 | `/host`, `/worlds`, `/worlds/{world}` | The host, and the world | None |
 | `/worlds/{world}/visits/{visit}/...` | The visit | The visit's token |
 | `/worlds/{world}/visits` | Whoever runs the world | An invitation can arrive and see its own visits, and so can an owner who signs in |
+| `/worlds/{world}/removals` | The home of the world's owner | A token that home signed, in worlds with [`home`](../../modules/home.md) |
 | `/worlds/{world}/invitations`, `/worlds/{world}/audit-records` | Whoever runs the world | An OAuth access token, at Production |
 
 ## Methods and answers
@@ -49,7 +50,7 @@ same key.
 To arrive in a world open to anyone, the key must be long and random: at least 22 characters. Whoever knows it
 can collect the visit's token.
 
-A live session is the exception. Its ticket works once, so ask for a new ticket.
+Two calls don't take one. A live session's ticket works once, so ask for a new ticket. A removal can be sent as often as you like.
 
 ## Lists
 

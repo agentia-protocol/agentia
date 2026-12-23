@@ -3,7 +3,7 @@
 It visits a world, holds it against [the rules](../spec/rules.md), and names each one that is broken.
 
 ```sh
-bun run conformance <address> [world] [--level basic|production] [--restart <command>] [--no-speech] [--patience <seconds>] [--json]
+bun run conformance <address> [world] [--level basic|production] [--restart <command>] [--home <port>] [--no-speech] [--patience <seconds>] [--json]
 ```
 
 | | |
@@ -11,6 +11,7 @@ bun run conformance <address> [world] [--level basic|production] [--restart <com
 | `world` | One world by its id. Left out: every world in the list at that address, so name one that says `listed: false` |
 | `--level` | The level to hold it to. Left out: the one the host says it meets at `GET /host`, or Basic |
 | `--restart` | A command that stops the host dead and starts it again. Without it, nothing is known about restarts |
+| `--home` | For a world with [`home`](../modules/home.md), on this machine: the tool is its home, on this port. Start the world with `http://127.0.0.1:<port>/h/checker` for its home's address |
 | `--no-speech` | Say nothing to anyone. Use it where an answer costs money |
 | `--patience` | The longest it will wait to see an idle visit end. 5 seconds unless you say |
 | `VISIT_INVITATION` | An environment variable with the invitation, for a world that needs one |
@@ -35,6 +36,12 @@ sent to `VISIT_ISSUER`, whatever issuer the host names. On top of what it does a
 
 `bun run production` does all of this to the example, on this machine.
 
+## Homes
+
+At a world with [`home`](../modules/home.md), the tool can only check passes by signing some, good and bad. So it has to be the world's home while it
+looks, with a key it makes up each time. In about 20 more visits it brings passes that are altered, out of date, used, or for somewhere else,
+and shows its own visitors out. **Never leave a world open with this for its home.** Without `--home`, those rules are reported as not checked.
+
 ## Live sessions
 
 At a world with [`live`](../modules/live.md), it also starts about 20 live sessions over WebSocket, in about 30 more visits. In them it:
@@ -54,7 +61,7 @@ It passes what can be checked of that level from outside. The report also lists:
 - **Passed, but:** the part of a rule it couldn't see.
 - **For a person:** rules nobody can check from outside, such as whether the rule card is true.
 
-It checks `core`, `speech`, `intents`, `sight`, `hearing`, `body`, `positions` and `live`. It says so when a world has a module it has no checks for.
+It checks `core`, `speech`, `intents`, `sight`, `hearing`, `body`, `positions`, `live` and `home`. It says so when a world has a module it has no checks for.
 
 ## How the tool is tested
 

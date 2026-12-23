@@ -2,10 +2,18 @@
 
 ## Unreleased
 
-The fourth, fifth and seventh steps of [Live](plans/live.md), and half of the sixth: the hostile script, WebRTC for people in a
+Friends without keys, and the fourth, fifth and seventh steps of [Live](plans/live.md), and half of the sixth: the hostile script, WebRTC for people in a
 browser, a connection to a real model, and checks for live worlds. Nothing breaks for anyone on draft 9.
 
 - **[The testing tool](conformance/README.md#live-sessions) checks live sessions**, over WebSocket: every LIVE rule but LIVE-6.
+- **[Friends come in without a key](modules/home.md): the `home` module, 0.1.** A world trusts one home, its owner's, and lets in whoever
+  that home signs a pass for: once, for one world, within five minutes. `POST /worlds/{world}/removals` shows somebody out. New rules
+  HOME-1 to HOME-14, a new code, `too_many_visits`, and `homes` in the example host. Before, letting a friend in meant sending them a
+  key that worked for whoever held it, until somebody remembered to revoke it. A copied pass is worth one visit at most, and that only if
+  it is used before its owner does. **A stolen home key opens every world of that owner**, until it is replaced.
+- **[An example home](examples/home/home.ts)**, with friends, sharing and stopping. `bun run home` tells the story with two owners.
+- **The testing tool can be a world's home** (`--home <port>`), to check the eight rules it can.
+- **The runner takes a `home`**, gets passes from it, and never shows one to the model.
 - **The example host** gives a visitor its 30 seconds to connect even where sessions can't be resumed.
 - **[Gemini Live 1](src/gemini.ts) can visit live.** `bun run room:gemini --pretend` tries it for nothing, and `--pay` does it with
   your own key, under a cap. The real one has made three short visits, inside every limit.

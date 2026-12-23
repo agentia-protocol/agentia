@@ -2,13 +2,14 @@
 import { discover, HttpConnection } from '../src/client.ts';
 import type { Service, World } from '../src/types.ts';
 import { checks as basic } from './checks.ts';
+import { checks as home } from './home.ts';
 import { checks as live } from './live.ts';
 import { checks as production } from './production.ts';
 import { rules, type Rule } from './rules.ts';
 import { Broken, Skip, Tester, type Options } from './tester.ts';
 
 export interface Result { rule: Rule; outcome: 'passed' | 'failed' | 'not_checked'; note?: string }
-export const checks = { ...basic, ...live, ...production };
+export const checks = { ...basic, ...live, ...home, ...production };
 export interface Report { world: World; level: Rule['level']; results: Result[]; review: Rule[]; unknownModules: string[] }
 
 /** Nothing else can be checked without this one. */
@@ -32,7 +33,7 @@ export async function examine(root: string, id: string, options: Options & { onl
   const mine = rules.filter((r) => r.by === 'Tool' && has(r)).sort((a, b) => last(a) - last(b));
   for (const rule of mine) {
     if (options.only && !options.only.includes(rule.id)) continue;
-    if (locked && !['WORLD-1', 'WORLD-2', 'WORLD-6', 'WORLD-9', 'CONNECT-1', 'CONNECT-5', 'RELY-1', 'SECURE-1', 'SECURE-2', 'SECURE-5', 'SECURE-6', 'SECURE-10', 'SCALE-3', 'PRIVACY-1', 'STABLE-1'].includes(rule.id)) { results.push({ rule, outcome: 'not_checked', note: 'it takes an invitation to get in' }); continue; }
+    if (locked && !(rule.module === 'home' && options.home) && !['WORLD-1', 'WORLD-2', 'WORLD-6', 'WORLD-9', 'CONNECT-1', 'CONNECT-5', 'RELY-1', 'SECURE-1', 'SECURE-2', 'SECURE-5', 'SECURE-6', 'SECURE-10', 'SCALE-3', 'PRIVACY-1', 'STABLE-1'].includes(rule.id)) { results.push({ rule, outcome: 'not_checked', note: 'it takes an invitation to get in' }); continue; }
     try {
       const note = await checks[rule.id]!(t); results.push({ rule, outcome: 'passed', ...(note ? { note } : {}) });
     } catch (e) {

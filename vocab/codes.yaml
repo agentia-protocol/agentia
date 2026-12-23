@@ -11,6 +11,7 @@ idempotency_conflict: { means: "The same Idempotency-Key came with a different b
 visit_active: { means: "The visit is still going, so there is no recap yet", at: call }
 visit_ended: { means: "The visit is over", at: call }
 rate_limited: { means: "Over a limit. Wait and try again", at: call }
+too_many_visits: { means: "This owner has as many visits going on here as their pass allows", at: call }
 world_full: { means: "No room for another visitor", at: call }
 world_closed: { means: "The world is not open now", at: call }
 busy: { means: "The host couldn't get to it", at: call }

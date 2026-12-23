@@ -97,7 +97,7 @@ for (const { at, method, op } of operations) {
     check(!!r.headers?.['X-Request-Id'], `${at} ${code} has no X-Request-Id`);
     if (code === '201' && !path201Exempt(at)) check(!!r.headers.Location, `${at} creates something and doesn't say where`);
   }
-  if (method === 'post' && op.requestBody && !at.endsWith('/live-sessions')) check(JSON.stringify(op.parameters ?? []).includes('IdempotencyKey'), `${at} can't be retried safely`);
+  if (method === 'post' && op.requestBody && !/\/(live-sessions|removals)$/.test(at)) check(JSON.stringify(op.parameters ?? []).includes('IdempotencyKey'), `${at} can't be retried safely`);
 }
 // a ticket and a key are shown once and never read again, so they have no address
 function path201Exempt(at: string) { return at.endsWith('/live-tickets') || at.endsWith('/keys'); }
@@ -106,7 +106,8 @@ const names = (node: unknown, at: string) => {
   if (!node || typeof node !== 'object') return;
   const n = node as Record<string, any>;
   if (n.properties && (n.type === 'object' || n.required)) for (const [k, v] of Object.entries(n.properties as Record<string, any>)) {
-    check(/^[a-z][a-zA-Z0-9]*$/.test(k), `${at}: ${k} isn't camelCase`);
+    // (client_id is the JWT standards' name)
+    check(/^[a-z][a-zA-Z0-9]*$/.test(k) || k === 'client_id', `${at}: ${k} isn't camelCase`);
     const time = JSON.stringify(v ?? '').includes('Timestamp') || v?.format === 'date-time';
     if (time) check(k.endsWith('At'), `${at}: ${k} is a time, so its name should end in At`);
   }

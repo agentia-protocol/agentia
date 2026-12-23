@@ -1,7 +1,9 @@
 /** Tests the testing tool: it must catch a host that breaks each rule, and pass worlds that are odd and correct. */
 import { expect, test } from 'bun:test';
+import { decodeJwt, decodeProtectedHeader } from 'jose';
 import { examine } from '../conformance/examine.ts';
 import { checks as basic } from '../conformance/checks.ts';
+import { checks as home, openTestHome } from '../conformance/home.ts';
 import { checks as live } from '../conformance/live.ts';
 import { rules } from '../conformance/rules.ts';
 import { HttpConnection } from '../src/client.ts';
@@ -20,7 +22,7 @@ const INVITATION = 'inv_for_testing_only_0123456789';
 /** A world that isn't in the list, and one that knows who comes back. */
 const HIDDEN = { id: 'w_8Jt2mQvX4bNc7RzKpL0dYs', listed: false }; const KEEPS = { ruleCard: { ...ferryLanding().world.ruleCard, retention: 'record' } };
 type Next = (c: Call) => Reply;
-interface Break { rule: string; how: string; night?: boolean; /** In the reading room, which has senses. */ library?: boolean; /** In the radio room, which has positions. */ radio?: boolean; world?: Partial<Game['world']>; options?: Options; call?: () => (c: Call, next: Next, id: string) => Reply; follow?: (real: Host) => Hosting['follow']; /** Changes the radio room's live sessions. */ live?: (real: LiveSessions) => Partial<LiveSessions>; host?: HostOptions }
+interface Break { rule: string; how: string; night?: boolean; /** In the reading room, which has senses. */ library?: boolean; /** In the radio room, which has positions. */ radio?: boolean; /** With a home, which the tool is. */ home?: boolean; world?: Partial<Game['world']>; options?: Options; call?: () => (c: Call, next: Next, id: string) => Reply; follow?: (real: Host) => Hosting['follow']; /** Changes the radio room's live sessions. */ live?: (real: LiveSessions) => Partial<LiveSessions>; host?: HostOptions }
 const no = (code: string, id: string) => problem(new CallError(code), id);
 /** Changes the body of a good answer. */
 const edit = (operations: string[], change: (body: any, c: Call) => void) => () => (c: Call, next: Next) => {
@@ -39,6 +41,13 @@ const says = (change: (m: FromWorld) => FromWorld | FromWorld[] | undefined) => 
 const hears = (change: (m: any) => any, back: (m: FromWorld) => FromWorld = (m) => m) => (real: LiveSessions): Partial<LiveSessions> => ({ connect: (channel, first) => { const to = (d: string | Uint8Array) => (typeof d === 'string' ? JSON.stringify(change(JSON.parse(d))) : d); const l = real.connect({ ...channel, send: (m) => channel.send(back(m)) }, to(first)); return l && { ...l, receive: (d) => l.receive(to(d)) }; } });
 /** Sends a megabyte a second beside the sound, so that whoever stops reading is soon behind, however much the connection holds. */
 const heavy = (channel: Channel, change: Partial<Channel>): Channel => { const to = { ...channel, ...change }; return { ...to, media: (kind, at, bytes) => { to.media(kind, at, bytes); if (kind === 'sound') to.media('picture', at, new Uint8Array(20_000)); } }; };
+/** Takes a pass that was refused, if this is what was wrong with it. */
+const believes = (when: (c: Record<string, any>, typ?: string) => boolean): Break['call'] => () => (c, next) => {
+  if (c.principal || c.operation !== 'createVisit' || c.credential?.split('.').length !== 3) return next(c); const p = decodeJwt(c.credential) as Record<string, any>; if (!when(p, decodeProtectedHeader(c.credential).typ)) return next(c);
+  return next({ ...c, principal: { issuer: p.iss, subject: p.sub, clientId: p.client_id, scopes: [p.scope], invited: true, pass: { id: p.jti, givenAt: Date.now(), owner: p.owner, character: p.character, limits: { atOnce: p.limits?.atOnce, visitMinutes: p.limits?.visitMinutes } } } });
+};
+/** Changes what the host makes of a good pass. */
+const reads = (change: (p: NonNullable<Call['principal']>, c: Call) => void, operation = 'createVisit'): Break['call'] => () => (c, next) => { if (!c.principal?.pass || c.operation !== operation) return next(c); const principal = structuredClone(c.principal); const call = { ...c, principal }; change(principal, call); return next(call); };
 const breaks: Break[] = [
   { rule: 'WORLD-1', how: 'leaves the world out of its list', call: edit(['listWorlds'], (b) => { b.items = []; }) },
   { rule: 'WORLD-2', how: "doesn't say who may arrive", call: edit(['getWorld'], (b) => { delete b.access; }) },
@@ -143,24 +152,42 @@ const breaks: Break[] = [
   { rule: 'LIVE-9', how: 'goes on past its end', radio: true, call: edit(['createLiveSession'], (b) => { b.limits.maxSeconds = 2; }), live: says((m) => (m.type === 'connected' ? { ...m, remainingSeconds: 2 } : m)), options: { patienceSeconds: 2 } },
   { rule: 'LIVE-10', how: 'takes any number of messages', radio: true, host: { live: { messagesPerSecond: 1e9 } } },
   { rule: 'LIVE-10', how: 'ends everybody together', radio: true, live: (real) => { const all = new Set<Channel>(); return { connect: (channel, first) => { all.add(channel); return real.connect({ ...channel, send: (m) => { channel.send(m); if (m.type === 'ended' && m.reason === 'flooded') for (const c of all) c.close(); } }, first); } }; } },
+  { rule: 'HOME-1', how: 'has a home, and lets in only by invitation', home: true, world: { access: 'invitation' }, call: reads((p) => { p.invited = false; }) },
+  { rule: 'HOME-1', how: 'goes by the name they gave', home: true, call: reads((p, c) => { p.pass!.character!.name = (c.body as any).character.name; }) },
+  { rule: 'HOME-1', how: "doesn't vouch for a friend", home: true, call: edit(['getScene', 'listEvents'], (b) => { for (const x of [...(b.beings ?? []), ...(b.items ?? []).map((e: any) => e.source)]) if (x.owner) x.ownerVerified = false; }) },
+  { rule: 'HOME-2', how: 'checks no signature', home: true, call: believes((c) => c.aud.endsWith('/landing') && c.iss.endsWith('/checker')) }, { rule: 'HOME-2', how: 'takes a token of any type', home: true, call: believes((_, typ) => typ === 'JWT') },
+  { rule: 'HOME-2', how: "takes anybody's home for its own", home: true, call: believes((c) => !c.iss.endsWith('/checker')) },
+  { rule: 'HOME-3', how: 'takes a pass for another world', home: true, call: believes((c) => c.aud.endsWith('/landing-2')) }, { rule: 'HOME-3', how: 'takes a pass for the whole host', home: true, call: believes((c) => c.aud.endsWith('/v1')) },
+  { rule: 'HOME-4', how: 'takes a pass that has run out', home: true, call: believes((c) => c.exp < Date.now() / 1000) }, { rule: 'HOME-4', how: 'takes a pass from the future', home: true, call: believes((c) => c.iat > Date.now() / 1000 + 30) },
+  { rule: 'HOME-4', how: 'takes a pass that lasts an hour', home: true, call: believes((c) => c.exp - c.iat > 3000) }, { rule: 'HOME-4', how: "takes a pass that doesn't say when", home: true, call: believes((c) => c.iat === undefined) },
+  { rule: 'HOME-5', how: 'lets somebody in who may only remove', home: true, call: reads((p) => { p.scopes = ['visits:create']; p.pass!.character ??= { id: 'x', name: 'X' }; }) }, { rule: 'HOME-5', how: 'removes with a pass for arriving', home: true, call: reads((p) => { p.scopes = ['visits:end']; }, 'createRemoval') },
+  { rule: 'HOME-5', how: "lets a pass read somebody's visit", home: true, call: reads((p) => { delete p.pass; p.scopes = ['visits:read']; }, 'getVisit') },
+  { rule: 'HOME-6', how: 'says removed, and does nothing', home: true, call: () => (c, next, id) => (c.operation === 'createRemoval' ? { status: 200, requestId: id, body: { ...(c.body as object), endedVisits: 2 } } : next(c)) },
+  { rule: 'HOME-6', how: 'shows everybody out', home: true, call: () => { const all: Call[] = []; return (c, next) => { const r = next(c); if (c.operation === 'createVisit' && r.status === 201) all.push({ operation: 'endVisit', world: c.world!, visit: r.body.visit.id, credential: r.body.accessToken }); if (c.operation === 'createRemoval') all.forEach(next); return r; }; } },
+  { rule: 'HOME-6', how: 'still takes passes from before', home: true, call: reads((p) => { p.pass!.givenAt = Date.now() + 1; }) }, { rule: 'HOME-6', how: 'never lets them back', home: true, call: () => { const out = new Set<string>(); return (c, next, id) => { if (c.operation === 'createRemoval') out.add((c.body as any).subject); return c.operation === 'createVisit' && out.has(c.principal?.subject ?? '') ? no('unauthorized', id) : next(c); }; } },
+  { rule: 'HOME-7', how: 'takes a pass twice', home: true, call: reads((p) => { p.pass!.id = crypto.randomUUID(); }) }, { rule: 'HOME-7', how: 'loses a visit whose answer was lost', home: true, call: () => (c, next) => { const { idempotencyKey: _, ...rest } = c; return next(rest); } },
+  { rule: 'HOME-7', how: "doesn't count a pass that came with a repeat", home: true, call: () => { const seen = new Set<string>(); return (c, next) => { const again = c.idempotencyKey !== undefined && seen.has(c.idempotencyKey); if (c.idempotencyKey) seen.add(c.idempotencyKey); return next(again && c.principal?.pass ? { ...c, principal: { ...c.principal, pass: { ...c.principal.pass, id: crypto.randomUUID() } } } : c); }; } },
+  { rule: 'HOME-8', how: "doesn't count who is inside", home: true, call: reads((p) => { delete p.pass!.limits!.atOnce; }) }, { rule: 'HOME-8', how: "doesn't say when time is up", home: true, call: reads((p) => { delete p.pass!.limits!.visitMinutes; }) },
+  { rule: 'HOME-8', how: "takes no notice of a limit it doesn't know", home: true, call: believes((c) => Object.keys(c.limits ?? {}).some((k) => k.includes('/'))) }, { rule: 'HOME-8', how: 'counts visits that are over', home: true, call: () => { let n = 0; return (c, next, id) => { if (c.operation !== 'createVisit') return next(c); if (n && c.principal?.pass) return no('too_many_visits', id); const r = next(c); n += Number(r.status === 201); return r; }; } },
   { rule: 'INTENTS-2', how: "doesn't stop", call: () => (c, next) => next(c.operation === 'stopAction' ? { ...c, operation: 'getAction' } : c) },
 ];
 
 const radio = (world: Partial<Game['world']> = {}) => { const r = radioRoom({ pace: 0.05 }); Object.assign(r.world, world); return r; };
-async function on<T>(b: Omit<Break, 'rule' | 'how'>, then: (url: string, world: string) => Promise<T>): Promise<T> {
+async function on<T>(b: Omit<Break, 'rule' | 'how'>, then: (url: string, world: string, options?: Options) => Promise<T>): Promise<T> {
+  const mine = b.home ? await openTestHome() : undefined; if (mine) b = { ...b, world: { modules: { ...ferryLanding().world.modules, home: { version: '0.1' } }, ...b.world }, host: { ...b.host, homes: { landing: mine.address } }, options: { ...b.options, home: mine } };
   const game = b.radio ? radio(b.world) : b.library ? readingRoom() : (b.night ? nightLanding : ferryLanding)({ pace: 0.05, ...(b.world ? { world: b.world } : {}) }); const real = new Host([game], { invitations: { [INVITATION]: 'Somebody' }, log: () => {}, ...b.host }); const call = b.call?.();
   if (b.live) Object.assign(real.live!, b.live(Object.assign(Object.create(real.live!), { connect: real.live!.connect.bind(real.live!) })));
-  const s = serve({ service: real.service, ...(real.live ? { live: real.live } : {}), tick: () => real.tick(), follow: b.follow?.(real) ?? real.follow.bind(real), call: (c, id = 'req_none') => (call ? { ...call(c, (x) => real.call(x, id), id), requestId: id } : real.call(c, id)) }, { tickMs: 10 });
-  try { return await then(s.url, game.world.id); } finally { await s.stop(); }
+  const s = serve({ service: real.service, homes: real.homes, ...(real.live ? { live: real.live } : {}), tick: () => real.tick(), follow: b.follow?.(real) ?? real.follow.bind(real), call: (c, id = 'req_none') => (call ? { ...call(c, (x) => real.call(x, id), id), requestId: id } : real.call(c, id)) }, { tickMs: 10 });
+  try { return await then(s.url, game.world.id, b.options); } finally { await s.stop(); await mine?.stop(); }
 }
 
 test('every rule the tool checks has a check, and a host that breaks it', () => {
-  const checks = { ...basic, ...live }; const tool = rules.filter((r) => r.by === 'Tool' && r.level === 'basic').map((r) => r.id).sort();
+  const checks = { ...basic, ...live, ...home }; const tool = rules.filter((r) => r.by === 'Tool' && r.level === 'basic').map((r) => r.id).sort();
   expect(Object.keys(checks).sort()).toEqual(tool);
   expect([...new Set([...breaks.map((b) => b.rule), 'CONNECT-1'])].sort()).toEqual(tool);
 });
 for (const b of breaks) test.concurrent(`${b.rule}: catches a host that ${b.how}`, async () => {
-  const { results } = await on(b, (url, w) => examine(url, w, { ...b.options, only: [b.rule] }));
+  const { results } = await on(b, (url, w, options) => examine(url, w, { ...options, only: [b.rule] }));
   if (process.env.SHOW) console.log(`${b.rule} | ${b.how} | ${results[0]!.note}`);
   expect(results.map((r) => `${r.rule.id} ${r.outcome}`)).toEqual([`${b.rule} failed`]);
   // it has to be the check that says so, and not something falling over
@@ -176,11 +203,12 @@ const odd: [string, Omit<Break, 'rule' | 'how'>][] = [
   ['the landing', {}], ['the landing at night', { night: true }], ['the reading room', { library: true }], ['the radio room', { radio: true }], ['the radio room, with live sessions of 6 seconds', { radio: true, host: { live: { maxSeconds: 6, warningSeconds: 1 } }, options: { patienceSeconds: 6 } }], ['the radio room, with room for one', { radio: true, world: { maxVisitors: 1 } }], ['the radio room, where sessions are not resumed', { radio: true, host: { live: { resumeSeconds: 0 } } }], ['a world by invitation', { world: { access: 'invitation' }, options: { invitation: INVITATION } }], ['a world with only core', { world: { modules: { core } } }],
   ['a world that takes no try', { world: { modules: { core, intents: { version: '0.2', kinds: ['look', 'keep'] } } } }], ['a world with room for one', { world: { maxVisitors: 1 } }], ['a world that ends idle visits in 2 seconds', { world: { idleTimeoutSeconds: 2 } }], ['a world with short visits', { world: { maxVisitSeconds: 30 } }],
   ['a world by invitation, from outside', { world: { access: 'invitation' } }], ['a world that is closed', { world: { open: false } }],
-  ["a world that isn't listed", { world: HIDDEN }], ['a world that knows who comes back', { world: KEEPS }], ['a world that knows who comes back, with an invitation', { world: KEEPS, options: { invitation: INVITATION } }],
+  ['a world with a home', { home: true }], ['a world by invitation, with a home', { home: true, world: { access: 'invitation' } }], ["a world that isn't listed", { world: HIDDEN }], ['a world that knows who comes back', { world: KEEPS }], ['a world that knows who comes back, with an invitation', { world: KEEPS, options: { invitation: INVITATION } }],
 ];
 for (const [name, b] of odd) test.concurrent(`finds nothing wrong with ${name}`, async () => {
-  const { results } = await on(b, (url, w) => examine(url, w, b.options));
+  const { results } = await on(b, (url, w, options) => examine(url, w, options));
   expect(results.filter((r) => r.outcome === 'failed').map((r) => `${r.rule.id}: ${r.note}`)).toEqual([]);
+  if (b.home) expect(results.filter((r) => r.rule.module === 'home').map((r) => r.outcome)).toEqual(Array(8).fill('passed'));
 }, 120_000);
 
 test('the reading room: what a visitor senses follows from the body it came with', async () => {

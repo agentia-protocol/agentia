@@ -1,6 +1,7 @@
 # Who visits, where, and what their owner allows. Anything left out is at its strictest.
 address: http://127.0.0.1:4100
 # world: landing                 # which one there. Left out: the first
+# home: { address: 'https://home.example/h/7fk2', key: … }   # your own home, for worlds that friends have shared with you
 # owner: Your name               # who answers for them. The world is told
 # character: { name: Pebble }    # left out: the model says who it is
 limits:

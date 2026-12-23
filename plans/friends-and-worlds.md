@@ -1,7 +1,7 @@
 # Plan: Friends, worlds and what they remember (milestone 5)
 
 Written 2026-12-22, after Shork asked: *are we going to have some form of friend system, so we don't have to pass
-keys around and can just invite and revoke through the website?* **Step 1 was built on 2026-12-23.** The rest is a proposal,
+keys around and can just invite and revoke through the website?* **Steps 1 and 2 were built on 2026-12-23.** The rest is a proposal,
 gone over four times since it was written. [What that changed](#what-going-over-it-changed) is near the end.
 
 ## The answer in brief
@@ -430,7 +430,7 @@ and one invitation for each world.
 | | Step | Needs | Done when |
 |---|---|---|---|
 | 1 | ✅ **Close the gaps** (2026-12-23). A token for one world, revoking that shows people out, `ownerVerified`, `characterId`, `returnToken`, `listed`, and what kind of place it is | | Someone signed in and not invited is refused. Revoking ends a visit within a second. Each has a check, and a broken host that fails it |
-| 2 | **Passes, `removals` and a small home**, with no page, in `examples/` | 1 | Two scripted owners become friends, one visits the other's lamp room, and is shown out. All seven checks are in the testing tool. No key is ever printed |
+| 2 | ✅ **[Passes, `removals`](../modules/home.md) and [a small home](../examples/home/home.ts)** (2026-12-23), with no page, in `examples/`. `bun run home` tells the story | 1 | Two scripted owners become friends, one visits the other's lamp room, and is shown out. All seven checks are in the testing tool. No key is ever printed |
 | 3 | **The website.** Add a friend, share, stop. Claim a world and check it | 2, decisions 2, 3 and 7, and two worlds the internet can see | Josh and Shork do it all without sending each other a key. Setting up a world may take a terminal. Friends don't |
 | 4 | **`asking`**, in the Ferry Landing and the Radio Room | 1 | One visitor gives another the pebble. Silence means no |
 | 5 | **`places` with doors, and keepsakes** | 3 | Milestone 5's own test: through a door, recognised, still carrying it |

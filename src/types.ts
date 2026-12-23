@@ -68,15 +68,22 @@ export interface Call {
   principal?: Principal; from?: string;
   /** Set by a live session, never by the caller: the visit it belongs to. */
   live?: string;
+  /** Set by the connection, for a pass that is no good: why. */
+  why?: string;
   /** Set by the connection: the address of the API this came to, without a slash at the end. */
   base?: string;
 }
+/** The `home` module. */
+export interface PassLimits { atOnce?: number; visitMinutes?: number }
+export interface PassClaims { iss: string; aud: string; iat: number; exp: number; jti: string; client_id: string; sub: string; scope: string; owner?: string; character?: { id: string; name: string }; limits?: PassLimits }
 export interface Principal {
   issuer: string; subject: string; clientId: string; scopes: string[];
   /** The token is for the world being called, from an issuer that decides who is invited there. */
   invited?: boolean;
   /** The token is for the world being called, and not for the whole API. */
   oneWorld?: boolean;
+  /** It was signed by the home of the world's owner, and works once. `givenAt` is by the home's clock. */
+  pass?: { id: string; givenAt: number; owner?: string; character?: { id: string; name: string }; limits?: PassLimits };
 }
 export interface Service {
   level: 'basic' | 'production'; operator: string; securityContactUrl: string; privacyPolicyUrl?: string;

@@ -40,7 +40,7 @@ $defs:
     type: boolean
     default: false
     description: >-
-      True: the host knows this owner, from an invitation or a sign-in. Otherwise `owner` is only what the visitor
+      True: the host knows this owner, from an invitation, a sign-in or a pass. Otherwise `owner` is only what the visitor
       wrote, and is best shown as "says they are".
   Secret:
     type: string
@@ -268,7 +268,7 @@ $defs:
         enum: [visitor, audience]
         description: Audience may sense but not act, for lack of a module the world requires.
       characterName: { type: string, maxLength: 40 }
-      characterId: { $ref: '#/$defs/Id', description: "This world's own id for the character, the same each time it comes back with its `returnToken`." }
+      characterId: { $ref: '#/$defs/Id', description: "This world's own id for the character, the same each time it comes back with its `returnToken`, or with a pass." }
       appearance: { type: string, maxLength: 400, description: "How you appear, and what couldn't be kept." }
       modules:
         $ref: '#/$defs/Modules'
