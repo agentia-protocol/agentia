@@ -5,7 +5,7 @@ import { faults } from '../src/schemas.ts';
 import { unpack, type FromWorld, type LiveSession, type LiveSessionRequest, type Media } from '../src/live.ts';
 import type { Event, Reply } from '../src/types.ts';
 import type { Check } from './checks.ts';
-import { longKey, say, Skip, type Arrival, type Me, type Tester } from './tester.ts';
+import { letters, longKey, say, Skip, type Arrival, type Me, type Tester } from './tester.ts';
 
 type Request = Partial<LiveSessionRequest>;
 type Of<T extends FromWorld['type']> = Extract<FromWorld, { type: T }>;
@@ -21,7 +21,6 @@ const STALL_SECONDS = 10;
 /** Sessions shorter than this end before a check that takes its time is done. */
 const LONG_ENOUGH = STALL_SECONDS + 5;
 const until = async (ok: () => unknown, seconds = 4) => { for (const t = performance.now(); !ok() && performance.now() - t < seconds * 1000;) await Bun.sleep(10); return !!ok(); };
-const words = () => [...crypto.getRandomValues(new Uint8Array(6))].map((b) => 'abcdefghijklmnopqrstuvwxyz'[b % 26]).join('');
 
 // --- connections
 function line(t: Tester, send: (m: string) => void, end: () => void): Line & { take(data: string | Uint8Array): void } {
@@ -171,7 +170,7 @@ export const checks: Record<string, Check> = {
     const heard = l.media.filter((m) => m.kind === 'sound'); if (!s.audioTracks?.length) return 'no sound was agreed, so there was no telling what it leaves out'; if (!heard.some((m, i) => i && m.at - heard[i - 1]!.at > 100)) return `after ${STALL_SECONDS} seconds without reading, it had left out no sound. Something on the way may have kept it`;
   },
   async 'LIVE-8'(t: Tester) {
-    const name = `Checker ${words()}`; const a = await comes(t, { character: { name } }); const b = await another(t); if (!b) t.skip('there was no room for somebody to be shown it');
+    const name = `Checker ${letters(6)}`; const a = await comes(t, { character: { name } }); const b = await another(t); if (!b) t.skip('there was no room for somebody to be shown it');
     const shown = async () => (await t.scene(b.me)).beings?.find((x) => x.name === name); if (!await shown()) t.skip("the two visitors aren't shown each other"); t.expect(!(await shown())!.listening, 'somebody who is not live is shown as listening');
     const { s } = await open(t, a.me); t.expect((await shown())?.listening?.listener === 'person', `a person who listens live is shown as ${(await shown())?.listening?.listener ?? 'nobody who listens'}`);
     let now = s; if ((t.world.ruleCard.live as { modelsMayListen?: boolean } | undefined)?.modelsMayListen) { now = (await open(t, a.me, { listening: { listener: 'model', provider: 'Checker' } })).s; const how = (await shown())?.listening; t.expect(how?.listener === 'model' && how.provider === 'Checker', `a model of Checker that listens live is shown as ${how ? `${how.listener}${how.provider ? ` of ${how.provider}` : ''}` : 'nobody who listens'}`); }

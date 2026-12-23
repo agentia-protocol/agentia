@@ -4,17 +4,16 @@ import { isDeepStrictEqual } from 'node:util';
 import { operations } from '../src/schemas.ts';
 import type { AuditRecord, Reply } from '../src/types.ts';
 import type { Check } from './checks.ts';
-import { longKey, NoToken, say, type Me, type Tester } from './tester.ts';
+import { letters, longKey, NoToken, say, type Me, type Tester } from './tester.ts';
 
 const SCOPES = ['visits:create', 'visits:read', 'visits:end', 'records:read', 'records:erase', 'invitations:read', 'invitations:write', 'audit:read'];
-const letters = () => [...crypto.getRandomValues(new Uint8Array(8))].map((b) => 'abcdefghijklmnopqrstuvwxyz'[b % 26]).join('');
 const promises = (t: Tester) => t.service ?? t.expect(false, "GET /host doesn't say what this host promises") as never;
 const local = (u: string) => ['127.0.0.1', 'localhost', '[::1]'].includes(new URL(u).hostname);
 const worldUrl = (t: Tester) => `${t.http.url}/worlds/${encodeURIComponent(t.world.id)}`;
 /** What the audit says about one visit, once it is there. */
 async function audited(t: Tester, about: { visitId?: string; invitationId?: string }): Promise<AuditRecord[]> { return t.all({ operation: 'listAuditRecords', credential: await t.token(['audit:read']), ...about }, 100); }
 const talks = (t: Tester) => !!t.world.modules.speech && t.options.speak !== false;
-const phrase = () => `The ${letters()} heron says ${letters()}`;
+const phrase = () => `The ${letters(8)} heron says ${letters(8)}`;
 
 export const checks: Record<string, Check> = {
   async 'RELY-1'(t: Tester) {
@@ -224,7 +223,7 @@ export const checks: Record<string, Check> = {
     t.expect(who('getVisitRecord').role === 'operator' && who('getVisitRecord').id, "the record of an operator's read doesn't say who it was");
   },
   async 'AUDIT-2'(t: Tester) {
-    const name = `Checker ${letters()}`; const words = phrase(); const a = await t.arrive({ character: { name, persona: words } }); const inv = await t.invite(await t.token(SCOPES));
+    const name = `Checker ${letters(8)}`; const words = phrase(); const a = await t.arrive({ character: { name, persona: words } }); const inv = await t.invite(await t.token(SCOPES));
     if (talks(t)) await t.act(a.me, { verb: 'say', arguments: { text: words } }); await t.act(a.me, { verb: 'unheard_of', arguments: { text: words } });
     const log = JSON.stringify([...(await audited(t, { visitId: a.me.visit })), ...(await audited(t, { invitationId: inv.id }))]);
     for (const [what, secret] of [["the visit's token", a.me.credential], ["the invitation's key", inv.key], ['what was said', words], ["the character's name", name]] as const) t.expect(!log.includes(secret), `the audit records hold ${what}`);
@@ -261,7 +260,7 @@ export const checks: Record<string, Check> = {
     }
   },
   async 'PRIVACY-3'(t: Tester) {
-    const witness = await t.arrive({ character: { name: 'Witness' } }); const name = `Checker ${letters()}`; const words = phrase(); const { me } = await t.arrive({ character: { name } });
+    const witness = await t.arrive({ character: { name: 'Witness' } }); const name = `Checker ${letters(8)}`; const words = phrase(); const { me } = await t.arrive({ character: { name } });
     // somebody who comes in later, hears it all, and has nothing to do with it
     const key = longKey(); const later = await t.tryArriving({ character: { name: 'Bystander' } }, key); const bystander: Me | undefined = later.status === 201 ? { visit: later.body.visit.id, credential: later.body.accessToken } : undefined;
     if (talks(t)) await t.act(me, { verb: 'say', arguments: { text: words } }); await t.act(witness.me, { verb: 'wave', target: me.visit }, longKey()); await t.scene(witness.me);

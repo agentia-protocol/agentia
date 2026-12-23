@@ -1,4 +1,5 @@
 /** What a check has to work with: calls whose every answer is held against the schemas, and visits that get tidied up. */
+import { randomInt } from 'node:crypto';
 import { HttpConnection, WebSocketConnection, type Connection } from '../src/client.ts';
 import type { TestHome } from './home.ts';
 import { faults, operations, vocabulary } from '../src/schemas.ts';
@@ -176,4 +177,6 @@ export class Tester {
 export const first = (w: string | string[]) => (Array.isArray(w) ? w[0]! : w);
 export const say = (r: Reply) => `${r.status}${r.body?.code ? ` ${r.body.code}` : ''}`;
 export const longKey = () => `check-${crypto.randomUUID()}`;
+/** A made-up word, for finding again what this run said. */
+export const letters = (n: number) => Array.from({ length: n }, () => 'abcdefghijklmnopqrstuvwxyz'[randomInt(26)]).join('');
 export const moduleOf = (verb: string) => vocabulary.verbs[verb]?.module;
