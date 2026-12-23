@@ -66,3 +66,31 @@ export const tools: Tool[] = [
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
   },
 ];
+
+/**
+ * A model that sees and hears as it happens gets three, and speaks for the rest. They have no `visit`: there is one, and it
+ * can't say another.
+ */
+export const liveTools: Tool[] = [
+  {
+    name: 'act', title: 'Do something',
+    description: 'Do one thing: a quick idea by its `item` number, or a `verb` listed with a `target`, or anything else you can think of as `text`, in worlds that take it. To talk, just talk.',
+    inputSchema: input({
+      item: { ...whole('core#MenuAction').properties.item, description: 'The number of a quick idea.' }, verb: { ...whole('core#Word'), description: 'One of the verbs listed there.' },
+      target: { type: 'string', maxLength: 100, description: 'With a verb: what or who, by the name you were shown. Left out: a verb for you alone.' }, text: { ...whole('intents#TryArguments').properties.text, description: 'What you try to do, not what you say.' },
+    }, []),
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+  },
+  {
+    name: 'target', title: 'Move',
+    description: 'Look at, reach for or go to somebody or something.',
+    inputSchema: input({ movement: { type: 'string', enum: ['look', 'reach', 'go'] }, target: { type: 'string', maxLength: 100, description: 'What or who, by the name you were shown.' } }),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+  },
+  {
+    name: 'leave', title: 'Leave',
+    description: 'End the visit.',
+    inputSchema: input({}),
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
+  },
+];

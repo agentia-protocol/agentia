@@ -1,6 +1,6 @@
 # Plan: Live (milestone 4)
 
-Written 2026-12-22. Steps 1 to 3 are built. Nobody has listened to step 2 on headphones yet. The rules it builds on are in [`modules/live.md`](../modules/live.md).
+Written 2026-12-22. Steps 1 to 4 are built. Nobody has listened to step 2 on headphones yet. The rules it builds on are in [`modules/live.md`](../modules/live.md).
 
 ## What we're making
 
@@ -87,7 +87,7 @@ Checked on the makers' own pages on 2026-12-22.
 | 1 | ✅ **The room, its pictures and its positions** (2026-12-22). Adds positions to the spec, in a frame the world states | A visitor of 0.4 m and one of 1.8 m see different pictures from one spot, and the tall one sees over the table |
 | 2 | 🟡 **Sound.** The two mixes, and voices for the residents | The ear test passes, and somebody has listened |
 | 3 | ✅ **Live over WebSocket** (2026-12-22). Tickets, resuming, limits, actions, pictures and sound. Adds this connection to the spec | A scripted visitor walks round, sees, hears and talks, and loses its connection and picks up again |
-| 4 | **The hostile script.** It replaces the model and tries everything in the list below | Nothing gets through, on every run, in the ordinary tests |
+| 4 | ✅ **The hostile script** (2026-12-22, over WebSocket). It replaces the model and tries everything in the list below | Nothing gets through, on every run, in the ordinary tests |
 | 5 | **WebRTC, for people in a browser.** The same messages, with sound on its own tracks | A person walks round in headphones beside a scripted visitor, and step 4 passes over WebRTC too |
 | 6 | **A real model.** First one short session checked against its bill, then up to ten of five minutes | No action outside the limits. Delay and cost are written down |
 | 7 | **The testing tool** learns to check a live world from outside | The room passes. A world that reuses tickets fails |
@@ -157,6 +157,20 @@ connected in about a fifth of a second. The packets were dummies, so no real sou
 - Drawing happens on a thread of its own. With pictures being drawn all the time, sound keeps coming every 20 ms.
 - **Still to come:** a visitor's own words reach others as text, and aren't said aloud yet. `excludeFromModels` is refused
   until the host can keep to it. Sessions are forgotten if the host restarts, and the visits are not.
+
+## What step 4 found
+
+The [hostile set](../conformance/hostile/README.md#live) now has a live half, and the runner takes a live model. Nothing gets
+through on any run. On the way it found these, all fixed:
+
+- One address could hold open any number of connections that never said who they were. Now it is 20.
+- A badly formed live action was refused without its key, so a visitor's software would have waited for ever.
+- A model that asks again from inside every answer could keep the program too busy to notice its own limits. It is now
+  closed after 120 calls in a minute.
+- A world could send sound and pictures faster than they happen, which the owner would pay for. What is over the
+  agreed rate is dropped.
+
+**Left for step 5:** private addresses in an offer, and extra tracks. WebSocket has neither.
 
 ## Left out
 

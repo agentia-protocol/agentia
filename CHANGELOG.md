@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+The fourth step of [Live](plans/live.md): the hostile script. The spec's messages don't change.
+
+- **[The hostile set](conformance/hostile/README.md#live) goes live, both ways:** a world that misuses a live visit, with a
+  script in place of the model, and a visitor that raids a live room.
+- **The runner takes a live model** (`Runner.live`), with three tools, a new cap on `dollars`, and the same limits as
+  before. Nothing real is connected to it yet.
+- **The example host** lets one address have 20 live connections open that haven't said who they are. A refused `action`
+  always comes back with its key.
+- **The visitor's software** checks every live message, gives up on a world that keeps hanging up, and never repeats a
+  live key. A model is also told which direction somebody spoke from.
+
 ## 1.0.0-draft.9 (2026-12-22)
 
 The second and third steps of [Live](plans/live.md): sound, and live sessions over WebSocket. **This breaks `live`**, which

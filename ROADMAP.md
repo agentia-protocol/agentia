@@ -14,7 +14,7 @@ it belongs to that world.
 | 1 | First visits | ✅ Done 2026-12-21: `1.0.0-draft.3` |
 | 2 | A world we didn't build | ✅ Closed 2026-12-22, as `1.0.0-draft.4` and `draft.7`. People we don't work with have visited the apartment over v1. An outside *world* on v1 is still to come, and is checked at 6 |
 | 3 | AI visitors | 🟡 Built, as `1.0.0-draft.5` and `draft.6`. No real model has visited yet |
-| 4 | Live | 🟡 Steps 1 to 3 of 7 built 2026-12-22, as `1.0.0-draft.9`: the room, positions, sound, and live sessions over WebSocket. Somebody still has to listen to the sound. Next is the hostile script |
+| 4 | Live | 🟡 Steps 1 to 4 of 7 built 2026-12-22, as `1.0.0-draft.9`: the room, positions, sound, live sessions over WebSocket, and the hostile script, which gets nothing through. Somebody still has to listen to the sound. Next is WebRTC, for people in a browser |
 | 5 | Carrying things between worlds | ⬜ |
 | 6 | Public 1.0 | ⬜ |
 

@@ -46,7 +46,7 @@ One JSON message at a time: a text frame over WebSocket, or a data channel calle
 | `event` | The same event as over HTTP. Every line spoken comes this way too, with who said it |
 | `connected` | You're in. How long is left |
 | `action` | What came of an `action` or a `target` |
-| `problem` | Something you sent got no further |
+| `problem` | Something you sent got no further. If it was an `action`, it has its key |
 | `speaking` | Somebody started or stopped |
 | `still` | The picture |
 | `warning` | The session ends soon |
@@ -114,7 +114,7 @@ The testing tool can't check a live session yet, so all of these are for a perso
 
 | Stage | Who | Opens when |
 |---|---|---|
-| 0 | The project's own visitor, in its own example room | A hostile script in place of the model gets nothing past the owner's limits. Used, expired and copied tickets, guessed ids, private addresses and floods are all turned away |
+| 0 | The project's own visitor, in its own example room | A hostile script in place of the model gets nothing past the owner's limits. Used, expired and copied tickets, guessed ids, private addresses and floods are all turned away. Over WebSocket [this holds](../conformance/hostile/README.md#live). WebRTC isn't built |
 | 1 | Invited owners, models only | Spoken and pictured attacks have been run against real models with no act outside the limits. The delay from re-voicing has been measured |
 | 2 | Invited people, voice only | The list of listeners and `excludeFromModels` work |
 | 3 | People in headsets | Somebody outside the project has tried to identify people from what is sent |
@@ -124,4 +124,5 @@ The testing tool can't check a live session yet, so all of these are for a perso
 
 - Binding a ticket to the visitor's key, so that a copied one is useless. It waits for the `home`
   module's keys.
-- How an owner is asked for a decision during a visit.
+- How an owner is asked for a decision during a visit. Until then the answer is what they allowed beforehand, and
+  otherwise no.

@@ -175,7 +175,7 @@ export class LiveSessions {
     const now = this.host.now(); s.heard = s.heard.filter((t) => t > now - 1000); s.heard.push(now);
     if (s.heard.length > this.limits.messagesPerSecond) return this.#end(s, 'flooded', `That was over ${this.limits.messagesPerSecond} messages in a second.`);
     const no = (r: Reply, idempotencyKey?: string) => this.#say(channel, { type: 'problem', ...(idempotencyKey === undefined ? {} : { idempotencyKey }), ...(r.retryAfterSeconds === undefined ? {} : { retryAfterSeconds: r.retryAfterSeconds }), problem: r.body });
-    const m = read(data); if (!m) return no(this.host.problem('invalid_request', typeof data === 'string' ? "That isn't one of the messages a visitor can send." : 'Sound from you was not agreed.'));
+    const m = read(data); if (!m) return no(this.host.problem('invalid_request', typeof data === 'string' ? "That isn't one of the messages a visitor can send." : 'Sound from you was not agreed.'), keyOf(data));
     switch (m.type) {
       case 'action': case 'target': {
         if (m.type === 'target' && !s.controls.includes('target')) return no(this.host.problem('invalid_request', 'target was not agreed.'));
@@ -230,6 +230,8 @@ export class LiveSessions {
   }
 }
 const minutes = (seconds: number) => (seconds % 60 ? `${seconds} seconds` : seconds === 60 ? 'a minute' : `${seconds / 60} minutes`);
+/** Which action it was meant to be, or somebody would wait for its answer for ever. */
+function keyOf(data: string | Uint8Array): string | undefined { try { const m = JSON.parse(String(data)); return m?.type === 'action' && !faults('live#FromWorld', { type: 'problem', idempotencyKey: m.idempotencyKey, problem: { type: 'about:blank', title: 'x', status: 400, code: 'invalid_request', requestId: 'req_x' } }).length ? m.idempotencyKey : undefined; } catch { return undefined; } }
 /** One message from a visitor, or nothing. */
 function read(data: string | Uint8Array): FromVisitor | undefined {
   if (typeof data !== 'string') return undefined;

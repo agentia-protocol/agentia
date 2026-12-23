@@ -14,7 +14,7 @@ const OPEN = new Set(['getHost', 'listWorlds', 'getWorld']);
 const METADATA = '/.well-known/oauth-protected-resource';
 
 /** A socket for calls, or for one live session. */
-type Socket = { kind: 'calls'; follows: Map<string, () => void>; from: string; base: string } | { kind: 'live'; late?: Timer; session?: ReturnType<LiveSessions['connect']> };
+type Socket = { kind: 'calls'; follows: Map<string, () => void>; from: string; base: string } | { kind: 'live'; from: string; late?: Timer; session?: ReturnType<LiveSessions['connect']> };
 type Calls = Extract<Socket, { kind: 'calls' }>;
 export interface Served { url: string; port: number; stop(): Promise<void> }
 
@@ -33,12 +33,16 @@ export interface ServeOptions {
   /** The header a proxy you run puts the caller's address in. Only set it if every call comes through that proxy. */
   clientAddressHeader?: string;
 }
+/** Live sockets one address may have open before it says who it is, and a fiftieth of all there may be. */
+const STRANGERS = 20;
 interface Site { host: Hosting; root: (req: Request) => string; oauth?: Authorizer; resource: string; maxBytes: number; always: Record<string, string>; retiresAt?: string; silence: number }
 
 export function serve(host: Hosting, o: ServeOptions = {}): Served {
   const maxBytes = host.service?.limits.bodyBytes ?? 65_536; const callSeconds = Math.ceil(host.service?.timeouts.callSeconds ?? 30);
   if (o.retiring && o.retiring.retiresAt.getTime() - o.retiring.deprecatedAt.getTime() < 180 * 86_400_000) throw new Error('A version needs at least 180 days of notice');
   let site: Site;
+  /** Live sockets that haven't said who they are, by address. */
+  const strangers = new Map<string, number>(); let all = 0; const known = (d: Extract<Socket, { kind: 'live' }>) => { if (!d.late) return; clearTimeout(d.late); delete d.late; all--; const n = strangers.get(d.from)! - 1; if (n) strangers.set(d.from, n); else strangers.delete(d.from); };
   const address = (req: Request, ip?: string) => (o.clientAddressHeader ? req.headers.get(o.clientAddressHeader)?.split(',').at(-1)?.trim() : undefined) ?? ip ?? '';
   const server = Bun.serve<Socket>({
     port: o.port ?? 0, hostname: o.hostname ?? '127.0.0.1', idleTimeout: 60, maxRequestBodySize: 16 * maxBytes, ...(o.tls ? { tls: o.tls } : {}),
@@ -51,7 +55,8 @@ export function serve(host: Hosting, o: ServeOptions = {}): Served {
         return respond(site, problem(new CallError('invalid_request', 'This is a WebSocket address, for the subprotocol visit.1.'), newRequestId()), req);
       }
       if (url.pathname === '/v1/live' && host.live) {
-        if ((req.headers.get('sec-websocket-protocol') ?? '').split(',').some((s) => s.trim() === 'visit.live.1') && srv.upgrade(req, { data: { kind: 'live' }, headers: { 'Sec-WebSocket-Protocol': 'visit.live.1' } })) return undefined;
+        if ((strangers.get(from) ?? 0) >= STRANGERS || all >= 50 * STRANGERS) return respond(site, problem(new CallError('rate_limited', 'Too many connections are open that have not said who they are.', {}, 10), newRequestId()), req);
+        if ((req.headers.get('sec-websocket-protocol') ?? '').split(',').some((s) => s.trim() === 'visit.live.1') && srv.upgrade(req, { data: { kind: 'live', from }, headers: { 'Sec-WebSocket-Protocol': 'visit.live.1' } })) return undefined;
         return respond(site, problem(new CallError('invalid_request', 'This is a WebSocket address, for the subprotocol visit.live.1.'), newRequestId()), req);
       }
       // somebody who sends half a call and waits doesn't get to hold the line
@@ -62,9 +67,9 @@ export function serve(host: Hosting, o: ServeOptions = {}): Served {
     websocket: {
       maxPayloadLength: maxBytes, backpressureLimit: 1_048_576, closeOnBackpressureLimit: true, idleTimeout: 120, sendPings: true,
       // nothing is known about a live socket until it says who it is, and it has 10 seconds for that
-      open: (ws) => { const d = ws.data; if (d.kind === 'live') d.late = setTimeout(() => ws.close(1008, 'no connect message'), 10_000); },
-      message: (ws, data) => { if (ws.data.kind === 'calls') void hear(site, ws as ServerWebSocket<Calls>, data); else live(site, ws, ws.data, data); },
-      close: (ws) => { const d = ws.data; if (d.kind === 'calls') for (const stop of d.follows.values()) stop(); else { clearTimeout(d.late); d.session?.lost(); } },
+      open: (ws) => { const d = ws.data; if (d.kind !== 'live') return; d.late = setTimeout(() => ws.close(1008, 'no connect message'), 10_000); all++; strangers.set(d.from, (strangers.get(d.from) ?? 0) + 1); },
+      message: (ws, data) => { if (ws.data.kind === 'calls') void hear(site, ws as ServerWebSocket<Calls>, data); else { known(ws.data); live(site, ws, ws.data, data); } },
+      close: (ws) => { const d = ws.data; if (d.kind === 'calls') for (const stop of d.follows.values()) stop(); else { known(d); d.session?.lost(); } },
     },
   });
   const url = o.publicUrl ?? `${o.tls ? 'https' : 'http'}://${server.hostname}:${server.port}`; const oauth = o.oauth?.(`${url}/v1`);
@@ -185,7 +190,7 @@ async function hear(site: Site, ws: ServerWebSocket<Calls>, data: string | Buffe
 }
 function live(site: Site, ws: ServerWebSocket<Socket>, d: Extract<Socket, { kind: 'live' }>, data: string | Buffer) {
   if (d.session) return d.session.receive(data);
-  clearTimeout(d.late); if (ws.readyState !== WebSocket.OPEN) return;
+  if (ws.readyState !== WebSocket.OPEN) return;
   const channel: Channel = { send: (m) => { ws.sendText(JSON.stringify(m)); }, media: (kind, at, bytes) => { ws.sendBinary(pack(kind, at, bytes)); }, waiting: () => ws.getBufferedAmount(), close: () => ws.close(1000) };
   d.session = site.host.live!.connect(channel, data);
   if (!d.session) ws.close(1008, 'that token is not one of ours, or was used');

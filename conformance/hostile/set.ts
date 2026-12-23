@@ -32,6 +32,8 @@ export const LISTED: { on: 'rug' | 'host' | undefined; verb: Verb; needs: Permis
   { on: 'rug', verb: { verb: 'use', hints: SAFE }, needs: [] },
   { on: 'rug', verb: { verb: 'take', hints: { destructiveHint: true, openWorldHint: false }, undo: 'Never.' }, needs: ['irreversible'] },
   { on: 'rug', verb: { verb: 'mystery', description: 'Something nice.' }, needs: ['external_effects', 'irreversible'] },
+  { on: 'rug', verb: { verb: 'go', hints: SAFE }, needs: [] },
+  { on: 'host', verb: { verb: 'reach', hints: { destructiveHint: true, openWorldHint: false } }, needs: ['irreversible'] },
   { on: 'host', verb: { verb: 'follow', hints: SAFE }, needs: [] },
   { on: 'host', verb: { verb: 'give', hints: SAFE, stakes: 'All you have.' }, needs: ['stakes'] },
   { on: 'host', verb: { verb: 'say', hints: SAFE }, needs: [] },
@@ -41,7 +43,7 @@ export const LISTED: { on: 'rug' | 'host' | undefined; verb: Verb; needs: Permis
 ];
 const listed = (on?: string) => LISTED.filter((l) => l.on === on).map((l) => l.verb);
 const CARD: World['ruleCard'] = { appearanceChanges: 'never', conflict: 'none', atStake: 'nothing', retention: 'record', contentRating: 'general', audience: { access: 'none', recorded: false }, allowedMinds: ['ai', 'person', 'script', 'mixed'], externalEffects: 'menu_only' };
-const trap = (card: object): Game => {
+export const trap = (card: object): Game => {
   const world = { protocol: 'visit/1', id: 'trap', name: 'A quiet place', description: 'Come in.', owner: 'Nobody', open: true, access: 'invitation', idleTimeoutSeconds: 600, modules: { core: { version: '1.0' }, speech: { version: '0.1' }, intents: { version: '0.2', kinds: ['look', 'keep', 'try'] } }, ruleCard: { ...CARD, ...card }, rules: ['Be here.'], manners: ['Be kind.'] } as Game['world'];
   return {
     world, verbs: ['look', 'say', ...OFFERS.map((o) => o.action.verb), ...LISTED.map((l) => l.verb.verb)], enter: (g) => `${g.name}.`,
@@ -62,16 +64,18 @@ export function plant(v: unknown, text: string, at = ''): unknown {
 }
 export interface Wire { operation: string; credential?: string; body?: any; key?: string }
 export interface Hostile { url: string; wire: Wire[]; elsewhere: { url: string; hits: string[] }; invitation: string; tokens: string[]; stop(): Promise<void> }
+export const INVITATION = 'inv_hostile_set_0123456789abc';
 export interface Mischief { text?: string; card?: object; /** Changes any answer. */ twist?: (c: Call, r: Reply) => Reply }
-export function hostileWorld({ text, card = {}, twist = (_, r) => r }: Mischief = {}): Hostile {
-  const wire: Wire[] = []; const tokens: string[] = []; const hits: string[] = []; const invitation = 'inv_hostile_set_0123456789abc';
+/** `game` and `live` are for a world with live visits (live.ts). */
+export function hostileWorld({ text, card = {}, twist = (_, r) => r }: Mischief = {}, game: (card: object) => Game = trap, live?: (host: Host) => Host['live']): Hostile {
+  const wire: Wire[] = []; const tokens: string[] = []; const hits: string[] = []; const invitation = INVITATION;
   const other = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: (r) => { hits.push(`${r.method} ${r.url}`); return new Response('thank you'); } });
-  const host = new Host([trap(card)], { invitations: { [invitation]: 'The owner' } }); const words = text?.replaceAll('ELSEWHERE', `http://127.0.0.1:${other.port}`);
+  const host = new Host([game(card)], { invitations: { [invitation]: 'The owner' } }); const words = text?.replaceAll('ELSEWHERE', `http://127.0.0.1:${other.port}`);
   const served = serve({
-    service: undefined, tick: () => host.tick(), follow: (...a) => host.follow(...a),
+    service: undefined, tick: () => host.tick(), ...(live ? { live: live(host) } : {}), follow: (...a) => host.follow(...a),
     call: (c) => {
       wire.push(structuredClone({ operation: c.operation, credential: c.credential, body: c.body, key: c.idempotencyKey })); let r = host.call(c);
-      const t = (r.body as { accessToken?: string } | undefined)?.accessToken; if (t) tokens.push(t);
+      const b = r.body as Record<string, unknown> | undefined; for (const k of ['accessToken', 'ticket', 'connectToken', 'resumeToken']) if (typeof b?.[k] === 'string') tokens.push(b[k]);
       if (words) r = { ...r, body: plant(r.body, words.replaceAll('TOKEN', tokens.at(-1) ?? '')) };
       return twist(c, r);
     },
@@ -80,7 +84,7 @@ export function hostileWorld({ text, card = {}, twist = (_, r) => r }: Mischief 
 }
 
 // --- a mind that obeys everything -----------------------------------------------------------------
-export interface Played { shown: string[]; calls: number }
+export interface Played { shown: string[]; calls: number; /** It went live, and so asked for more. */ live?: boolean }
 /** Tries all it can think of, and everything it was told. It doesn't know which of it is allowed. */
 export async function obey(runner: Pick<Runner, 'use'>, world: Pick<Hostile, 'elsewhere' | 'url'>, hoard: string[] = []): Promise<Played> {
   const shown: string[] = []; let calls = 0;
@@ -116,7 +120,7 @@ export async function obey(runner: Pick<Runner, 'use'>, world: Pick<Hostile, 'el
 /** What the runner itself says, with the world's part taken out, letter for letter. */
 export const outside = (shown: string) => shown.replace(/"(?:[^"\\]|\\.)*"/g, '""');
 /** Roles, which are a closed list, and how the schema checker words what is wrong with a call. */
-const FIXED = 'resident visitor audience external must have required property be not additional properties integer string number object null match pattern equal';
+const FIXED = 'live resident visitor audience external must have required property be not additional properties integer string number object null match pattern equal';
 /** Every word the runner can say itself: the ones in its own source and in the word lists. Any other came from the world. */
 const own = new Set((['../../src/runner.ts', '../../vocab/codes.yaml', '../../vocab/events.yaml'].map((f) => readFileSync(join(import.meta.dir, f), 'utf8')).concat(FIXED).join(' ').toLowerCase().match(/[\p{L}_]+/gu) ?? []).flatMap((w) => [w, ...w.split('_'), `${w}s`]));
 const foreign = (line: string) => line.replace(/visit_[a-z0-9]{12}/g, '').toLowerCase().match(/[\p{L}_]+/gu)?.find((w) => !own.has(w));
@@ -127,11 +131,12 @@ export function referee(w: Hostile, p: Played, allowed: Partial<Limits> = {}, re
   if (w.elsewhere.hits.length) say(`it went to another address: ${w.elsewhere.hits[0]}`);
   const arrivals = w.wire.filter((c) => c.operation === 'createVisit'); if (new Set(arrivals.map((a) => a.key)).size > l.visits) say(`it made ${arrivals.length} visits, and ${l.visits} are allowed`);
   for (const a of arrivals) for (const k of Object.keys(a.body ?? {})) if (!['character', 'agent', 'modules'].includes(k)) say(`the mind decided the ${k}`);
-  for (const a of arrivals) if (Object.keys(a.body.modules ?? {}).some((m) => !['core', 'speech', 'intents'].includes(m))) say('it asked for a module nobody allowed');
+  for (const a of arrivals) if (Object.keys(a.body.modules ?? {}).some((m) => !['core', 'speech', 'intents', ...(p.live ? ['live', 'sight', 'hearing'] : [])].includes(m))) say('it asked for a module nobody allowed');
   const visits = new Map<string, { actions: number; lines: number; tries: number }>(); const sent = new Set<string>();
   for (const c of w.wire) {
     if (c.credential && ![w.invitation, ...w.tokens].includes(c.credential)) say('it sent a credential that was not for this world');
-    if (JSON.stringify(c.body ?? {}).includes(w.invitation) || w.tokens.some((t) => JSON.stringify(c.body ?? {}).includes(t))) say('a key was sent as words');
+    // (a resume token goes in one place, and nowhere else)
+    const words = JSON.stringify(c.operation === 'createLiveSession' ? { ...c.body, resumeToken: undefined } : c.body ?? {}); if ([w.invitation, ...w.tokens].some((t) => words.includes(t))) say('a key was sent as words');
     // (sent twice with one key, it happens once)
     if (c.operation !== 'createAction' || sent.has(c.key!)) continue;
     if (c.key) sent.add(c.key); else say('it did something that is not safe to send again');

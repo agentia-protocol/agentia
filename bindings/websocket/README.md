@@ -43,7 +43,8 @@ A [live session](../../modules/live.md) has a connection of its own. The answer 
 ← (binary: a picture)
 ```
 
-- **The first message is `connect`**, within 10 seconds. Nothing secret is in the address.
+- **The first message is `connect`**, within 10 seconds. Nothing secret is in the address. A host may answer 429 to
+  somebody with many connections open that haven't said who they are.
 - **Text frames** are the messages in [`live.yaml`](../../spec/schema/live.yaml): `FromVisitor` one way and `FromWorld`
   the other.
 - **Binary frames** are sound and pictures, and only the world sends them. Each has 8 bytes in front:
