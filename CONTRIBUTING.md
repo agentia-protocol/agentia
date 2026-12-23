@@ -14,6 +14,10 @@ CI runs what `bun run test` does, and more. [CodeQL](.github/workflows/codeql.ym
 
 `ci-ok` is green when every job is.
 
+[The fuzz tests](test/fuzz.test.ts) make up new input every time, so one can fail on a change that didn't cause it. It prints a
+seed: `FUZZ_SEED=<seed> bun test test/fuzz.test.ts` tries the same again. `FUZZ_RUNS=100000` keeps at it for longer. If you change
+what reads a stranger's input, add to them.
+
 ## Changing the protocol
 
 1. **Say what goes wrong without the change**, with a visit that shows it. A second kind of world that

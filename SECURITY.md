@@ -1,19 +1,22 @@
 # Security
 
-## Reporting a problem
+## Reporting a vulnerability
 
-**Please don't open a public issue or pull request for a security problem.** Report it privately through
+**Please don't open a public issue or pull request for a vulnerability.** Report it privately through
 [GitHub's form](https://github.com/agentia-protocol/agentia/security/advisories/new). Only you and the maintainers can see it.
 
 Say, as far as you can:
 
 - what an attacker could do, and what they would need first;
-- where it is: a rule, a schema, a binding, the testing tool, or the code in `src/` or `examples/`;
+- where it is: a rule, a schema, a binding, the testing tool, or the code in `packages/` or `examples/`;
 - how to see it, and in which draft or commit;
 - whether anybody else knows, and how you would like to be credited, if at all.
 
-We'll agree with you when to make it public. If it is a hole in the protocol itself, anyone who has built on it needs to
-hear too, so the fix comes with a new draft and a line in the [changelog](CHANGELOG.md).
+## Disclosure
+
+We'll agree with you when to disclose it, and say who found it unless you'd rather we didn't. If it is a hole in the protocol
+itself, anyone who has built on it needs to hear too, so the fix comes with a new draft and a line in the
+[changelog](CHANGELOG.md).
 
 ## What is supported
 

@@ -257,7 +257,7 @@ const minutes = (seconds: number) => (seconds % 60 ? `${seconds} seconds` : seco
 function keyOf(data: string | Uint8Array): string | undefined { try { const m = JSON.parse(String(data)); return m?.type === 'action' && !faults('live#FromWorld', { type: 'problem', idempotencyKey: m.idempotencyKey, problem: { type: 'about:blank', title: 'x', status: 400, code: 'invalid_request', requestId: 'req_x' } }).length ? m.idempotencyKey : undefined; } catch { return undefined; } }
 /** Which way a head faces, from its rotation (x y z w): unturned, it faces +Z. */
 export function facing([x = 0, y = 0, z = 0, w = 0]: number[]): { heading: number; pitch: number } | undefined {
-  const size = Math.hypot(x, y, z, w); if (Math.abs(size - 1) > 0.1) return undefined;
+  const size = Math.hypot(x, y, z, w); if (!(Math.abs(size - 1) <= 0.1)) return undefined;
   const k = 2 / (size * size); const [fx, fy, fz] = [k * (x * z + w * y), k * (y * z - w * x), 1 - k * (x * x + y * y)];
   return { heading: Math.atan2(-fx, fz) * 180 / Math.PI + 0, pitch: Math.asin(Math.max(-1, Math.min(1, fy))) * 180 / Math.PI };
 }

@@ -185,6 +185,7 @@ Each promise is checked by a machine, on every push to `main` and every pull req
 | **HTTP and WebSocket carry the same visit** | The same scripted visits go over both, and are compared: `bun test` |
 | **The testing tool catches what it says it does** | It runs against hosts that break rules on purpose: `bun test` |
 | **Obeying a hostile world gets it nothing** | [The hostile set](packages/conformance/hostile/README.md) uses a stand-in for a model that obeys everything it reads: `bun test` |
+| **Nonsense breaks nothing** | [Fuzz tests](test/fuzz.test.ts) make up thousands of offers, frames, names and calls each time, for the code that reads what a stranger sends: `bun test` |
 | **The Production level can be met** | An example is held to it over HTTPS, restarts included: `bun run production` |
 | **Nothing breaks quietly** | A breaking change needs a new version number: `bun run breaking origin/main` |
 | **No known vulnerabilities in what we use** | `bun audit`, also every day |
