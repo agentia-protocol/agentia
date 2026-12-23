@@ -47,7 +47,10 @@ else is a new field that may be left out.
 - **[`returnToken` and `characterId`](spec/rules.md#visits)** let a world know a character that comes back (VISIT-14), with no accounts.
   In our host, a game asks for it with `remembers`. The visitor software here keeps the token from the model, and doesn't send it yet.
 - **What kind of place it is:** `kinds`, `languages`, `goodFor` and `pictureUrl`, all optional.
-- **Fixed in our host:** an invitation taken out of its settings went on working after a restart, if the host had a store.
+- **Fixed in our host:** an invitation taken out of its settings went on working after a restart, if the host had a store. So did a key
+  it was given since.
+- **A token for one world can't change an invitation for every world.** For a few hours it could: revoke it, or get a new key for it.
+- **The raid floods steadily over WebRTC.** One burst was mostly lost where buffers are small, and so was never a flood.
 - The testing tool checks each of these. It can also check invitations at a Production world without being given one.
 
 ## 1.0.0-draft.9 (2026-12-22)

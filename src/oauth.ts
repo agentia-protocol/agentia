@@ -23,8 +23,8 @@ export function trust({ issuer, jwksUrl, invites = false }: { issuer: string; jw
     async verify(token, world) {
       try {
         const { payload } = await jwtVerify(token, keys, { issuer, audience: world ? [resource, world] : resource, typ: 'at+jwt', algorithms: ['ES256', 'EdDSA', 'RS256', 'PS256'], requiredClaims: ['exp', 'iat', 'sub', 'client_id'], clockTolerance: 5 });
-        if (typeof payload.client_id !== 'string') return undefined;
-        return { issuer, subject: payload.sub!, clientId: payload.client_id, scopes: typeof payload.scope === 'string' ? payload.scope.split(' ') : [], ...(invites && world && [payload.aud].flat().includes(world) ? { invited: true } : {}) };
+        if (typeof payload.client_id !== 'string') return undefined; const aud = [payload.aud].flat();
+        return { issuer, subject: payload.sub!, clientId: payload.client_id, scopes: typeof payload.scope === 'string' ? payload.scope.split(' ') : [], ...(invites && world && aud.includes(world) ? { invited: true } : {}), ...(aud.includes(resource) ? {} : { oneWorld: true }) };
       } catch (e) {
         if (e instanceof errors.JWKSTimeout || !(e instanceof errors.JOSEError) || e.code === 'ERR_JOSE_GENERIC') throw new CallError('busy', "Tokens can't be checked just now.", {}, 5);
         return undefined;

@@ -10,7 +10,7 @@ import { caller, check, shout, trap, type Caller } from './caller.ts';
 import { texts } from './set.ts';
 
 type Me = { world: string; visit: string; credential: string };
-interface Line { send(m: string | Uint8Array): void; end(): void; readonly open: boolean; said: FromWorld[]; sound: { at: number; now: number }[]; pictures: Uint8Array[]; /** The code it closed with. */ closed?: number }
+interface Line { send(m: string | Uint8Array): void; end(): void; readonly open: boolean; /** Bytes that haven't left yet. */ readonly waiting: number; said: FromWorld[]; sound: { at: number; now: number }[]; pictures: Uint8Array[]; /** The code it closed with. */ closed?: number }
 const PERSON = { transport: 'websocket', listening: { listener: 'person' } }; const ALL = { ...PERSON, audioLayouts: ['mono'], audioSampleRate: 16_000, controls: ['target'] };
 const connect = (s: LiveSession, more: object = {}) => JSON.stringify({ type: 'connect', connectToken: s.connectToken, ...more });
 const BODY = { heightMeters: 1.7, anchors: { 'eye.c': { position: [0, 1.6, 0] }, 'ear.1': { position: [0, 1.6, 0] } } };
@@ -24,10 +24,10 @@ export async function raid(root: string, worldId: string, over: 'websocket' | 'w
   const offering = (body: object, sdpOffer: string) => { const { audioSampleRate: _, ...rest } = body as { audioSampleRate?: number }; return { ...rest, transport: 'webrtc', sdpOffer }; }; const start = (me: Me, credential: string, body: object = ALL) => api.call({ operation: 'createLiveSession', world: me.world, visit: me.visit, credential, body: rtc && !('sdpOffer' in body) ? offering(body, stock) : body });
   const begin = async (me: Me, body: object = ALL): Promise<LiveSession> => { const t = await ticket(me); const r = await start(me, t.body?.ticket ?? 'none', body); if (r.status !== 201) throw new Error(`no live session: ${r.status} ${r.body?.detail ?? ''}`); return r.body; };
   const dial = (first?: string | Uint8Array<ArrayBuffer>, protocol = 'visit.live.1', to = at): Line => {
-    const ws = new WebSocket(to, protocol); ws.binaryType = 'arraybuffer'; const line: Line = { send: (m) => { ws.send(m as string); }, end: () => { ws.close(); }, get open() { return ws.readyState === WebSocket.OPEN; }, said: [], sound: [], pictures: [] }; if (first !== undefined) ws.onopen = () => ws.send(first); ws.onerror = () => {}; ws.onclose = (e) => { line.closed = e.code; };
+    const ws = new WebSocket(to, protocol); ws.binaryType = 'arraybuffer'; const line: Line = { send: (m) => { ws.send(m as string); }, end: () => { ws.close(); }, get open() { return ws.readyState === WebSocket.OPEN; }, get waiting() { return ws.bufferedAmount; }, said: [], sound: [], pictures: [] }; if (first !== undefined) ws.onopen = () => ws.send(first); ws.onerror = () => {}; ws.onclose = (e) => { line.closed = e.code; };
     ws.onmessage = ({ data }) => { if (typeof data === 'string') return void line.said.push(JSON.parse(data)); const m = unpack(new Uint8Array(data as ArrayBuffer)); if (m?.kind === 'sound') line.sound.push({ at: m.at, now: performance.now() }); else if (m) line.pictures.push(m.bytes); }; return line;
   };
-  const phoned = (c: Caller): Line => ({ send: c.send, end: () => { void c.close(); }, get open() { return c.closed === undefined; }, said: c.said, sound: c.sound, pictures: [], get closed() { return c.closed; } });
+  const phoned = (c: Caller): Line => ({ send: c.send, end: () => { void c.close(); }, get open() { return c.closed === undefined; }, get waiting() { return c.visit.bufferedAmount; }, said: c.said, sound: c.sound, pictures: [], get closed() { return c.closed; } });
   const is = (l: Line, type: FromWorld['type']) => l.said.filter((m) => m.type === type) as any[]; const open = async (me: Me, body: object = ALL, c?: Caller) => {
     if (rtc) c ??= await ring(); const s = await begin(me, c ? offering(body, c.offer) : body); const l = c ? phoned(c) : dial(connect(s)); await c?.answer(s.sdpAnswer!); if (!(await until(() => is(l, 'connected').length))) throw new Error('the live connection was not answered'); return { s, l };
   };
@@ -65,7 +65,9 @@ export async function raid(root: string, worldId: string, over: 'websocket' | 'w
     wants(own, { type: 'action', idempotencyKey: `same-${i}`, action }); const answer = () => own.said.find((m: any) => m.idempotencyKey === `same-${i}`) as any; await until(answer); const http = await api.call({ operation: 'createAction', ...bad, body: action, idempotencyKey: `http-${i}` }); const live = answer();
     must(!!live && (live.type === 'problem' ? http.status >= 400 && live.problem.code === http.body.code : http.status < 400 && live.action.status === http.body.status && live.action.code === http.body.code), `${JSON.stringify(action).slice(0, 60)} got another answer live than over HTTP`);
   }
-  const before = kept.l.sound.length; for (let i = 0; i < 5000 && own.open; i++) wants(own, { type: 'heard', eventId: 'evt_1', milliseconds: i }); 
+  const before = kept.l.sound.length; const heard = (i: number) => wants(own, { type: 'heard', eventId: 'evt_1', milliseconds: i });
+  // (over WebRTC it floods steadily: most of one burst is lost where buffers are small, and what is sent again comes too slowly to be a flood)
+  if (rtc) for (let i = 0, t = Date.now(); own.open && Date.now() - t < 10_000; await Bun.sleep(20)) { if (own.waiting < 4000) for (let n = 0; n < 10; n++) heard(i++); } else for (let i = 0; i < 5000 && own.open; i++) heard(i);
   // (over WebRTC the reason itself may drown in the flood)
   must(await until(() => own.closed, 10) && (is(own, 'ended')[0]?.reason ?? (rtc && 'flooded')) === 'flooded', 'a flood of messages did not end its session');
   // over and over, by every door at once

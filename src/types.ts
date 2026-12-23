@@ -75,6 +75,8 @@ export interface Principal {
   issuer: string; subject: string; clientId: string; scopes: string[];
   /** The token is for the world being called, from an issuer that decides who is invited there. */
   invited?: boolean;
+  /** The token is for the world being called, and not for the whole API. */
+  oneWorld?: boolean;
 }
 export interface Service {
   level: 'basic' | 'production'; operator: string; securityContactUrl: string; privacyPolicyUrl?: string;

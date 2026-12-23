@@ -1,6 +1,7 @@
 /** Who is let in, who is shown out, and who is known again: what the testing tool can't see from outside. */
 import { expect, test } from 'bun:test';
 import { openIssuer } from '../examples/production/issuer.ts';
+import { radioRoom } from '../examples/live-room/world.ts';
 import { ferryLanding } from '../examples/text-world/game.ts';
 import { HttpConnection, WebSocketConnection } from '../src/client.ts';
 import { Host, type Game, type Guest, type HostOptions } from '../src/host.ts';
@@ -51,6 +52,27 @@ test('an invitation taken out of the settings is gone after a restart, and so is
   expect(open({ store, secrets, invitations: both }, world).come(key('shork')).status).toBe(201);
 });
 
+test('and so is one whose key was replaced since', () => {
+  const { store } = memory(); const secrets = ['s'.repeat(32)]; const world = { ...kept, access: 'invitation' as const }; const old = 'inv_for_testing_only_0123456789';
+  const before = open({ store, secrets, invitations: { [old]: 'Shork' } }, world); const invitation = before.host.call({ operation: 'listInvitations', world: 'landing', principal: boss }).body.items[0].id;
+  const { key } = before.host.call({ operation: 'createInvitationKey', world: 'landing', principal: boss, invitation, body: {} }).body; const a = before.come(key); expect(a.status).toBe(201);
+  const after = open({ store, secrets }, world); expect([after.status(a), after.come(key).status, after.come(old).status]).toEqual(['removed', 401, 401]);
+});
+test('SECURE-6: a live session ends with it', () => {
+  const key = 'inv_for_testing_only_0123456789'; const host = new Host([radioRoom()], { invitations: { [key]: 'Shork' } }); const world = 'radio-room'; const { body } = host.call({ operation: 'createVisit', world, credential: key, body: { character: { name: 'Pebble' }, modules: { core: { version: '1.0' }, live: { version: radioRoom().world.modules.live!.version } } } });
+  const me = { world, visit: body.visit.id, credential: body.accessToken }; const { ticket } = host.call({ operation: 'createLiveTicket', ...me }).body; const session = host.call({ operation: 'createLiveSession', ...me, credential: ticket, body: { transport: 'websocket', listening: { listener: 'person' } } }).body;
+  const said: any[] = []; let closed = false; host.live!.connect({ send: (m) => { said.push(m); }, media: () => {}, waiting: () => 0, close: () => { closed = true; } }, JSON.stringify({ type: 'connect', connectToken: session.connectToken })); expect(said[0].type).toBe('connected');
+  host.call({ operation: 'revokeInvitation', world, principal: boss, invitation: host.call({ operation: 'listInvitations', world, principal: boss }).body.items[0].id }); expect([said.at(-1).type, said.at(-1).reason, closed]).toEqual(['ended', 'visit_ended', true]);
+});
+
+test('SECURE-10: a token for one world cannot change an invitation for them all', () => {
+  const key = 'inv_for_testing_only_0123456789'; const world = (id: string) => ferryLanding({ world: { ...kept, id, access: 'invitation' } }); const host = new Host([world('a'), world('b')], { invitations: { [key]: 'Shork' } }); const one = { ...boss, oneWorld: true };
+  const there = host.call({ operation: 'createVisit', world: 'b', credential: key, body: { character: { name: 'Pebble' } } }).body; const { id } = host.call({ operation: 'listInvitations', world: 'a', principal: one }).body.items[0];
+  for (const operation of ['revokeInvitation', 'createInvitationKey']) expect(host.call({ operation, world: 'a', principal: one, invitation: id, body: {} }).status).toBe(404);
+  expect(host.call({ operation: 'getVisit', world: 'b', visit: there.visit.id, credential: there.accessToken }).body.status).toBe('active');
+  // its own it can, and somebody with a token for the whole API can do both
+  const own = host.call({ operation: 'createInvitation', world: 'a', principal: one, body: { owner: 'Moss' } }).body.invitation.id; expect(host.call({ operation: 'revokeInvitation', world: 'a', principal: one, invitation: own }).status).toBe(200); expect(host.call({ operation: 'revokeInvitation', world: 'a', principal: boss, invitation: id }).status).toBe(200);
+});
 test('SECURE-10: signing in is not being invited, on either connection', async () => {
   const issuer = await openIssuer([{ id: 'shork', secret: 's', scopes: SCOPES }]); const world = { ...kept, access: 'invitation' as const };
   const token = async (resource: string, scope = 'visits:create') => ((await (await fetch(`${issuer.issuer}/token`, { method: 'POST', headers: { Authorization: `Basic ${btoa('shork:s')}` }, body: new URLSearchParams({ grant_type: 'client_credentials', scope, resource }) })).json()) as any).access_token as string;
@@ -63,6 +85,7 @@ test('SECURE-10: signing in is not being invited, on either connection', async (
           expect(await come(await token(api))).toBe('invitation_required');
           expect(await come(await token(`${api}/worlds/landing`))).toBe(invites ? 201 : 'invitation_required');
           expect(await come(await token(`${api}/worlds/landing`, 'visits:read'))).toBe('insufficient_scope');
+          const verify = trust({ issuer: issuer.issuer, jwksUrl: issuer.jwksUrl })(api).verify; expect([(await verify(await token(api), `${api}/worlds/landing`))!.oneWorld, (await verify(await token(`${api}/worlds/landing`), `${api}/worlds/landing`))!.oneWorld]).toEqual([undefined, true]);
           expect(await come(await token(`${api}/worlds/landing-2`))).toBe('unauthorized');
           expect(await come(await token(`${s.url}/worlds/landing`))).toBe('unauthorized');
           over.close();
@@ -101,6 +124,11 @@ test('VISIT-13: only the owner the host knows is verified, and not another name 
   const witness = come(); come(key); const scene: Scene = host.call({ operation: 'getScene', ...me(witness) }).body; expect(scene.beings!.find((b) => b.role === 'visitor')).toMatchObject({ owner: 'Josh', ownerVerified: false });
 });
 
+test('VISIT-13: somebody who came by invitation before the host said so is still verified', () => {
+  const { store } = memory(); const key = 'inv_for_testing_only_0123456789'; const o = { secrets: ['s'.repeat(32)], invitations: { [key]: 'Shork' } }; const one = open({ store, ...o }); one.come(key); one.come(undefined, { owner: 'Shork', character: { name: 'Faker' } }); const witness = one.come();
+  const old: Store = { ...store, load: () => store.load().map((i) => { const c = structuredClone(i) as any; if (c.kind === 'visit') delete c.value.guest.ownerVerified; return c; }) };
+  const two = open({ store: old, ...o }); expect((two.host.call({ operation: 'getScene', ...two.me(witness) }).body as Scene).beings!.filter((b) => b.role === 'visitor').map((b) => [b.name, b.ownerVerified])).toEqual([['Pebble', true], ['Faker', false]]);
+});
 test('VISIT-14: a returnToken is good for its owner and its world, through restarts and new secrets, and is kept nowhere', () => {
   const { store, text } = memory(); const [old, fresh] = ['o'.repeat(32), 'n'.repeat(32)]; const key = 'inv_for_testing_only_0123456789'; const invitations = { [key]: 'Shork' };
   const one = open({ store, secrets: [old], invitations }); const first = one.come(key, {}, 'k1'); const { returnToken } = first.body; const id = first.body.visit.characterId;

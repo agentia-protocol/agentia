@@ -105,6 +105,8 @@ There are two kinds of credential, and a host tells them apart by what the call 
   trust. The audience is the address of the API, such as `https://host.example/v1`, or the `url` of one world.
 - **A token for one world counts as an invitation only if the host was told that this issuer decides who is invited.** Many
   issuers give a token for any address to anyone who can sign in, and that would let everybody in.
+- **A token for one world changes nothing in another.** So it can't revoke, or replace the key of, an invitation that is good for
+  more worlds than that one.
 - **An invitation that runs out** stops new arrivals, and visits already going carry on. So does replacing its key. Revoking it
   shows them out.
 - They should live for an hour or less, since a copied one works until it runs out.

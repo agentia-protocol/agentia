@@ -67,7 +67,7 @@ export interface Game {
 
 export interface HostOptions {
   now?: () => number;
-  /** Invitation key to its owner, for every world here. One that is taken out stops working when the host starts again, and its visitors are shown out. */
+  /** Invitation key to its owner, for every world here. One that is taken out stops working when the host starts again, with any key it was given since, and its visitors are shown out. */
   invitations?: Record<string, string>;
   limits?: Partial<Service['limits']>;
   retention?: Partial<Service['retention']>;
@@ -245,9 +245,9 @@ export class Host {
       const id = `inv_${digest(key).slice(0, 12)}`;
       if (!this.#invitations.has(id)) this.#keep('invitation', id, { seq: ++this.#seq, id, owner, createdAt: this.#iso(), keys: [{ hash: digest(key) }], made: 0 });
     }
-    // only the settings make one of these, so one that isn't there any more was taken out
+    // only the settings make one for every world, so one that isn't there any more was taken out, whatever became of its key
     const set = new Set(Object.keys(options.invitations ?? {}).map((key) => `inv_${digest(key).slice(0, 12)}`));
-    for (const i of [...this.#invitations.values()]) if (!i.made && !i.worldId && !set.has(i.id)) { this.#invitations.delete(i.id); this.#touch('invitation', i.id); this.#showOut(i.id); }
+    for (const i of [...this.#invitations.values()]) if (!i.worldId && !set.has(i.id)) { this.#invitations.delete(i.id); this.#touch('invitation', i.id); this.#showOut(i.id); }
     this.#commit();
   }
 
@@ -263,6 +263,8 @@ export class Host {
       if (kind === 'game' && carriesOn) this.#games.get(id)?.restore!(v);
     }
     for (const s of this.#stays.values()) {
+      // (kept by a version that didn't say: whoever came with a key or a sign-in has an ownerKey)
+      s.kept.guest.ownerVerified ??= s.kept.ownerKey !== '';
       if (s.kept.recap) continue;
       if (!carriesOn) { this.#end(s, 'world_failed', { text: 'The world stopped working, and your visit ended with it.' }); continue; }
       // RELY-4: nobody can say how these would have turned out
@@ -367,7 +369,7 @@ export class Host {
       case 'createInvitation': return this.#invite(c);
       case 'createInvitationKey': return this.#replaceKey(c);
       case 'revokeInvitation': {
-        const rate = this.#operator(c, 'invitations:write'); const i = this.#invitation(c);
+        const rate = this.#operator(c, 'invitations:write'); const i = this.#changeable(c);
         if (!i.revokedAt) this.#keep('invitation', i.id, { ...i, revokedAt: this.#iso(), keys: [] });
         this.#showOut(i.id);
         return { status: 200, body: this.#shown(this.#invitation(c)), rate };
@@ -727,6 +729,11 @@ export class Host {
     if (!i) throw new CallError('not_found', 'There is no such invitation.');
     return i;
   }
+  /** SECURE-10: a token for one world changes nothing in another, and an invitation from the settings is for them all. */
+  #changeable(c: Call): KeptInvitation {
+    const i = this.#invitation(c); if (c.principal!.oneWorld && !i.worldId) throw new CallError('not_found', 'That invitation is for every world here, and your token is for one.');
+    return i;
+  }
   #shown({ id, owner, createdAt, expiresAt, revokedAt, lastUsedAt }: KeptInvitation): Invitation {
     return { id, owner, status: revokedAt ? 'revoked' : expiresAt && expiresAt <= this.#iso() ? 'expired' : 'active', createdAt, ...(expiresAt ? { expiresAt } : {}), ...(lastUsedAt ? { lastUsedAt } : {}) };
   }
@@ -742,7 +749,7 @@ export class Host {
     return { ...this.#answer(slot, body, of, 'key', { status: 201, location: `/worlds/${world.id}/invitations/${id}`, body: { invitation: this.#shown(i) } }, { until: this.#o.now() + 86_400_000 }), rate };
   }
   #replaceKey(c: Call) {
-    const rate = this.#operator(c, 'invitations:write'); const i = this.#invitation(c); this.#valid('service#InvitationKeyRequest', c.body);
+    const rate = this.#operator(c, 'invitations:write'); const i = this.#changeable(c); this.#valid('service#InvitationKeyRequest', c.body);
     const key = this.#key(c); const slot = key === undefined ? undefined : this.#slot('key', i.id, c.principal!.clientId, key); const body = digest(canonical(c.body));
     const before = this.#before(slot, body);
     if (before) return { ...before, rate };
