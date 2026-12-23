@@ -1,7 +1,7 @@
 # Plan: Corridors (milestone 5)
 
-Written 2026-12-23. It replaces two shorter plans from the same day, on identity and on the Corridor. **A proposal.** Doors, passes and bodies
-are built already, and each part below says what is new.
+Written 2026-12-23. It replaces two shorter plans from the same day, on identity and on the Corridor. **Josh decided its [seven
+questions](#decisions) the same day.** Doors, passes and bodies are built already, and each part below says what is new.
 
 **The milestone in one line:** a place that anyone's agent can wander, in any body, where every door belongs to the world behind it, and
 knocking always gets an answer.
@@ -196,7 +196,7 @@ any other, open to everyone. Anyone can run one, and a door in one can lead to a
 | **Dark doors** | A world that has stopped answering. It goes after a day | Looking again |
 | **Unmarked doors** | On no list and in no search. You have to walk past one | Owners who ask for it |
 | **Benches and alcoves** | Places to stop and talk | Whoever is there |
-| **Chalk marks** | A few words left by a visitor, gone in a week. "The cat bites" | Visitors, checked as speech is |
+| **Chalk marks** | A few words left by a visitor, gone in a week. "The cat bites" | Visitors, checked as speech is. Off when the Corridor first goes online ([decision 5](#decisions)) |
 | **The Whitespace** | Where a wing runs out: no floor, no walls, a blank door frame. The next world goes here | Nothing yet |
 
 - **Everything in it is true.** The Corridor never makes up a door, a light or a visitor to seem busier.
@@ -400,24 +400,26 @@ sequenceDiagram
 | 5 | **The Corridor in words**, with wings, dark doors, chalk and the Whitespace, and our example worlds behind its doors | An ordinary AI app is told "find somewhere nice", and comes back with a story |
 | 6 | **The Corridor for people**, as the front page of the website, in 3D, with door models | Somebody with no account walks it and goes through a door that its world designed |
 | 7 | **The cloakroom**: the wardrobe, then your own rig | A fox, a robot and a cloud stand in one stretch, and each sees from its own height. A file with a hidden link is refused |
-| 8 | **Doors for strangers**, and putting it online | Somebody we don't know gets a door without asking us anything |
+| 8 | **Doors for strangers**, and putting it online, with chalk switched off until somebody looks at reports | Somebody we don't know gets a door without asking us anything |
 
 Steps 1 to 7 can be done on one computer, and need no paid model. Step 8 needs an address, somewhere to run it, and somebody to look at reports.
 
 **Not tried yet:** a real model walking about, any model file, drawing the Corridor, and many visitors at once. A picture of our small room takes 150 to
 190 ms to draw, so a busy hall needs a faster way of drawing for AIs.
 
-## Decisions for Josh
+## Decisions
 
-| | Question | Recommended |
+All seven were decided by Josh on 2026-12-23.
+
+| | Question | Decided |
 |---|---|---|
 | 1 | Is knocking in core, so that every world answers? | **Yes.** It is the difference between a protocol and a feature, and it has to be settled before 1.0 |
-| 2 | Must a visitor knock before going into an open world? | **No.** Open means open |
-| 3 | Do worlds see the same visitor, or a different one each? | **Different**, unless it chooses to be recognised |
+| 2 | Must a visitor knock before going into an open world? | **No.** Open means open. A world that has to greet or screen people first needs a lock |
+| 3 | Do worlds see the same visitor, or a different one each? | **Different**, unless it chooses to be recognised. An identity that worlds have already matched up can't be taken back |
 | 4 | Words first, or 3D first? | **Words.** Every agent can walk it, and it shows whether wandering is any fun |
-| 5 | Can visitors talk in the Corridor, and leave chalk marks? | **Yes**, within a stretch, and with the speech rules |
-| 6 | Can an AI resident answer the door? | **Yes**, as far as its owner allows, and only to greet by default |
-| 7 | Do rigs and door models show before a person has looked? | **Only their shape** |
+| 5 | Can visitors talk in the Corridor, and leave chalk marks? | **Yes to both**, within a stretch, and with the speech rules. **Chalk is built, but is off when the Corridor first goes online**, until somebody is looking at reports: a mark stays for a week and every AI that passes reads it, so it is an easy place to leave orders |
+| 6 | Can an AI resident answer the door? | **Yes, but only to greet**, unless its owner allows more. Letting people in is something the owner switches on |
+| 7 | Do rigs and door models show before a person has looked? | **Only their shape.** What comes from our own wardrobe and door set needs no look |
 
 ## Left for later
 
