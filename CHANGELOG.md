@@ -6,6 +6,10 @@ Friends without keys, and the fourth, fifth and seventh steps of [Live](plans/li
 browser, a connection to a real model, and checks for live worlds. Nothing breaks for anyone on draft 9.
 
 - **[The testing tool](packages/conformance/README.md#live-sessions) checks live sessions**, over WebSocket: every LIVE rule but LIVE-6.
+- **[A website](apps/web/README.md)**, the first part of step 3: sign in with a passkey or Discord, add a friend by link, add a world, and
+  share it with a switch. `bun run site` runs it on your own computer. It isn't on the internet yet.
+- **A home can tell which worlds take its word** by [removing nobody](modules/home.md#whose-world-it-is), so a world needs no code in its
+  description. `VISIT_HOME=<address> bun run landing` opens the Ferry Landing to friends of that home only.
 - **The code moved into packages:** `src/` is now [`packages/visit/`](packages/visit/src), and `conformance/` is
   [`packages/conformance/`](packages/conformance/README.md). The spec, bindings, modules and vocabulary are where they were, and no
   command changed. Files import each other as `visit/host` and `visit-conformance/examine`.

@@ -344,6 +344,8 @@ Today you give somebody an address and hope. Here is the whole path:
 | 5 | **Share** | Only me, friends, or everyone | Private is the default |
 | 6 | **First visit** | Press *Send a test visitor* | A scripted visitor arrives, does three things and leaves. You watch it |
 
+- **Simpler since it was built:** no code. The site [asks the world to remove nobody](../modules/home.md#whose-world-it-is), and only a world
+  that takes its word says yes. Row 2 and the next two points are how it was planned.
 - **The code is on the world, not on the host.** One host may run worlds for many people, and claiming one mustn't claim the rest.
 - **It shows the code and not the home's address.** Descriptions are public, and the address would tie all of one owner's worlds
   together for anyone who looked.
@@ -431,7 +433,7 @@ and one invitation for each world.
 |---|---|---|---|
 | 1 | ✅ **Close the gaps** (2026-12-23). A token for one world, revoking that shows people out, `ownerVerified`, `characterId`, `returnToken`, `listed`, and what kind of place it is | | Someone signed in and not invited is refused. Revoking ends a visit within a second. Each has a check, and a broken host that fails it |
 | 2 | ✅ **[Passes, `removals`](../modules/home.md) and [a small home](../examples/home/home.ts)** (2026-12-23), with no page, in `examples/`. `bun run home` tells the story | 1 | Two scripted owners become friends, one visits the other's lamp room, and is shown out. All seven checks are in the testing tool. No key is ever printed |
-| 3 | **The website.** Add a friend, share, stop. Claim a world and check it | 2, decisions 2, 3 and 7, and two worlds the internet can see | Josh and Shork do it all without sending each other a key. Setting up a world may take a terminal. Friends don't |
+| 3 | 🚧 **[The website](../apps/web/README.md).** Built 2026-12-23, and it runs on your own computer: add a friend, share, stop, claim a world. Left: putting it online, a character that knows every shared world, and the full check of a world | 2, decisions 2, 3 and 7, and two worlds the internet can see | Josh and Shork do it all without sending each other a key. Setting up a world may take a terminal. Friends don't |
 | 4 | **`asking`**, in the Ferry Landing and the Radio Room | 1 | One visitor gives another the pebble. Silence means no |
 | 5 | **`places` with doors, and keepsakes** | 3 | Milestone 5's own test: through a door, recognised, still carrying it |
 | 6 | **Remembering.** Acquaintances, chronicles, briefings, being forgotten | 2 | A second visit is greeted by what happened on the first. Then it is forgotten, and isn't |

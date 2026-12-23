@@ -1,0 +1,437 @@
+/* Dusk outside, and a lamp on indoors. Amber is only ever used for "open". */
+:root {
+  color-scheme: light dark;
+  --ground: light-dark(#eef2ee, #101613);
+  --raised: light-dark(#fbfdfb, #18211c);
+  --ink: light-dark(#16211b, #e4ebe5);
+  --soft: light-dark(#53635a, #9db0a4);
+  --edge: light-dark(#cfd9d1, #2c3a32);
+  --leaf: light-dark(#1f4d3a, #8fd0b0);
+  --on-leaf: light-dark(#f5fbf7, #0d1c14);
+  --lamp: #ffb938;
+  --grave: light-dark(#a3301f, #ff9d8a);
+  --round: 10px;
+  font:
+    1rem/1.5 system-ui,
+    sans-serif;
+  background: var(--ground);
+  color: var(--ink);
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-family: 'Bricolage Grotesque Variable', system-ui, sans-serif;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+h1 {
+  font-size: clamp(1.75rem, 1.3rem + 2vw, 2.5rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+h2 {
+  font-size: 1.375rem;
+  font-weight: 650;
+}
+h3 {
+  font-size: 1.125rem;
+  font-weight: 650;
+}
+p {
+  margin: 0;
+  max-width: 65ch;
+}
+ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+:focus-visible {
+  outline: 3px solid var(--lamp);
+  outline-offset: 2px;
+}
+
+.top,
+main {
+  width: min(100% - 2.5rem, 46rem);
+  margin-inline: auto;
+}
+.top {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding-block: 2.5rem 2rem;
+}
+.top h1,
+.world > div,
+.friend > div,
+.notice > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 3rem;
+  padding-bottom: 5rem;
+}
+section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  min-width: 0;
+}
+section > header,
+.world header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+section > header {
+  min-height: 2.75rem;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.row.end {
+  justify-content: flex-end;
+}
+.row.last {
+  margin-top: 0.5rem;
+  margin-left: -0.75rem;
+}
+.hint,
+.state,
+.about,
+.address,
+.empty {
+  color: var(--soft);
+}
+.hint,
+.state,
+.address {
+  font-size: 0.875rem;
+}
+.state {
+  display: block;
+}
+.address {
+  overflow-wrap: anywhere;
+}
+
+/* --- doors */
+.door {
+  flex: none;
+  width: 2.25rem;
+}
+.door.large {
+  width: 5.5rem;
+}
+.door .frame {
+  fill: var(--leaf);
+}
+.door .light {
+  fill: var(--ground);
+}
+.door .leaf {
+  fill: light-dark(#3c7058, #3f6a56);
+}
+.door .knob {
+  fill: var(--ground);
+}
+.door.lit .light {
+  fill: var(--lamp);
+}
+
+/* --- buttons */
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--edge);
+  border-radius: var(--round);
+  background: var(--raised);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 550;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.button:hover:not(:disabled) {
+  border-color: var(--leaf);
+}
+.button.main {
+  border-color: transparent;
+  background: var(--leaf);
+  color: var(--on-leaf);
+}
+.button.main:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--leaf) 88%, var(--ink));
+}
+.button.quiet {
+  padding-inline: 0.75rem;
+  border-color: transparent;
+  background: none;
+  color: var(--soft);
+}
+.button.quiet:hover:not(:disabled) {
+  color: var(--ink);
+  text-decoration: underline;
+}
+.button.grave {
+  border-color: transparent;
+  background: var(--grave);
+  color: light-dark(#fff, #2a0d07);
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--leaf);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.switch {
+  flex: none;
+  width: 3.25rem;
+  height: 2rem;
+  padding: 3px;
+  border: 1px solid light-dark(#8a9b90, #5b6f63);
+  border-radius: 1rem;
+  background: var(--ground);
+  cursor: pointer;
+  transition: background-color 120ms;
+}
+.switch span {
+  display: block;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: light-dark(#8a9b90, #5b6f63);
+  transition: transform 120ms;
+}
+.switch[aria-checked='true'] {
+  border-color: light-dark(#8a5a00, var(--lamp));
+  background: var(--lamp);
+}
+.switch[aria-checked='true'] span {
+  background: #16211b;
+  transform: translateX(1.25rem);
+}
+
+/* --- worlds and people */
+.world {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 1.25rem;
+  padding-block: 1.25rem;
+  border-top: 1px solid var(--edge);
+}
+.world > div {
+  display: grid;
+  align-content: start;
+  gap: 0.5rem;
+}
+.friends > li,
+.opened > li {
+  border-top: 1px solid var(--edge);
+}
+.friends > li:first-child,
+.opened > li:first-child {
+  border-top: 0;
+}
+.friend,
+.opened > li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 3.5rem;
+  padding-block: 0.5rem;
+}
+.opened > li {
+  gap: 1rem;
+}
+.opened .door {
+  width: 1.75rem;
+}
+.friend > div {
+  flex: 1;
+}
+.panel,
+.trouble,
+.notice,
+.limits {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  padding: 1.25rem;
+  border-radius: var(--round);
+  background: var(--raised);
+}
+.notice {
+  gap: 1rem;
+  outline: 2px solid var(--lamp);
+}
+.notice h2 {
+  margin-bottom: 0.25rem;
+}
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.choices p {
+  width: 100%;
+}
+.limits {
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  margin-bottom: 0.75rem;
+}
+.limits .row,
+.limits .hint {
+  grid-column: 1 / -1;
+}
+.limits label {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.875rem;
+}
+
+/* --- things to fill in, and to copy */
+input {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid light-dark(#8a9b90, #5b6f63);
+  border-radius: var(--round);
+  background: var(--ground);
+  color: inherit;
+  font: inherit;
+}
+.line {
+  display: grid;
+  gap: 0.375rem;
+}
+.line label {
+  font-weight: 550;
+}
+.line > div,
+.given {
+  display: flex;
+  gap: 0.5rem;
+}
+.given {
+  align-items: start;
+}
+.given code {
+  flex: 1;
+  min-width: 0;
+  padding: 0.625rem 0.75rem;
+  overflow-x: auto;
+  border-radius: var(--round);
+  background: var(--ground);
+  font-size: 0.875rem;
+  white-space: pre;
+}
+dialog {
+  width: min(100% - 2rem, 28rem);
+  padding: 1.5rem;
+  border: 0;
+  border-radius: 14px;
+  background: var(--raised);
+  color: inherit;
+}
+dialog::backdrop {
+  background: rgb(8 14 11 / 0.55);
+}
+dialog .body {
+  display: grid;
+  gap: 0.5rem;
+  margin-block: 0.75rem 1.5rem;
+}
+.toast p {
+  position: fixed;
+  z-index: 1;
+  inset: auto 1rem 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  width: fit-content;
+  max-width: min(36rem, 100% - 2rem);
+  margin-inline: auto;
+  padding: 0.5rem 0.5rem 0.5rem 1.25rem;
+  border-radius: var(--round);
+  background: var(--ink);
+  color: var(--ground);
+}
+.toast .button {
+  color: inherit;
+}
+
+section > h3 {
+  margin-top: 0.75rem;
+}
+
+/* --- before signing in */
+.welcome {
+  align-content: center;
+  gap: 1.25rem;
+  width: min(100% - 2.5rem, 32rem);
+  min-height: 100svh;
+  padding-block: 3rem;
+}
+.welcome .lead {
+  color: var(--soft);
+  font-size: 1.125rem;
+}
+.ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.welcome > .button {
+  justify-self: start;
+}
+
+@media (max-width: 30rem) {
+  .world {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .world > .door {
+    display: none;
+  }
+  .line > div,
+  .given {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .given code {
+    flex: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}

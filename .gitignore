@@ -3,3 +3,5 @@ pictures/
 .DS_Store
 .env
 sessions/
+dist/
+apps/web/data/

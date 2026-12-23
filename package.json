@@ -15,7 +15,7 @@
     "check": "bun scripts/check.ts",
     "readme": "bun scripts/readme.ts",
     "lint": "redocly lint",
-    "types": "tsc",
+    "types": "tsc && tsc -p apps/web",
     "conformance": "bun packages/conformance/cli.ts",
     "landing": "bun examples/text-world/server.ts",
     "room": "bun examples/live-room/world.ts",
@@ -31,7 +31,11 @@
     "visit": "bun examples/visitor/visit.ts",
     "mcp": "bun --silent examples/ai-visitor/mcp.ts",
     "mcp:tools": "bun scripts/mcp.ts",
-    "test": "bun audit && bun run check && bun run readme && bun run lint && bun run types && bun test --parallel=4 && bun run production"
+    "site": "bun run site:build && bun apps/web/server/main.ts",
+    "site:build": "vp build",
+    "site:check": "vp check",
+    "site:dev": "vp dev",
+    "test": "bun audit && bun run check && bun run readme && bun run lint && bun run types && bun run site:check && bun run site:build && bun test --parallel=4 && bun run production"
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "2.6.0",

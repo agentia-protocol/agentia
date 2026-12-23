@@ -41,6 +41,12 @@ jobs:
       - name: Types
         if: ${{ !cancelled() }}
         run: bun run types
+      - name: The website's code
+        if: ${{ !cancelled() }}
+        run: bun run site:check
+      - name: The website builds
+        if: ${{ !cancelled() }}
+        run: bun run site:build
 
   test:
     name: test (${{ matrix.shard }}/3)

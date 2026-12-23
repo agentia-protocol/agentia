@@ -74,6 +74,12 @@ pass's `character.id` as the `characterId`, and gives no `returnToken`.
 - **After a restart** that lost which passes were used and who was removed, a world refuses every pass dated before it started.
   If the home's clock is ahead, one from just before can look newer, so a world that restarts should keep both.
 
+## Whose world it is
+
+A home should share only the worlds that take its word. It can ask: it sends a removal for a `subject` it has just made up. Nobody
+leaves, and only a world that was set up with this home answers `200`. So nobody can add somebody else's world as their own, and the world has
+nothing to show in public.
+
 ## Stopping
 
 The home calls [`POST /worlds/{world}/removals`](../bindings/http/openapi.yaml) with a token like a pass, for `visits:end`. Every

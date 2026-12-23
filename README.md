@@ -174,6 +174,14 @@ Put headphones on, run this, and open the page it names:
 bun run room:walk
 ```
 
+### Share a world with a friend
+
+[The website](apps/web/README.md) runs on your own computer to try out:
+
+```sh
+bun run site
+```
+
 ## Trust, but verify
 
 Each promise is checked by a machine, on every push to `main` and every pull request.
@@ -208,6 +216,7 @@ It is one repository of several packages, in Bun workspaces, with [Vite+](https:
 | [`guides/`](guides) | How to build a world or a visitor, and send an AI |
 | [`packages/conformance/`](packages/conformance/README.md) | The testing tool, and [the hostile set](packages/conformance/hostile/README.md) |
 | [`packages/visit/`](packages/visit/src) | A host, a client and a runner for AI visitors, in TypeScript, for the examples and tests. Not a published library |
+| [`apps/web/`](apps/web/README.md) | A website to add friends and share worlds with them. Nothing else here depends on it |
 | [`examples/`](examples) | [The Ferry Landing](examples/text-world/server.ts), the same landing [at the Production level](examples/production), [a world with bodies and senses](examples/senses/world.ts), [a live 3D room](examples/live-room/world.ts), and messages that must and must not be accepted |
 | [`plans/`](plans) | What is being designed, before it is decided |
 | [`scripts/`](scripts), [`test/`](test) | The checks |
