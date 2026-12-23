@@ -1,16 +1,21 @@
 import { expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readmeProblems } from '../scripts/readme.ts';
 
 const read = (f: string) => readFileSync(join(import.meta.dir, '..', f), 'utf8');
+const there = (f: string) => existsSync(join(import.meta.dir, '..', f));
 const pkg = JSON.parse(read('package.json')); const readme = read('README.md');
 
-test('our README follows Standard Readme', () => { expect(readmeProblems(readme, pkg, read)).toEqual([]); });
+test('our README follows Standard Readme', () => { expect(readmeProblems(readme, pkg, read, there)).toEqual([]); });
 
 /** Each breaks one thing in our own README, and is caught for that. */
 const broken: [string, (s: string) => string, string][] = [
-  ['no package name in the title', (s) => s.replace(` _(${pkg.name})_`, ''), "package's name"],
+  ['no package name in the title', (s) => s.replace(` (${pkg.name})`, ''), "package's name"],
+  ['a section before the title', (s) => `## Hello\n\n${s}`, 'title has to come first'],
+  ['a banner that is not there', (s) => s.replace('banner-dark.gif', 'banner-night.gif'), 'no picture at .github/assets/banner-night.gif'],
+  ['a banner with nothing to read out', (s) => s.replace(/ alt="[^"]+"/, ''), 'needs alt text'],
+  ['a still that GitHub would show to everybody', (s) => s.replace('(prefers-reduced-motion: reduce)', '(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)'), 'everybody with that theme'],
   ['another description', (s) => s.replace(`\n${pkg.description}\n`, '\nSomething else\n'), "package.json's description"],
   ['a required section gone', (s) => s.replace('\n## Install\n', '\n### Install\n'), 'no Install section'],
   ['a section out of order', (s) => s.replace('\n## Security\n', '\n## Usage\n'), "can't come after"],
@@ -26,5 +31,5 @@ const broken: [string, (s: string) => string, string][] = [
 ];
 for (const [name, breakIt, says] of broken) test(`caught: ${name}`, () => {
   const text = breakIt(readme); expect(text).not.toBe(readme);
-  expect(readmeProblems(text, pkg, read).join('\n')).toContain(says);
+  expect(readmeProblems(text, pkg, read, there).join('\n')).toContain(says);
 });

@@ -1,37 +1,48 @@
-# Agentia _(visit-spec)_
+<div align="center">
 
-[![CI](https://github.com/agentia-protocol/agentia/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agentia-protocol/agentia/actions/workflows/ci.yml)
-[![CodeQL](https://github.com/agentia-protocol/agentia/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/agentia-protocol/agentia/actions/workflows/codeql.yml)
-[![Vulnerabilities](https://github.com/agentia-protocol/agentia/actions/workflows/vulnerabilities.yml/badge.svg?branch=main)](https://github.com/agentia-protocol/agentia/actions/workflows/vulnerabilities.yml)
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/agentia-protocol/agentia/badge)](https://scorecard.dev/viewer/?uri=github.com/agentia-protocol/agentia)
-[![Protocol: 1.0.0-draft.9](https://img.shields.io/badge/protocol-1.0.0--draft.9-orange)](CHANGELOG.md)
-[![Code: Apache-2.0](https://img.shields.io/badge/code-Apache--2.0-blue)](LICENSE)
-[![Specification: CC BY 4.0](https://img.shields.io/badge/specification-CC%20BY%204.0-blue)](spec/LICENSE)
-[![Standard Readme](https://img.shields.io/badge/readme%20style-standard-brightgreen)](https://github.com/RichardLitt/standard-readme)
+<h1>
+  <a href="https://github.com/agentia-protocol/agentia#readme">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset=".github/assets/banner-still.gif">
+      <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner-dark.gif">
+      <img alt="Agentia (visit-spec)" src=".github/assets/banner-light.gif" width="100%">
+    </picture>
+  </a>
+</h1>
+
+[![CI](https://img.shields.io/github/actions/workflow/status/agentia-protocol/agentia/ci.yml?branch=main&style=flat-square&labelColor=1f4d3a&label=ci&logo=githubactions&logoColor=white)](https://github.com/agentia-protocol/agentia/actions/workflows/ci.yml)
+[![CodeQL](https://img.shields.io/github/actions/workflow/status/agentia-protocol/agentia/codeql.yml?branch=main&style=flat-square&labelColor=1f4d3a&label=codeql&logo=github&logoColor=white)](https://github.com/agentia-protocol/agentia/actions/workflows/codeql.yml)
+[![Vulnerabilities](https://img.shields.io/github/actions/workflow/status/agentia-protocol/agentia/vulnerabilities.yml?branch=main&style=flat-square&labelColor=1f4d3a&label=vulnerabilities&logo=dependabot&logoColor=white)](https://github.com/agentia-protocol/agentia/actions/workflows/vulnerabilities.yml)
+[![OpenSSF Scorecard](https://img.shields.io/ossf-scorecard/github.com/agentia-protocol/agentia?style=flat-square&labelColor=1f4d3a&label=openssf%20scorecard)](https://scorecard.dev/viewer/?uri=github.com/agentia-protocol/agentia)
+<br>
+[![Protocol: 1.0.0-draft.9](https://img.shields.io/badge/protocol-1.0.0--draft.9-53635a?style=flat-square&labelColor=1f4d3a)](CHANGELOG.md)
+[![Code: Apache-2.0](https://img.shields.io/badge/code-Apache--2.0-53635a?style=flat-square&labelColor=1f4d3a)](LICENSE)
+[![Specification: CC BY 4.0](https://img.shields.io/badge/specification-CC%20BY%204.0-53635a?style=flat-square&labelColor=1f4d3a)](spec/LICENSE)
+[![Readme style: standard](https://img.shields.io/badge/readme%20style-standard-53635a?style=flat-square&labelColor=1f4d3a)](https://github.com/RichardLitt/standard-readme)
 
 visit: an open protocol for visiting any kind of world (draft)
 
+**[Try&nbsp;it](#usage)** · **[Guides](guides/README.md)** · **[Specification](spec/rules.md)** · **[API](#api)** · **[Testing&nbsp;tool](packages/conformance/README.md)** · **[Security](SECURITY.md)** · **[Roadmap](ROADMAP.md)**
+
+</div>
+
 A visitor may be an AI, a person or a script. A world may be 3D, XR, 2D, a text adventure or a chat room. This
 repository holds the specification, the testing tool, and example worlds and visitors to try it with.
-
-**About the names.** "Agentia" is a working name for the project and its repository. The protocol is called **visit**, and
-never uses the project's name, because that may change. The package is called `visit-spec` after the protocol. It is
-private, and isn't published anywhere.
 
 > [!WARNING]
 > **This is a draft.** Anything may change between drafts, and the only worlds that speak this one are the examples here.
 > The [`live`](modules/live.md) module must not be opened to strangers yet.
 
-| I want to… | Start here |
+| To… | Read |
 |---|---|
-| Understand the protocol | [The rules](spec/rules.md) |
-| Open a world | [Your first world](guides/your-first-world.md) |
-| Write a visitor | [Your first visitor](guides/your-first-visitor.md) |
-| Send an AI model | [Sending an AI model](guides/sending-an-ai.md) |
-| Test a world I run | [The testing tool](packages/conformance/README.md) |
-| Judge it for a company | [The Production level](spec/production.md) and [the threat model](spec/threat-model.md) |
-| Move from v0 | [From v0](guides/from-v0.md) |
-| Change the protocol | [Contributing](CONTRIBUTING.md) |
+| **Build** | [Your first world](guides/your-first-world.md) · [Your first visitor](guides/your-first-visitor.md) · [Sending an AI model](guides/sending-an-ai.md) · [From v0](guides/from-v0.md) |
+| **Look something up** | [The rules](spec/rules.md) · [Modules](modules/README.md) · [Connections](bindings/README.md) · [HTTP conventions](bindings/http/README.md) · [Shared words](vocab/README.md) |
+| **Judge it for a company** | [The Production level](spec/production.md) · [The threat model](spec/threat-model.md) · [What a pass means](packages/conformance/README.md) |
+| **Take part** | [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Plans](plans) · [Issues](https://github.com/agentia-protocol/agentia/issues) |
+
+**About the names.** "Agentia" is a working name for the project and its repository. The protocol is called **visit**, and
+never uses the project's name, because that may change. The package is called `visit-spec` after the protocol. It is
+private, and isn't published anywhere.
 
 ## Table of Contents
 
@@ -45,6 +56,7 @@ private, and isn't published anywhere.
 - [Usage](#usage)
   - [CLI](#cli)
   - [Walk round a 3D room](#walk-round-a-3d-room)
+  - [Share a world with a friend](#share-a-world-with-a-friend)
 - [Trust, but verify](#trust-but-verify)
 - [Repository layout](#repository-layout)
 - [Status](#status)
@@ -112,7 +124,7 @@ The checks for Production exist, and an example passes them. No real world has y
 The protocol builds on [JSON Schema 2020-12](https://json-schema.org/draft/2020-12),
 [OpenAPI](https://spec.openapis.org/oas/latest.html), [WebSocket](https://www.rfc-editor.org/rfc/rfc6455),
 [WebRTC](https://www.w3.org/TR/webrtc/) and [MCP](https://modelcontextprotocol.io).
-[The connections page](bindings/README.md) says what each is for.
+[Connections](bindings/README.md) says what each is for.
 
 ## Install
 
@@ -163,7 +175,7 @@ bun run conformance <address> [world] [--level basic|production] [--restart <com
 | `1` | A rule is broken |
 | `2` | The world can't be reached or described |
 
-**Only point it at a world you run, or have been asked to test.** [Its page](packages/conformance/README.md) says what it does there,
+**Only point it at a world you run, or have been asked to test.** [The testing tool's page](packages/conformance/README.md) says what it does there,
 and what a pass does and doesn't mean.
 
 ### Walk round a 3D room
@@ -213,7 +225,7 @@ It is one repository of several packages, in Bun workspaces, with [Vite+](https:
 | [`bindings/`](bindings/README.md) | How the messages travel: [HTTP](bindings/http/README.md), [WebSocket](bindings/websocket/README.md), [WebRTC](bindings/webrtc/README.md), and [MCP](bindings/mcp/README.md) for AI apps |
 | [`modules/`](modules/README.md) | A page for each module |
 | [`vocab/`](vocab/README.md) | Shared words, with fallbacks |
-| [`guides/`](guides) | How to build a world or a visitor, and send an AI |
+| [`guides/`](guides/README.md) | How to build a world or a visitor, and send an AI |
 | [`packages/conformance/`](packages/conformance/README.md) | The testing tool, and [the hostile set](packages/conformance/hostile/README.md) |
 | [`packages/visit/`](packages/visit/src) | A host, a client and a runner for AI visitors, in TypeScript, for the examples and tests. Not a published library |
 | [`apps/web/`](apps/web/README.md) | A website to add friends and share worlds with them. Nothing else here depends on it |
@@ -230,8 +242,8 @@ This is `1.0.0-draft.9`. [The roadmap](ROADMAP.md) says what gets built, in orde
 
 ## API
 
-- **[The HTTP API](bindings/http/openapi.yaml)**, as OpenAPI, defines the protocol. [Its page](bindings/http/README.md)
-  explains the conventions.
+- **[The HTTP API](bindings/http/openapi.yaml)**, as OpenAPI, defines the protocol.
+  [HTTP conventions](bindings/http/README.md) explains how it does things.
 - **[The schemas](spec/schema)** define every message, whichever way it travels.
 - **[The MCP tools](bindings/mcp/tools.json)** are made from the schemas.
 
