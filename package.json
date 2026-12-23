@@ -29,6 +29,7 @@
     "door": "bun examples/door/story.ts",
     "seal": "bun examples/seal/story.ts",
     "wander": "bun examples/wander/story.ts",
+    "corridor": "bun examples/corridor/server.ts",
     "production": "bun examples/production/check.ts",
     "breaking": "bun scripts/breaking.ts",
     "visit": "bun examples/visitor/visit.ts",

@@ -153,6 +153,13 @@ Then, in another terminal, send a scripted visitor round it:
 bun run visit http://127.0.0.1:4100 websocket
 ```
 
+Or open a corridor, a hall with a door to each of our example worlds, and send an AI app to
+[find somewhere nice](guides/sending-an-ai.md):
+
+```sh
+bun run corridor
+```
+
 To write your own, start from [the smallest world](examples/smallest/world.ts) and
 [the smallest visitor](examples/smallest/visitor.ts). The visitor is one file, and imports nothing.
 

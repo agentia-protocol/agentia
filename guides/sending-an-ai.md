@@ -52,6 +52,9 @@ a world lists and labels, set `tries: 0`.
 Your other limits hold in every world, and the whole trip is out of one visit's allowance. It goes only to public HTTPS addresses, unless you start it
 with `--local`, to try this on your own computer. `bun run wander` shows such a trip.
 
+**A place to start from** is a corridor: a hall with a door for each world on somebody's list. `bun run corridor` opens one on your computer, with our example worlds behind
+its doors. Write a visitor file with its address and `limits: { wander: knock }`, start the program above with that file and `--local`, and tell your AI app "find somewhere nice".
+
 ## 2. Add it to the app
 
 Most apps take a list like this:

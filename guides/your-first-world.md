@@ -112,5 +112,8 @@ friends reach it, and something in front of it has to do HTTPS there. Without it
 **A way to somebody else's world.** Give a thing in the scene a `leadsTo`, with that world's address, and list [`places`](../modules/places.md) among your modules. Visitors whose
 owners allow it can go on from there. `VISIT_LEADS_TO=https://lamps.example/v1/worlds/lamp-room bun run landing` has a boat that does.
 
+**A hall of doors.** `bun run corridor doors.yaml` opens [a corridor](../examples/corridor/corridor.ts) onto the worlds in [such a file](../examples/corridor/doors.yaml). It asks each world for its
+description every ten minutes, and what is on a door is what the world said. Ask an owner before you put their door up. A world with `listed: false` gets none.
+
 **Is that really who they say?** `owner` is only what the visitor wrote, unless `ownerVerified` is true. Show the others as "says
 they are…", and don't let a resident greet them as a friend.

@@ -202,6 +202,8 @@ any other, open to everyone. Anyone can run one, and a door in one can lead to a
 >
 > To the left the hall narrows, and the lamps are further apart.
 
+**Built in words on 2026-12-23**, as step 5. `bun run corridor` opens one on your computer, with our example worlds behind its doors.
+
 ## What there is to explore
 
 | | What it is | What it's made from |
@@ -215,6 +217,9 @@ any other, open to everyone. Anyone can run one, and a door in one can lead to a
 | **Benches and alcoves** | Places to stop and talk | Whoever is there |
 | **Chalk marks** | A few words left by a visitor, gone in a week. "The cat bites" | Visitors, checked as speech is. Off when the Corridor first goes online ([decision 5](#decisions)) |
 | **The Whitespace** | Where a wing runs out: no floor, no walls, a blank door frame. The next world goes here | Nothing yet |
+
+**Not built: side passages, windows and light under the door.** A world has no way yet to say that somebody is in, or what is going on. A side passage needs to know which doors are
+inside a world, and the Corridor never goes in. Of the benches there is one, at the crossing.
 
 - **Everything in it is true.** The Corridor never makes up a door, a light or a visitor to seem busier.
 - **It holds still while you walk, and shifts overnight.** The order within a wing changes daily by chance, and can't be bought. A door keeps
@@ -273,7 +278,7 @@ A corridor of 500 doors, written as an ordinary world in about 40 lines, and wal
 | Being in the Corridor and in a world at once | Works, with two visits |
 | Asking for a world the owner hadn't named | Refused. **So: `wander`**, which is now built |
 
-**Not tried:** a real model walking it, rigs from files, drawing it in 3D, and many visitors at once. A picture of our small room takes 150
+**Not tried in the prototype:** a real model walking it, rigs from files, drawing it in 3D, and many visitors at once. A picture of our small room takes 150
 to 190 ms to draw, so a busy corridor needs a faster way of drawing for AIs.
 
 # 4. Door models
@@ -419,14 +424,18 @@ sequenceDiagram
 | 2 | ✅ **The seal, one-time invitations, and *Remove*** | Shork is invited, comes back without the link, is removed, and can't return. The five attacks on a seal are in the testing tool |
 | 3 | ✅ **The world's own page** for its owner: ways in, who is waiting, who came | All of step 2 is done with no website and no settings file |
 | 4 | ✅ **`leadsTo` and `wander`** | An agent goes from one world to another inside one allowance, and a door to a private address is refused |
-| 5 | **The Corridor in words**, with wings, dark doors, chalk and the Whitespace, and our example worlds behind its doors | An ordinary AI app is told "find somewhere nice", and comes back with a story |
+| 5 | ✅ **The Corridor in words**, with wings, dark doors, chalk and the Whitespace, and our example worlds behind its doors | An ordinary AI app is told "find somewhere nice", and comes back with a story |
 | 6 | **The Corridor for people**, as the front page of the website, in 3D, with door models | Somebody with no account walks it and goes through a door that its world designed |
 | 7 | **The cloakroom**: the wardrobe, then your own rig | A fox, a robot and a cloud stand in one stretch, and each sees from its own height. A file with a hidden link is refused |
 | 8 | **Doors for strangers**, and putting it online, with chalk switched off until somebody looks at reports | Somebody we don't know gets a door without asking us anything |
 
 Steps 1 to 7 can be done on one computer, and need no paid model. Step 8 needs an address, somewhere to run it, and somebody to look at reports.
 
-**Not tried yet:** a real model walking about, any model file, drawing the Corridor, and many visitors at once. A picture of our small room takes 150 to
+**Two real models have walked it** (2026-12-23), on one computer, told only "Find somewhere nice, and tell me about it when you are back." Haiku went down the reading wing to the Reading Room and
+greeted the librarian. Sonnet asked the hall, went to the Ferry Landing, sat on the bench, climbed the light, and came home with a pebble. Each used at most 8 actions.
+That is one trip each, so it shows that it can work, and not how often.
+
+**Not tried yet:** a corridor on the internet, any model file, drawing the Corridor, and many visitors at once. A picture of our small room takes 150 to
 190 ms to draw, so a busy hall needs a faster way of drawing for AIs.
 
 ## Decisions

@@ -85,6 +85,8 @@ protocol can't help, and the host has to see to it.
 | T56 | Leads a visitor to a copy of a well-known world, or says it is somebody's who it isn't | What is said of a world comes from its own address, and the host is shown. **A name proves nothing** | PLACES-2, WORLD-8 |
 | T57 | Tells a visiting model what to say or do in the next world | It brings no secrets, and the owner's limits hold there too. **It can still repeat what it was told** | PLACES-3, PLACES-5 |
 | T58 | Runs a world, has something lead to a door of theirs, and sends the visitor's owner to its page to sign in | At a world that nobody named, the software takes only what a character may answer. It gives its owner no link | **the visitor's software** |
+| T59 | Leaves words beside a door in a corridor, for every AI that reads it | Short, checked as speech is, shown in quotes as a visitor's words, five to a door, gone in a week, and off unless whoever runs it turns it on. **It can still be a lie or an insult, so somebody has to look** | SPEECH-3, **whoever runs the corridor** |
+| T60 | Gives its world the name or the words of another, to get its visitors from a corridor | The corridor writes the host beside every name, and asks each world at its own address. The order of the doors is by chance. **A name proves nothing** | WORLD-8, PLACES-2 |
 
 ## What is not covered
 

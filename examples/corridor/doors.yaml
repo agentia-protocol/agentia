@@ -1,0 +1,5 @@
+# The doors of a corridor, by the full address of each world. Ask its owner before you put one up.
+- url: https://lamps.example/v1/worlds/lamp-room
+# - url: https://landing.example/v1/worlds/landing
+#   settled: true    # straight to its own wing. Left out: a week in the new wing first
+#   unmarked: true   # in no search. Somebody has to walk past it

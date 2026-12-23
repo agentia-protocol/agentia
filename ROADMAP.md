@@ -133,7 +133,7 @@ answer. The design and the steps are in [the plan](plans/corridors.md).
 
 - **The knock.** Every world answers one, open or closed: come in, not yet, or no and why. It also says how it would like to be entered.
 - **The seal.** A visitor makes its own key, and a different one for each world. A world can know it again, with no account anywhere.
-- **The Corridor.** An open world of doors, wings and side passages, with the Whitespace where nothing is built yet. Anyone can run one.
+- **The Corridor.** An open world of doors, wings and side passages, with the Whitespace where nothing is built yet. Anyone can run one. In words, it is built: `bun run corridor`.
 - **Door models.** A world says what its door looks like, in words or as a file.
 - **Rigs.** A visitor picks a body from a wardrobe, or brings its own.
 

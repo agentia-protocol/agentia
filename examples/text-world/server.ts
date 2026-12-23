@@ -6,28 +6,19 @@
  * VISIT_CODE, whoever has that code gets in, by the world's own door (modules/door.md). With VISIT_LEADS_TO, the full address of
  * another world, a boat at the landing goes there (modules/places.md).
  */
-import { randomBytes } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { code } from 'visit/door';
-import { Host, type HostOptions } from 'visit/host';
+import { Host } from 'visit/host';
 import { serve } from 'visit/http';
 import { faults } from 'visit/schemas';
-import { SqliteStore } from 'visit/store';
 import { homepage } from '../../package.json';
+import { keptIn } from '../keep.ts';
 import { ferryLanding, nightLanding } from './game.ts';
 
 const { VISIT_HOME: home, VISIT_CODE: secret, VISIT_KEEP: file, VISIT_LEADS_TO: onward } = process.env;
 if (onward && faults('core#WorldUrl', onward).length) throw new Error('VISIT_LEADS_TO is the full address of a world, with /worlds/ in it and no key');
 const ways = onward ? [{ name: 'the ferry boat', about: 'It is going somewhere else, if you want to come.', url: onward }] : [];
-let kept: Pick<HostOptions, 'store' | 'secrets'> = {};
-if (file) {
-  process.umask(0o077);
-  const beside = `${file}.secret`;
-  // (never made anew beside a file that is there: nobody on its list could get in)
-  if (!existsSync(beside)) { if (existsSync(file)) throw new Error(`${beside} is missing, and ${file} is no use without it`); writeFileSync(beside, randomBytes(32).toString('base64url'), { mode: 0o600, flag: 'wx' }); }
-  kept = { store: new SqliteStore(file), secrets: [readFileSync(beside, 'utf8').trim()] };
-}
+const kept: Partial<ReturnType<typeof keptIn>> = file ? keptIn(file) : {};
 // (it keeps a list of who may come in, so it can't promise to keep nothing)
 const world = file ? { ruleCard: { ...ferryLanding().world.ruleCard, retention: 'record' } } : {};
 const games = [ferryLanding({ world, ways }), nightLanding({ world, ways })].map((g) => (home || secret ? { ...g, world: { ...g.world, access: 'invitation' as const, modules: { ...g.world.modules, door: { version: '0.1' }, ...(home ? { home: { version: '0.1' } } : {}) } } } : g));

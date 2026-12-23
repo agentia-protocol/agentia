@@ -22,6 +22,10 @@ Nothing breaks for anyone on draft 10.
   often it may go on in a visit. The whole trip is out of one visit's allowance. There is a ninth tool, `peek`, which sees where a way leads, and `arrive`
   takes a `visit` and a `door`. **What it adds to attack:** a world can now suggest an address to a visitor's software. It goes only to the public internet over
   HTTPS, and to nothing that a name turns out to stand for inside your network.
+- **[A corridor](examples/corridor/corridor.ts), in words:** an example world with a door for every world on a list. Doors hang in wings, six to a stretch, and keep their places
+  for the day. A visitor walks, or asks: "find somewhere quiet to talk". A world that stops answering goes dark, and is gone after a day. Where a wing runs out there is a blank
+  door frame. `bun run corridor` opens one onto our own example worlds, and `bun run corridor <doors.yaml>` onto yours. Visitors can chalk a few words beside a door, which is
+  off unless you set `VISIT_CHALK=on`. **What it adds to attack:** chalk is read by every AI that reads the door.
 
 ## 1.0.0-draft.10 (2026-12-23)
 
