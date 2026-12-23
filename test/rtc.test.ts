@@ -1,5 +1,6 @@
 /** Live sessions over WebRTC: what is made of an offer, what gets through a real connection, and what ends one. */
 import { afterAll, describe, expect, test } from 'bun:test';
+import { Socket } from 'node:dgram';
 import { RTCPeerConnection, RTCRtpCodecParameters } from 'werift';
 import { caller, type Caller } from '../conformance/hostile/caller.ts';
 import { forTwoEars, Person } from '../examples/live-room/page/visit.ts';
@@ -109,6 +110,13 @@ describe('over WebRTC', () => {
     const again = await v.live({ resumeToken: s.resumeToken, lastEventId: last }); expect(again.s.id).toBe(s.id); expect(await until(() => of(again.c, 'event').some((m) => m.event.text?.includes('Two.')))).toBe(true); expect(of(again.c, 'event').some((m) => m.event.id === last)).toBe(false);
   }, 60_000);
   test('a phone is told why it is over', async () => { const w = open(); const v = await w.come(); const { c } = await v.live(); await v.leave(); expect(await until(() => of(c, 'ended').length)).toBe(true); expect(of(c, 'ended')[0]!.reason).toBe('visit_ended'); expect(await until(() => c.closed)).toBe(true); }, 60_000);
+  test('and is told again, if that is lost on the way', async () => {
+    const w = open(); const v = await w.come(); const { c, s } = await v.live(); const port = Number(/udp \d+ \S+ (\d+) typ/.exec(s.sdpAnswer!)![1]); let lost = 0;
+    // nothing from the host gets here for half a second
+    const has = Object.hasOwn(Socket.prototype, 'emit'); const { emit } = Socket.prototype; Socket.prototype.emit = function (this: Socket, e: string, ...a: any[]) { if (e === 'message' && a[1]?.port === port) { lost++; return true; } return (emit as any).call(this, e, ...a); } as typeof emit;
+    try { await v.leave(); await Bun.sleep(500); expect(of(c, 'ended')).toEqual([]); } finally { if (has) Socket.prototype.emit = emit; else delete (Socket.prototype as any).emit; }
+    expect(lost).toBeGreaterThan(0); expect(await until(() => of(c, 'ended').length)).toBe(true); expect(of(c, 'ended')[0]!.reason).toBe('visit_ended');
+  }, 60_000);
   test('whoever never connects, or falls silent, is not kept', async () => {
     const w = open({ rtc: { connectSeconds: 1, silentSeconds: 1 }, host: { live: { resumeSeconds: 1 } } }); const v = await w.come(); const free = () => w.host.live!.listening(v.me.visit); const late = await caller(); over.push(() => late.close()); const r = await v.start({ ...PERSON, sdpOffer: late.offer }); await Bun.sleep(1400); await late.answer(r.body.sdpAnswer).catch(() => {}); await Bun.sleep(500); expect(late.said).toEqual([]);
     const { c } = await v.live(); expect(free()).toBeDefined(); (c.pc.iceTransports[0]!.connection as unknown as { close(): Promise<void> }).close().catch(() => {}); expect(await until(() => !free())).toBe(true);

@@ -26,12 +26,12 @@ const FLOOD = { second: 262_144, minute: 1_048_576 };
 const STUCK = 1_048_576;
 /** Addresses one visitor may try from before it is connected, and channels it may open besides its own. */
 const PLACES = 16; const CHANNELS = 4;
-/** Time for the last message to get there, at least and at most. */
-const LAST = { least: 250, most: 1000 };
+/** Time for the last message to get there, unless the visitor hangs up first. One that is lost is sent again after a second, and nothing says whether it came. */
+const LAST = 2500;
 
 interface Peer {
   pc: RTCPeerConnection; visit: string; until: number; places: Set<string>; /** The only address listened to, once it has proved itself. */ home?: string; heard: number; bytes: { at: number; n: number }[]; channels: number;
-  wire?: RTCDataChannel; link?: NonNullable<ReturnType<LiveSessions['connect']>>; encoder?: { opus: Opus; track: MediaStreamTrack; n: number }; closing?: number; gone: boolean;
+  link?: NonNullable<ReturnType<LiveSessions['connect']>>; encoder?: { opus: Opus; track: MediaStreamTrack; n: number }; closing?: number; gone: boolean;
 }
 
 export class Peers {
@@ -91,7 +91,7 @@ export class Peers {
     };
     // it was let in with its ticket, and the certificate it named then is the one it has now
     const link = this.sessions.connect(channel, JSON.stringify(first)); if (!link || p.gone) { link?.lost(); return this.#close(p); }
-    p.link = link; p.wire = dc; dc.onMessage.subscribe((data) => { p.link?.receive(typeof data === 'string' ? data : new Uint8Array(data)); }); dc.stateChanged.subscribe((state) => { if (state === 'closed') this.#close(p); });
+    p.link = link; dc.onMessage.subscribe((data) => { p.link?.receive(typeof data === 'string' ? data : new Uint8Array(data)); }); dc.stateChanged.subscribe((state) => { if (state === 'closed') this.#close(p); });
   }
   /** 20 ms of 16-bit samples, on the track. Its time is the session's, so what is left out is a gap. */
   #sound(p: Peer, at: number, bytes: Uint8Array) {
@@ -108,7 +108,7 @@ export class Peers {
       const pair = this.#pair(p); const n = pair?.bytesReceived ?? 0; const last = p.bytes.at(-1); if (!last || now - last.at >= 250) { p.bytes.push({ at: now, n }); while (p.bytes.length > 2 && p.bytes[1]!.at <= now - 60_000) p.bytes.shift(); }
       const since = (ms: number) => n - (p.bytes.findLast((b) => b.at <= now - ms) ?? p.bytes[0]!).n;
       if (since(1000) > FLOOD.second || since(60_000) > FLOOD.minute) { this.log('a live visitor sent too much, and was disconnected'); if (p.link) this.sessions.flooded(p.visit); else this.#close(p); continue; }
-      if (p.closing ? now - p.closing >= (p.wire?.bufferedAmount ? LAST.most : LAST.least) : p.link ? now - p.heard > this.#silent : now >= p.until) this.#close(p);
+      if (p.closing ? now - p.closing >= LAST : p.link ? now - p.heard > this.#silent : now >= p.until) this.#close(p);
     }
   }
   #close(p: Peer) {

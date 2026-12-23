@@ -15,6 +15,8 @@ and a connection to a real model. Nothing breaks for anyone on draft 9.
 - **[Following where things are](modules/live.md#following-where-things-are):** a session may ask for `placements`, and turn a
   head with `pose`. A request may carry `lastEventId`, for connections without a first message.
 - **`bun run room:walk`** opens the Radio Room in a browser: look round, walk, type, and hear it all from where you stand.
+- **Over WebRTC, the host waits 2.5 seconds after its last message** before it closes, so that a visitor is told why it is over
+  even if the message is lost and has to be sent again.
 - **Three packages:** `werift` for WebRTC, `opusscript` for Opus and `three` for the page. Known vulnerabilities in anything
   we use are looked for on every push.
 
