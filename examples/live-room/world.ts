@@ -155,6 +155,7 @@ export function radioRoom({ now = Date.now, pace = 1 }: RoomOptions = {}): Radio
   return {
     world: {
       protocol: 'visit/1', id: 'radio-room', name: 'The Radio Room', description: 'A small room with a radio, a radio operator called Marta, and Otto, a robot who has lost a ball.', owner: 'The visit examples', open: true, access: 'anyone', idleTimeoutSeconds: 600, maxVisitors: 8,
+      kinds: ['radio_room', 'room'], languages: ['en'], goodFor: ['talking', 'exploring'],
       modules: {
         core: { version: '1.0' }, sight: { version: '0.1' }, hearing: { version: '0.1' }, body: { version: '0.1' }, positions: { version: '0.1', frame: { origin: 'the middle of the floor', bounds: BOUNDS } },
         speech: { version: '0.1', answers: 'Marta and Otto each have a few things to say.', maxLines: MAX_LINES }, intents: { version: '0.2', kinds: ['look'] }, live: { version: '0.2' },

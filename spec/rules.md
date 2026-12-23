@@ -30,13 +30,14 @@ test, an error report or an argument can point at it. **Checked** says who can c
 | Rule | | Checked |
 |---|---|---|
 | WORLD-1 | A host must describe each world publicly, without asking for a credential | Tool |
-| WORLD-2 | The description must say who may arrive (`access`), what the world needs, how long a visit may sit idle, and in the rule card what can happen to a visitor | Tool |
+| WORLD-2 | The description must say who may arrive (`access`), what the world needs, how long a visit may sit idle, and in the rule card what can happen to a visitor. What it says about its kind, languages and use is a claim, in the fixed form the schema gives | Tool |
 | WORLD-3 | The rule card must be true, and must be there to read before any of it applies | Review |
 | WORLD-4 | A world must enforce its own rules, and never rely on a visitor obeying text. What isn't allowed is refused, whether or not it was on a menu | Review |
 | WORLD-5 | A world may require a module to act only if its description says so | Tool |
 | WORLD-6 | A world is told from every other by its `url`: the API's address, `/worlds/` and its id. The world must answer there, and its description, the list and every visit (`worldUrl`) must give the same one. An `id` alone means nothing on another host | Tool |
 | WORLD-7 | A host must never give an id to another world, even after the first has closed. Where it runs worlds for others, it must make up the ids itself, so that nobody can take one somebody else would be looked for under | Review |
 | WORLD-8 | A visitor's software must tell worlds apart by the address it reached, and never by name or `id`. It must not go into a world whose `url` isn't that address. Anyone can claim a name | Review |
+| WORLD-9 | A world that says `listed: false` must be left out of the host's list. Its description can still be read by whoever has the address, so its id must be random, and at least 22 characters long | Tool |
 
 **If a world moves to another address, it is a new world to its visitors.** A way to prove it is the same one comes with
 identity, in [milestone 5](../ROADMAP.md).
@@ -57,6 +58,12 @@ identity, in [milestone 5](../ROADMAP.md).
 | VISIT-10 | Any other call for a visit that is over must answer `visit_ended`, with the reason | Tool |
 | VISIT-11 | Nothing a visitor started may keep going in its name after it leaves | Review |
 | VISIT-12 | A visit ends after `idleTimeoutSeconds` without an action or a look around, and no sooner. `expiresAt` says when that is | Tool |
+| VISIT-13 | `ownerVerified: true` must mean that the host knows the owner from an invitation or a sign-in. An owner that a visitor only wrote down must never be shown as verified | Tool |
+| VISIT-14 | A world may give a `returnToken` on arriving. Sent by the same owner on a later visit, it must give the same `characterId`. Nobody else may be given that id, whatever name they bring. A token the host doesn't know must be ignored, and never a reason to refuse. A world that gives them must not say `retention: nothing` | Tool |
+
+**Coming back.** A `returnToken` shows that this is the character that came before, and nothing about who that is. It is given on
+arriving, because a visitor that loses its connection never leaves properly. A visitor that would sooner not be recognised
+leaves it out.
 
 `appearance` says how the visitor appears and what couldn't be kept. `bodyFit` says what each part of a body
 became: it `works`, it is `translated` into something else, it is `inert`, or it is `refused`.
@@ -120,7 +127,7 @@ answers for what it wrote.
 | SAFE-2 | A host must never contact an address a visitor names, including one inside a WebRTC offer | Review |
 | SAFE-3 | A host must work out for itself what a visitor senses. What the visitor declared is a request | Review |
 | SAFE-4 | A visit's token must work for that visit alone | Tool |
-| SAFE-5 | A visitor's software must keep the token from the model | Review |
+| SAFE-5 | A visitor's software must keep the visit's token, and any `returnToken`, from the model | Review |
 | SAFE-6 | A visitor travels light. Its software must not give the model that visits anything its owner wouldn't say aloud there: no files, accounts, or private memory | Review |
 | SAFE-7 | Residents hold no secrets. A host must not give a resident anything a visitor shouldn't learn, because sooner or later somebody will talk it out of them | Review |
 | SAFE-8 | Both sides must ignore what they don't understand: a field, a word, an event type or a module. `focus` and `pose` are closed, so that nobody adds gaze or body data to them | Tool |

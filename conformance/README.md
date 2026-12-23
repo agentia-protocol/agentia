@@ -8,7 +8,7 @@ bun run conformance <address> [world] [--level basic|production] [--restart <com
 
 | | |
 |---|---|
-| `world` | One world by its id. Left out: every world at that address |
+| `world` | One world by its id. Left out: every world in the list at that address, so name one that says `listed: false` |
 | `--level` | The level to hold it to. Left out: the one the host says it meets at `GET /host`, or Basic |
 | `--restart` | A command that stops the host dead and starts it again. Without it, nothing is known about restarts |
 | `--no-speech` | Say nothing to anyone. Use it where an answer costs money |
@@ -18,7 +18,7 @@ bun run conformance <address> [world] [--level basic|production] [--restart <com
 
 It exits with 1 if a rule is broken, and with 2 if the world can't be reached or described.
 
-**Only point it at a world you run, or have been asked to test.** It makes up to 40 short visits, called
+**Only point it at a world you run, or have been asked to test.** It makes up to 50 short visits, called
 "Checker". It says about a dozen short things, and does a few things from the menu that the world itself calls
 harmless.
 
@@ -27,7 +27,7 @@ harmless.
 It needs an OAuth client that may ask for [every scope](../spec/production.md#signing-in). The secret is only ever
 sent to `VISIT_ISSUER`, whatever issuer the host names. On top of what it does at Basic, it:
 
-- makes about 65 visits in all, and erases a few of its own;
+- makes about 75 visits in all, and erases a few of its own;
 - makes a few invitations for "Checker", and revokes them at the end;
 - reads the lists of visits, invitations and audit records;
 - goes over the limit of one of its own visits, if that is 600 calls a minute or fewer;

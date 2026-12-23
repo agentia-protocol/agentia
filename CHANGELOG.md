@@ -29,6 +29,25 @@ and a connection to a real model. Nothing breaks for anyone on draft 9.
 - **The visitor's software** checks every live message, gives up on a world that keeps hanging up, and never repeats a
   live key. A model is also told which direction somebody spoke from.
 
+### Invitations that mean what they say
+
+Step 1 of [Friends and worlds](plans/friends-and-worlds.md). **Two of these change what a Production host must do.** Everything
+else is a new field that may be left out.
+
+- **Signing in is no longer an invitation** (SECURE-10). Before, anyone who could sign in to a host got into every world on it, even
+  those by invitation. Now they are answered `invitation_required`, unless their token is for that one world and comes from an
+  issuer the host was told decides who is invited (`invites` in [`trust`](src/oauth.ts), off unless you set it).
+- **Revoking an invitation shows out whoever is inside** (SECURE-6). Before, they could stay until their visit ended by itself.
+- **A token may be for one world:** its audience is the world's `url`, and it works at no other.
+- **[`listed: false`](spec/rules.md#worlds)** keeps a world out of `GET /worlds` (WORLD-9). It needs an id nobody can guess.
+- **`ownerVerified`** on visitors and on what they say (VISIT-13). Before, a visitor could write down anyone as its owner, and nothing
+  showed that nobody had checked. The host fills it in, so a game can't get it wrong.
+- **[`returnToken` and `characterId`](spec/rules.md#visits)** let a world know a character that comes back (VISIT-14), with no accounts.
+  In our host, a game asks for it with `remembers`. The visitor software here keeps the token from the model, and doesn't send it yet.
+- **What kind of place it is:** `kinds`, `languages`, `goodFor` and `pictureUrl`, all optional.
+- **Fixed in our host:** an invitation taken out of its settings went on working after a restart, if the host had a store.
+- The testing tool checks each of these. It can also check invitations at a Production world without being given one.
+
 ## 1.0.0-draft.9 (2026-12-22)
 
 The second and third steps of [Live](plans/live.md): sound, and live sessions over WebSocket. **This breaks `live`**, which

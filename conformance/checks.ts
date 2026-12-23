@@ -31,18 +31,24 @@ const located = (s: Scene): { what: string; placement?: Placement; perception?: 
 const off = (degrees: number) => Math.abs((((degrees + 180) % 360) + 360) % 360 - 180);
 const WAYS: Record<string, number> = { ahead: 0, right: 90, behind: 180, left: -90 };
 
+/** Every world in the host's list, by id. */
+async function listed(t: Tester): Promise<string[]> {
+  const seen: string[] = [];
+  for (let cursor: string | undefined, n = 0; n < 50; n++) {
+    const l: Reply = await t.call({ operation: 'listWorlds', ...(cursor ? { cursor } : {}) });
+    t.expect(l.status === 200, `listing the worlds without a credential answered ${say(l)}`);
+    seen.push(...(l.body.items ?? []).map((w: { id: string }) => w.id)); cursor = l.body.nextCursor;
+    if (!cursor) break;
+  }
+  return seen;
+}
+
 export const checks: Record<string, Check> = {
   async 'WORLD-1'(t: Tester) {
     const r = await t.call({ operation: 'getWorld' });
     t.expect(r.status === 200, `reading the world without a credential answered ${say(r)}`);
-    const seen: string[] = [];
-    for (let cursor: string | undefined, n = 0; n < 50; n++) {
-      const l: Reply = await t.call({ operation: 'listWorlds', ...(cursor ? { cursor } : {}) });
-      t.expect(l.status === 200, `listing the worlds without a credential answered ${say(l)}`);
-      seen.push(...(l.body.items ?? []).map((w: { id: string }) => w.id)); cursor = l.body.nextCursor;
-      if (!cursor) break;
-    }
-    t.expect(seen.includes(t.world.id), `the list of worlds leaves out ${t.world.id}`);
+    const seen = await listed(t);
+    t.expect(t.world.listed === false || seen.includes(t.world.id), `the list of worlds leaves out ${t.world.id}`);
   },
   async 'WORLD-2'(t: Tester) {
     const f = faults('core#World', t.world);
@@ -65,6 +71,13 @@ export const checks: Record<string, Check> = {
     const a = await t.tryArriving(); if (a.status !== 201) return `it couldn't get in to see what a visit says: ${say(a)}`;
     const v = await t.call({ operation: 'getVisit', visit: a.body.visit.id, credential: a.body.accessToken });
     for (const visit of [a.body.visit, v.body]) t.expect(visit?.worldUrl === here, `it answers at ${here}, and a visit there says ${visit?.worldUrl ?? 'nothing'}`);
+  },
+
+  async 'WORLD-9'(t: Tester) {
+    if (t.world.listed !== false) t.skip('this world is meant to be in the list');
+    t.expect(!(await listed(t)).includes(t.world.id), 'it says it is not listed, and it is in the list');
+    t.expect(t.world.id.length >= 22, `it is not listed, and its id has only ${t.world.id.length} characters, which could be guessed`);
+    return "nobody can tell from outside whether its id is random";
   },
 
   async 'VISIT-1'(t: Tester) {
@@ -162,6 +175,31 @@ export const checks: Record<string, Check> = {
       t.expect(waited < idle + 5, `the visit was still going after ${Math.round(waited)} idle seconds`);
       await Bun.sleep(200);
     }
+  },
+
+  async 'VISIT-13'(t: Tester) {
+    const claim = `Impostor ${longKey().slice(6, 14)}`; const witness = await t.arrive({ character: { name: 'Witness' } });
+    // in an open world without the invitation, since that is when nobody knows the owner
+    const r = await t.tryArriving({ owner: claim }, undefined, undefined, t.world.access === 'anyone' ? '' : t.options.invitation);
+    if (r.status !== 201) t.skip(`a second visitor couldn't get in: ${say(r)}`);
+    if (r.body.visit.role === 'visitor' && r.body.visit.modules.speech && t.options.speak !== false) await t.act({ visit: r.body.visit.id, credential: r.body.accessToken }, { verb: 'say', arguments: { text: 'Hello.' } });
+    const shown = [...((await t.scene(witness.me)).beings ?? []), ...(await t.events(witness.me, witness.scene.lastEventId)).map((e) => e.source)].filter((x) => x.owner === claim);
+    t.expect(!shown.some((x) => x.ownerVerified), 'an owner that a visitor only wrote down is shown as verified');
+    if (!shown.length) return 'it was never shown whose the visitor was';
+  },
+  async 'VISIT-14'(t: Tester) {
+    const come = async (more: Record<string, unknown> = {}) => {
+      const r = await t.tryArriving({ character: { name: 'Checker' }, ...more }); if (r.status === 503) t.skip(`couldn't get in: ${r.body.code}`);
+      t.expect(r.status === 201, `arriving${more.returnToken ? " with a returnToken it doesn't know, or gave before," : ''} answered ${say(r)}`);
+      await t.tidy(); // it has to have left before it can come back
+      return { token: r.body.returnToken as string | undefined, id: r.body.visit.characterId as string | undefined };
+    };
+    const first = await come(); if (!first.token) t.skip("this world doesn't give a returnToken");
+    t.expect(t.world.ruleCard.retention !== 'nothing', 'it knows visitors who come back, and its rule card says that nothing is kept');
+    t.expect(first.id, "it gives a returnToken, and doesn't say which character it is for");
+    const back = await come({ returnToken: first.token }); t.expect(back.id === first.id, 'somebody who came back with their returnToken is somebody new');
+    const stranger = await come(); t.expect(stranger.id !== first.id, 'somebody new with the same name is taken for the one before');
+    const lost = await come({ returnToken: 'x'.repeat(43) }); t.expect(lost.id !== first.id, 'a made-up returnToken gives the id of somebody else');
   },
 
   async 'SCENE-1'(t: Tester) {

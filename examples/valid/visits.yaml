@@ -239,3 +239,28 @@
 - name: A token without the scope
   shape: core#Problem
   value: { type: 'https://visit.example/problems/insufficient-scope', title: That token can't do this, status: 403, code: insufficient_scope, requestId: req_9f3k, requiredScope: 'audit:read' }
+- name: A world that isn't in the list, and says what kind of place it is
+  shape: core#World
+  value:
+    protocol: visit/1
+    id: w_8Jt2mQvX4bNc7RzKpL0dYs
+    url: https://host.example/v1/worlds/w_8Jt2mQvX4bNc7RzKpL0dYs
+    name: The Back Room
+    description: A table, two chairs and a chess set.
+    owner: Example
+    open: true
+    listed: false
+    kinds: [game_room, room]
+    languages: [en, pt-BR]
+    goodFor: [playing, talking]
+    pictureUrl: https://host.example/back-room.png
+    access: invitation
+    idleTimeoutSeconds: 600
+    modules: { core: { version: '1.0' } }
+    ruleCard: { appearanceChanges: never, conflict: none, atStake: nothing, retention: record, contentRating: general, audience: { access: none, recorded: false }, allowedMinds: [ai, person, script], externalEffects: none }
+- name: Somebody who has been before
+  shape: core#VisitRequest
+  value: { character: { name: Pebble }, returnToken: chr_4kPz8WqLm2Xa.9fJ3nT6yRb1VcQ0sHdE7uGiK5oMxLwPz2aBt8CrYvNq }
+- name: A visitor whose owner the host knows
+  shape: core#Being
+  value: { id: vis_2, name: Moss, role: visitor, owner: Shork, ownerVerified: true, activity: looking at the river }

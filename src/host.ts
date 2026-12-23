@@ -12,7 +12,7 @@ import type { Action, AuditRecord, Being, Body, BodyFit, Call, Effect, Event, In
 
 // --- what a game is ---------------------------------------------------------------------------
 export type { BodyFit };
-export interface Guest { id: string; name: string; owner?: string; request: VisitRequest; /** What they sent, if the `body` module was agreed. */ body?: Body; /** What was agreed. Missing for a visit kept by an older version. */ modules?: Visit['modules'] }
+export interface Guest { id: string; name: string; owner?: string; /** The host knows the owner. Otherwise `owner` is only what they wrote. */ ownerVerified?: boolean; /** The same each time they come back, in a world that `remembers`. */ characterId?: string; /** Without its `returnToken`. */ request: VisitRequest; /** What they sent, if the `body` module was agreed. */ body?: Body; /** What was agreed. Missing for a visit kept by an older version. */ modules?: Visit['modules'] }
 export interface Offer extends Omit<MenuItem, 'number' | 'action'> { action: VerbAction }
 export interface GameScene {
   summary: string;
@@ -45,6 +45,8 @@ export interface Stage {
 export interface Game {
   /** Without its `url`, which depends on where it is served. */
   world: Omit<World, 'url'>;
+  /** Gives each visitor a `returnToken`, so that `characterId` is the same when they come back. The rule card can't say `retention: nothing`. */
+  remembers?: boolean;
   /** The verbs it takes, `look` and `say` included. The host sees to `keep`, and `attempt` to `try`. */
   verbs: string[];
   /** Says how the guest appears, and what became of a body they sent. Not called for audience, so `scene` may be asked about somebody who never entered. */
@@ -60,12 +62,12 @@ export interface Game {
   save?(): unknown;
   restore?(state: unknown): void;
   /** Takes somebody's name and words out of what it remembers. */
-  forget?(guest: { id: string; name: string }): void;
+  forget?(guest: { id: string; name: string; characterId?: string }): void;
 }
 
 export interface HostOptions {
   now?: () => number;
-  /** Invitation key to its owner, for every world here. */
+  /** Invitation key to its owner, for every world here. One that is taken out stops working when the host starts again, and its visitors are shown out. */
   invitations?: Record<string, string>;
   limits?: Partial<Service['limits']>;
   retention?: Partial<Service['retention']>;
@@ -173,7 +175,8 @@ interface Kept {
 interface Stay { kept: Kept; game: Game; followers: Set<Follower> }
 interface KeptInvitation { seq: number; id: string; owner: string; worldId?: string; createdAt: string; expiresAt?: string; revokedAt?: string; lastUsedAt?: string; keys: { hash: string; until?: string }[]; made: number }
 /** An answer with a secret in it is kept without it, and the secret is made again (`secret`). */
-interface Retry { body: string; answer: Answer; secret: { of: string; by: string; at: 'accessToken' | 'key' }; visit?: string; until?: string }
+interface Retry { body: string; answer: Answer; secret: { of: string; by: string; at: 'accessToken' | 'key' }; /** The character whose `returnToken` was in it, and what that is made of. */ returns?: Returns; visit?: string; until?: string }
+interface Returns { id: string; of: string; by: string }
 interface Gone { worldId: string; tokenHash: string; until: string }
 interface Follower { event(e: Event): void; ended(): void }
 interface Actor { role: AuditRecord['actor']['role']; id?: string }
@@ -198,6 +201,8 @@ export class Host {
   readonly #dirty = new Map<string, Pick<Item, 'kind' | 'id'>>();
   /** Told to followers once it is stored, and not before (RELY-5). */
   #outbox: (() => void)[] = [];
+  /** Who is on the way in, and not in `#stays` yet. */
+  #entering?: Guest;
   readonly #secrets: Map<string, string>;
   readonly #secretId: string;
   readonly #o: Required<Pick<HostOptions, 'now' | 'eventsKept' | 'keepEverySeconds' | 'log'>> & HostOptions;
@@ -219,6 +224,8 @@ export class Host {
       const wrong = faults('core#World', { ...g.world, url: `${NOWHERE}/worlds/${g.world.id}` });
       if (wrong.length) throw new Error(`${g.world.id}: ${JSON.stringify(wrong)}`);
       if (!!g.world.modules.live !== !!g.live) throw new Error(`${g.world.id}: the live module and \`live\` go together`);
+      if (g.remembers && g.world.ruleCard.retention === 'nothing') throw new Error(`${g.world.id}: a world that remembers its visitors can't say it keeps nothing (VISIT-14)`);
+      if (g.world.listed === false && g.world.id.length < 22) throw new Error(`${g.world.id}: a world that isn't listed needs a long, random id, at least 22 characters (WORLD-9)`);
       this.#games.set(g.world.id, g);
     }
     if (games.some((g) => g.live)) this.live = new LiveSessions({
@@ -238,6 +245,9 @@ export class Host {
       const id = `inv_${digest(key).slice(0, 12)}`;
       if (!this.#invitations.has(id)) this.#keep('invitation', id, { seq: ++this.#seq, id, owner, createdAt: this.#iso(), keys: [{ hash: digest(key) }], made: 0 });
     }
+    // only the settings make one of these, so one that isn't there any more was taken out
+    const set = new Set(Object.keys(options.invitations ?? {}).map((key) => `inv_${digest(key).slice(0, 12)}`));
+    for (const i of [...this.#invitations.values()]) if (!i.made && !i.worldId && !set.has(i.id)) { this.#invitations.delete(i.id); this.#touch('invitation', i.id); this.#showOut(i.id); }
     this.#commit();
   }
 
@@ -305,7 +315,7 @@ export class Host {
         return { status: 200, body: this.service, rate };
       }
       case 'listWorlds': {
-        const rate = this.#public(c); const all = [...this.#games.values()].map(({ world: { id, name, description, open } }, i) => ({ seq: -i, value: { id, name, description, open } }));
+        const rate = this.#public(c); const all = [...this.#games.values()].filter((g) => g.world.listed !== false).map(({ world: { id, name, description, open } }, i) => ({ seq: -i, value: { id, name, description, open } }));
         return { status: 200, body: this.#page(c, 'worlds', all), rate };
       }
       case 'getWorld': { const rate = this.#public(c); return { status: 200, body: this.#game(c).world, rate }; }
@@ -359,6 +369,7 @@ export class Host {
       case 'revokeInvitation': {
         const rate = this.#operator(c, 'invitations:write'); const i = this.#invitation(c);
         if (!i.revokedAt) this.#keep('invitation', i.id, { ...i, revokedAt: this.#iso(), keys: [] });
+        this.#showOut(i.id);
         return { status: 200, body: this.#shown(this.#invitation(c)), rate };
       }
       case 'listAuditRecords': {
@@ -487,19 +498,28 @@ export class Host {
     if (r.body !== body) throw new CallError('idempotency_conflict');
     const secret = this.#secret(r.secret.of, r.secret.by);
     if (!secret) throw new CallError('idempotency_conflict', 'That key was used before, and its answer can no longer be given.');
-    return { ...r.answer, body: { ...r.answer.body, [r.secret.at]: secret } };
+    return { ...r.answer, body: { ...r.answer.body, [r.secret.at]: secret, ...this.#returnToken(r.returns) } };
   }
   /** Answers with a new secret, and keeps the answer without it. */
-  #answer(slot: string | undefined, body: string, of: string, at: Retry['secret']['at'], answer: Answer, lasts: { visit: string } | { until: number }): Answer {
-    if (slot !== undefined) this.#keep('retry', slot, { body, answer, secret: { of, by: this.#secretId, at }, ...('visit' in lasts ? lasts : { until: this.#iso(lasts.until) }) });
-    return { ...answer, body: { ...answer.body, [at]: this.#secret(of) } };
+  #answer(slot: string | undefined, body: string, of: string, at: Retry['secret']['at'], answer: Answer, lasts: { visit: string } | { until: number }, returns?: Returns): Answer {
+    if (slot !== undefined) this.#keep('retry', slot, { body, answer, secret: { of, by: this.#secretId, at }, ...(returns ? { returns } : {}), ...('visit' in lasts ? lasts : { until: this.#iso(lasts.until) }) });
+    return { ...answer, body: { ...answer.body, [at]: this.#secret(of), ...this.#returnToken(returns) } };
+  }
+  /** It is the character's id and a mark that only this host can make, so there is nothing to keep (SECURE-7). */
+  #returnToken(r?: Returns) { const mark = r && this.#secret(r.of, r.by); return mark ? { returnToken: `${r.id}.${mark}` } : {}; }
+  /** VISIT-14: the character this token was given to, for this world and owner. Anything else is somebody new. */
+  #returning(worldId: string, ownerKey: string, token = ''): Returns {
+    const what = (id: string) => `return ${canonical([worldId, ownerKey, id])}`; const [id, mark] = token.split('.') as [string, string?];
+    const known = mark !== undefined && [...this.#secrets.keys()].some((by) => same(this.#secret(what(id), by)!, mark)); const now = known ? id : newId('chr');
+    return { id: now, of: what(now), by: this.#secretId };
   }
   #slot(...parts: string[]) { return digest(canonical(parts)); }
 
   // --- arriving
   #arrive(c: Call) {
     const game = this.#game(c); const { world } = game; const owner = this.#owner(c);
-    if (!owner && world.access === 'invitation') { this.#public(c); throw new CallError('invitation_required'); }
+    // SECURE-10: whoever has only signed in is known, and not invited
+    if (world.access === 'invitation' && (!owner || (c.principal && !c.principal.invited))) { this.#public(c); throw new CallError('invitation_required', owner && 'You are signed in, and not invited to this world.'); }
     const rate = this.#spend(`arrive ${owner?.key ?? c.from ?? ''}`, this.#limits.arrivalsPerMinute);
     this.#valid('core#VisitRequest', c.body);
     const lost = misplaced((c.body as VisitRequest).body ?? {}); if (lost.length) throw new CallError('invalid_request', undefined, { errors: lost.slice(0, 10) });
@@ -511,7 +531,7 @@ export class Host {
     const before = this.#before(slot, body);
     if (before) return { ...before, rate };
 
-    const request = c.body as VisitRequest;
+    const { returnToken, ...request } = c.body as VisitRequest;
     if (!world.open) throw new CallError('world_closed', undefined, {}, 60);
     const minds = world.ruleCard.allowedMinds as string[]; const mind = request.agent?.mind;
     if (mind && mind !== 'undisclosed' && !minds.includes(mind)) throw new CallError('mind_not_allowed');
@@ -519,16 +539,18 @@ export class Host {
 
     const modules = agree(world.modules, request.modules ?? {});
     const missing = Object.entries(world.modules).filter(([id, m]) => m.required && !modules[id]).map(([id]) => id);
-    const id = newId('vis'); const of = `visit ${id}`; const now = this.#iso();
-    const guest: Guest = { id, name: request.character.name.trim() || 'Somebody', owner: owner?.name ?? request.owner, request, modules, ...(modules.body && request.body ? { body: request.body } : {}) };
-    const visit: Omit<Visit, 'worldUrl'> = { id, worldId: world.id, status: 'active', role: missing.length ? 'audience' : 'visitor', characterName: guest.name, appearance: '', modules, createdAt: now, expiresAt: now };
+    const id = newId('vis'); const of = `visit ${id}`; const now = this.#iso(); const returns = game.remembers ? this.#returning(world.id, owner?.key ?? '', returnToken) : undefined; const character = returns ? { characterId: returns.id } : {};
+    const guest: Guest = { id, name: request.character.name.trim() || 'Somebody', owner: owner?.name ?? request.owner, ownerVerified: !!owner, ...character, request, modules, ...(modules.body && request.body ? { body: request.body } : {}) };
+    const visit: Omit<Visit, 'worldUrl'> = { id, worldId: world.id, status: 'active', role: missing.length ? 'audience' : 'visitor', characterName: guest.name, ...character, appearance: '', modules, createdAt: now, expiresAt: now };
     const s: Stay = { game, followers: new Set(), kept: { seq: ++this.#seq, visit, guest, tokenHash: digest(this.#secret(of)!), ownerKey: owner?.key ?? '', menus: [], events: [], nextEvent: 1, actions: [], retries: {} } };
-    const entered = visit.role === 'audience' ? `You're watching. Nobody here can see you. Acting needs ${missing.join(' and ')}.` : game.enter(guest, this.#stage);
+    // others are told about it before it is in
+    this.#entering = guest; let entered: ReturnType<Game['enter']>;
+    try { entered = visit.role === 'audience' ? `You're watching. Nobody here can see you. Acting needs ${missing.join(' and ')}.` : game.enter(guest, this.#stage); } finally { this.#entering = undefined; }
     Object.assign(visit, typeof entered === 'string' ? { appearance: entered } : entered);
     this.#stays.set(id, s); this.#played(game); this.#alive(s);
     const i = c.principal || !owner ? undefined : this.#invitations.get(owner.id);
     if (i) this.#keep('invitation', i.id, { ...i, lastUsedAt: now });
-    return { ...this.#answer(slot, body, of, 'accessToken', { status: 201, location: `/worlds/${world.id}/visits/${id}`, body: { visit: { ...visit }, scene: this.#scene(s) } }, { visit: id }), rate };
+    return { ...this.#answer(slot, body, of, 'accessToken', { status: 201, location: `/worlds/${world.id}/visits/${id}`, body: { visit: { ...visit }, scene: this.#scene(s) } }, { visit: id }, returns), rate };
   }
   #listVisits(c: Call) {
     const { world } = this.#game(c); let all = c.principal?.scopes.includes('visits:read'); let mine = '';
@@ -539,6 +561,12 @@ export class Host {
     if (c.status !== undefined && !['active', 'ended'].includes(c.status)) throw new CallError('invalid_request', 'status is active or ended.');
     const list = [...this.#stays.values()].map((s) => s.kept).filter((k) => k.visit.worldId === world.id && (all || k.ownerKey === mine) && (!c.status || k.visit.status === c.status)).sort((a, b) => b.seq - a.seq);
     return { status: 200, body: this.#page(c, `visits ${world.id} ${mine} ${c.status ?? ''}`, list.map((k) => ({ seq: k.seq, value: k.visit }))), rate };
+  }
+  /** VISIT-13: whether an owner that is shown is one the host knows. It goes by who arrived, whatever the game says. */
+  #vouched<T extends { id?: string; role: string; owner?: string; ownerVerified?: boolean }>(x: T): T {
+    const { ownerVerified: _, ...rest } = x; if (x.owner === undefined || !['visitor', 'audience'].includes(x.role)) return rest as T;
+    const guest = this.#stays.get(x.id ?? '')?.kept.guest ?? (this.#entering?.id === x.id ? this.#entering : undefined);
+    return { ...rest, ownerVerified: !!guest?.ownerVerified && guest.owner === x.owner } as T;
   }
   #alive(s: Stay) {
     const { idleTimeoutSeconds, maxVisitSeconds } = s.game.world; const idle = this.#o.now() + idleTimeoutSeconds * 1000;
@@ -565,7 +593,7 @@ export class Host {
       menu: { ...menu, ...(items.length ? {} : { emptyReason: audience ? k.visit.appearance : 'There is nothing to do just now.' }) },
       self: { ...(audience ? { location: 'watching' } : trim([g.self])[0]), ...(k.standing ? { standingActionId: k.standing.actionId } : {}) },
     };
-    const heard = (b: Being): Being => { const listening = this.live?.listening(b.id); return listening ? { ...b, listening } : b; };
+    const heard = (b: Being): Being => { const listening = this.live?.listening(b.id); return this.#vouched(listening ? { ...b, listening } : b); };
     const full = { beings: trim(g.beings.map(heard)), things: trim(g.things) }; const seen = { beings: digest(canonical(full.beings)), things: digest(canonical(full.things)) };
     if (agent.detail === 'full') {
       const unchanged = (['beings', 'things'] as const).filter((l) => agent.changesOnly && k.sent?.[l] === seen[l]);
@@ -655,7 +683,7 @@ export class Host {
     later: (seconds, act, forGuest) => { this.#due.push({ at: this.#o.now() + seconds * 1000, act, ...(forGuest === undefined ? {} : { forGuest }) }); },
   };
   #send(s: Stay, e: Omit<Event, 'id' | 'createdAt'>, relevance: Event['relevance'], mentions?: string[]): string {
-    const k = s.kept; const event: Event = { id: `evt_${k.nextEvent++}`, ...felt(k.visit, e), relevance, createdAt: this.#iso() };
+    const k = s.kept; const event: Event = { id: `evt_${k.nextEvent++}`, ...felt(k.visit, e), source: this.#vouched(e.source), relevance, createdAt: this.#iso() };
     k.events.push(event);
     if (mentions?.length) k.mentions = { ...k.mentions, [event.id]: mentions };
     if (k.events.length > this.#o.eventsKept) { const { id } = k.events.shift()!; delete k.mentions?.[id]; }
@@ -740,7 +768,7 @@ export class Host {
     this.#stays.delete(id); this.#touch('visit', id);
     for (const [slot, r] of this.#retries) if (r.visit === id) { this.#retries.delete(slot); this.#touch('retry', slot); }
     this.#keep('gone', id, { worldId: visit.worldId, tokenHash, until: this.#iso(this.#o.now() + this.#retention.visitSeconds * 1000) });
-    s.game.forget?.({ id, name: guest.name }); this.#played(s.game);
+    s.game.forget?.({ id, name: guest.name, ...(guest.characterId ? { characterId: guest.characterId } : {}) }); this.#played(s.game);
     // PRIVACY-3: and out of what the others there were told
     const unname = (t: string) => t.replaceAll(guest.name, REMOVED); const has = (v: unknown) => JSON.stringify(v).includes(id);
     // a whole scene can be done without, so any that might name them goes
@@ -793,6 +821,15 @@ export class Host {
   }
   /** Shows somebody out. */
   remove(visitId: string) { const s = this.#stays.get(visitId); if (s && !s.kept.recap) { this.#end(s, 'removed'); this.#log({ role: 'host' }, 'visitEnded', s.game.world.id, { visitId }); this.#commit(); } }
+  /** SECURE-6: everybody who came in with this invitation. */
+  #showOut(invitationId: string) {
+    for (const s of this.#stays.values()) {
+      if (s.kept.recap || s.kept.ownerKey !== `invitation ${invitationId}`) continue;
+      // out means out, even if the world can't say goodbye
+      try { this.#end(s, 'removed'); } catch (e) { this.#o.log(`showing somebody out: ${(e as Error).stack ?? e}`); this.#end(s, 'removed', { text: 'You were shown out.' }); }
+      this.#log({ role: 'host' }, 'visitEnded', s.game.world.id, { visitId: s.kept.visit.id, invitationId });
+    }
+  }
   #end(s: Stay, why: string, how?: Pick<Recap, 'text'>) {
     const k = s.kept; if (k.recap) return;
     const now = this.#iso(); const { id } = k.visit;

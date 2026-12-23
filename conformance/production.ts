@@ -112,6 +112,8 @@ export const checks: Record<string, Check> = {
       t.expect(no.body.requiredScope === scope, `${c.operation} without ${scope} asks for ${no.body.requiredScope}`);
       if (c.operation === 'createInvitation') continue; // SECURE-5 and SECURE-6 do that, and tidy up
       const yes = await t.call({ ...c, credential: await t.token([scope]) }); t.remember(yes);
+      // SECURE-10: having the scope isn't being invited
+      if (c.operation === 'createVisit' && t.world.access === 'invitation' && yes.body?.code === 'invitation_required') continue;
       t.expect(yes.status < 300, `${c.operation} with ${scope} answered ${say(yes)}`);
     }
   },
@@ -129,9 +131,28 @@ export const checks: Record<string, Check> = {
   },
   async 'SECURE-6'(t: Tester) {
     const token = await t.token(['invitations:write', 'invitations:read']); const inv = await t.invite(token);
-    const r = await t.call({ operation: 'revokeInvitation', credential: token, invitation: inv.id }); t.expect(r.status === 200 && r.body.status === 'revoked', `revoking an invitation answered ${say(r)}`);
+    const inside = await t.tryArriving({}, undefined, undefined, inv.key);
+    const r = await t.call({ operation: 'revokeInvitation', credential: token, invitation: inv.id }); const revoked = performance.now(); t.expect(r.status === 200 && r.body.status === 'revoked', `revoking an invitation answered ${say(r)}`);
     const a = await t.tryArriving({}, undefined, undefined, inv.key); t.expect(a.status === 401, `arriving with a revoked invitation answered ${say(a)}`);
     const i = await t.call({ operation: 'getInvitation', credential: token, invitation: inv.id }); t.expect(i.body?.status === 'revoked', `a revoked invitation says it is ${i.body?.status ?? say(i)}`);
+    if (inside.status !== 201) return `it couldn't get in to see whether a visitor is shown out: ${say(inside)}`;
+    let v: Reply; do { v = await t.call({ operation: 'getVisit', visit: inside.body.visit.id, credential: inside.body.accessToken }); if (v.body?.status !== 'active') break; await Bun.sleep(100); } while (performance.now() - revoked < 1000);
+    t.expect(v.body?.status === 'ended', 'a second after its invitation was revoked, a visit is still going');
+    t.expect(v.body.endReason === 'removed', `a visit whose invitation was revoked says it ended with ${v.body.endReason}`);
+  },
+
+  async 'SECURE-10'(t: Tester) {
+    const get = (scopes: string[], resource?: string) => t.token(scopes, resource).catch((e) => { if (e instanceof NoToken) return undefined; throw e; });
+    const ask = (credential: string) => t.call({ operation: 'listAuditRecords', credential, limit: 1 }); const notes: string[] = [];
+    const [here, elsewhere] = [await get(['audit:read'], worldUrl(t)), await get(['audit:read'], `${t.http.url}/worlds/never-was`)];
+    if (here) { const r = await ask(here); t.expect(r.status === 200, `a token for this world answered ${say(r)}`); }
+    if (elsewhere) { const r = await ask(elsewhere); t.expect(r.status === 401, `a token for another world answered ${say(r)}`); }
+    if (!here || !elsewhere) notes.push('the issuer gives no tokens for one world');
+    if (t.world.access === 'invitation') {
+      const r = await t.tryArriving({}, undefined, undefined, await t.token(['visits:create']));
+      t.expect(r.status === 403 && r.body?.code === 'invitation_required', `somebody who had signed in and wasn't invited answered ${say(r)}`);
+    } else notes.push('anyone may come here, so nobody could be uninvited');
+    if (notes.length) return notes.join(', and ');
   },
 
   /** Runs near the end, over everything the others were told. */

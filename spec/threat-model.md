@@ -51,6 +51,11 @@ protocol can't help, and the host has to see to it.
 | T23 | Runs a dishonest world, and sends a visitor's software to another address | It goes only to the address its owner gave, and follows no redirects | **the visitor's software** |
 | T24 | Runs a dishonest world, and keeps a model busy to run up its owner's bill | The visitor's software caps minutes, actions, visits, and how much there is to read. Live, it also caps the money, and takes sound and pictures no faster than it asked for | **the visitor's software** |
 | T25 | Has a visiting model write an order in its own notes, to be followed at home | The software writes the record, and marks what came from the world | **the visitor's software** |
+| T26 | Can sign in, and tries a world they weren't invited to | A token for the whole API opens only worlds that are open to anyone | SECURE-10 |
+| T27 | Is inside when their invitation is revoked, and stays | Revoking it ends their visits | SECURE-6 |
+| T28 | Writes down somebody else as their owner, to be greeted as a friend | It is never shown as verified. **A page or a resident has to look** | VISIT-13, **the host** |
+| T29 | Copies a `returnToken` | They pass for that character, in that one world, if they also come from the same owner. It lets nobody in, and is no proof of who somebody is | VISIT-14 |
+| T30 | Looks for a private world | It isn't in the list, and its id can't be guessed. **Whoever is given the address can read its description** | WORLD-9 |
 
 ## What is not covered
 

@@ -3,6 +3,7 @@ export type Words = string | string[];
 export type Modules = Record<string, { version: string; required?: boolean; [setting: string]: unknown }>;
 export interface World {
   protocol: 'visit/1'; id: string; /** Its full address, which is what tells it from every other. */ url: string; name: string; description: string; owner: string; open: boolean;
+  /** False: left out of the list. */ listed?: boolean; kinds?: Words; languages?: string[]; goodFor?: string[]; pictureUrl?: string;
   access: 'anyone' | 'invitation'; idleTimeoutSeconds: number; maxVisitors?: number; maxVisitSeconds?: number;
   modules: Modules; ruleCard: Record<string, unknown>; rules?: string[]; manners?: string[]; tempo?: Record<string, unknown>;
 }
@@ -12,9 +13,11 @@ export interface VisitRequest {
   character: { name: string; persona?: string; look?: { description?: string; shape?: Words; features?: string[] } };
   modules?: Modules;
   body?: Body;
+  /** From an earlier visit, to be known as the same character. */
+  returnToken?: string;
 }
 export interface Visit {
-  id: string; worldId: string; worldUrl: string; status: 'active' | 'ended'; role: 'visitor' | 'audience'; characterName: string; appearance: string;
+  id: string; worldId: string; worldUrl: string; status: 'active' | 'ended'; role: 'visitor' | 'audience'; characterName: string; characterId?: string; appearance: string;
   modules: Modules; bodyFit?: BodyFit[]; createdAt: string; expiresAt?: string; endedAt?: string; endReason?: string;
 }
 /** The `sight` and `hearing` modules. */
@@ -39,7 +42,7 @@ export interface MenuItem { number: number; text: string; action?: VerbAction; h
 /** How far an action goes: a word from vocab/effects.yaml. */
 export type Effect = 'external_effects' | 'irreversible' | 'stakes';
 export interface Verb { verb: string; description?: string; argumentsSchema?: Record<string, unknown>; hints?: Hints; undo?: string; stakes?: string }
-export interface Being { id: string; name: string; role: 'resident' | 'visitor'; kind?: Words; owner?: string; description?: string; location?: string; activity: string; perception?: Perception; placement?: Placement; /** How they are listening live, if they are. */ listening?: { listener: 'person' | 'model'; provider?: string }; verbs?: Verb[] }
+export interface Being { id: string; name: string; role: 'resident' | 'visitor'; kind?: Words; owner?: string; /** The host fills it in. */ ownerVerified?: boolean; description?: string; location?: string; activity: string; perception?: Perception; placement?: Placement; /** How they are listening live, if they are. */ listening?: { listener: 'person' | 'model'; provider?: string }; verbs?: Verb[] }
 export interface Thing { id: string; name: string; kind?: Words; description: string; location?: string; perception?: Perception; placement?: Placement; verbs?: Verb[] }
 export interface Scene {
   lastEventId: string; createdAt: string; summary: string; missed?: string; menu: { id: string; items: MenuItem[]; emptyReason?: string };
@@ -49,7 +52,7 @@ export interface Action {
   id: string; status: 'pending' | 'running' | 'done' | 'stopped' | 'refused' | 'unknown'; message: string; code?: string; neededEffects?: string[];
   remainingAllowance?: number; createdAt: string; completedAt?: string; scene?: Scene;
 }
-export interface Source { role: 'host' | 'resident' | 'visitor' | 'audience' | 'external'; id?: string; name?: string; owner?: string }
+export interface Source { role: 'host' | 'resident' | 'visitor' | 'audience' | 'external'; id?: string; name?: string; owner?: string; /** The host fills it in. */ ownerVerified?: boolean }
 export interface Event {
   id: string; type: string; source: Source; text: string; createdAt: string; relevance?: 'your_turn' | 'you' | 'nearby' | 'background';
   recipientIds?: string[]; inReplyTo?: string; waitSeconds?: number; perception?: Perception; actionId?: string; actionStatus?: string;
@@ -68,7 +71,11 @@ export interface Call {
   /** Set by the connection: the address of the API this came to, without a slash at the end. */
   base?: string;
 }
-export interface Principal { issuer: string; subject: string; clientId: string; scopes: string[] }
+export interface Principal {
+  issuer: string; subject: string; clientId: string; scopes: string[];
+  /** The token is for the world being called, from an issuer that decides who is invited there. */
+  invited?: boolean;
+}
 export interface Service {
   level: 'basic' | 'production'; operator: string; securityContactUrl: string; privacyPolicyUrl?: string;
   timeouts: { callSeconds: number; streamSilenceSeconds: number };

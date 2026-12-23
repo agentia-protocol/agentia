@@ -27,7 +27,7 @@ const no = (code: string, id: string) => problem(new CallError(code), id);
 const edit = (operations: string[], change: (body: any, c: Call) => void) => () => (c: Call, next: Next) => { const r = next(c); if (r.status >= 400 || !operations.includes(c.operation)) return r; const body = structuredClone(r.body); change(body, c); return { ...r, body }; };
 const headers = (change: (h: Headers) => void) => (r: Response) => { const h = new Headers(r.headers); change(h); return new Response(r.body, { status: r.status, headers: h }); };
 const forgetful = (g: Game): Game => ({ ...g, save: undefined, restore: undefined });
-const DAY = 86_400_000;
+const DAY = 86_400_000; const KEY = 'inv_for_testing_only_0123456789';
 const retiring = { deprecatedAt: new Date(Date.now() - DAY), retiresAt: new Date(Date.now() + 200 * DAY), moreUrl: 'https://host.example/retiring' };
 
 const breaks: Break[] = [
@@ -49,6 +49,11 @@ const breaks: Break[] = [
   { rule: 'SECURE-5', how: 'locks people out while the key is changed', call: () => (c, next) => { if (c.operation !== 'createInvitationKey') return next(c); const r = next({ ...c, body: {} }); return { ...r, body: { ...r.body, previousKeyExpiresAt: new Date(Date.now() + 3000).toISOString() } }; } },
   { rule: 'SECURE-5', how: 'never stops the old key', call: () => (c, next) => { const s = (c.body as any)?.overlapSeconds; if (c.operation !== 'createInvitationKey' || !s) return next(c); const r = next({ ...c, body: { overlapSeconds: 600 } }); return { ...r, body: { ...r.body, previousKeyExpiresAt: new Date(Date.now() + s * 1000).toISOString() } }; } },
   { rule: 'SECURE-6', how: 'says revoked, and lets them in', call: () => (c, next) => { if (c.operation !== 'revokeInvitation') return next(c); const r = next({ ...c, operation: 'getInvitation' }); return { ...r, body: { ...r.body, status: 'revoked' } }; } },
+  { rule: 'SECURE-6', how: 'lets whoever is inside stay', call: edit(['getVisit'], (b) => { if (b.endReason !== 'removed') return; b.status = 'active'; b.expiresAt = b.endedAt; delete b.endReason; delete b.endedAt; }) },
+  { rule: 'SECURE-6', how: 'says they left by themselves', call: edit(['getVisit'], (b) => { if (b.endReason === 'removed') b.endReason = 'left'; }) },
+  { rule: 'SECURE-10', how: 'lets in anybody who can sign in', world: { access: 'invitation' }, call: () => (c, next) => next(c.principal ? { ...c, principal: { ...c.principal, invited: true } } : c) },
+  { rule: 'SECURE-10', how: 'takes a token for another world', oauth: (real, jwksUrl) => ({ ...real, verify: (t, w) => trust({ issuer: real.issuer, jwksUrl })(String(decodeJwt(t).aud)).verify(t, w) }) },
+  { rule: 'SECURE-10', how: "doesn't take a token for one world", oauth: (real) => ({ ...real, verify: (t) => real.verify(t) }) },
   { rule: 'ERROR-1', how: 'answers with a status nobody was told about', with: ['WORLD-1'], call: () => (c, next) => { const r = next(c); return c.operation === 'listWorlds' ? { ...r, status: 206 } : r; } },
   { rule: 'SCALE-1', how: "doesn't say how much is left", call: () => (c, next) => { const { rate: _, ...r } = next(c); return r; } },
   { rule: 'SCALE-1', how: 'says two different limits', call: edit(['getHost'], (b) => { b.limits.visitCallsPerMinute += 1; }) },
@@ -106,7 +111,7 @@ for (const b of breaks) test.concurrent(`${b.rule}: catches a host that ${b.how}
 
 const right: [string, Setup, string[]][] = [
   ['the landing', {}, []], ['a host that ends visits when it restarts, and says so', { game: forgetful }, ['RELY-3', 'RELY-4']], ['a version being retired with enough notice', { serve: { retiring } }, ['STABLE-1', 'WORLD-1']],
-  ['a host whose issuer has no client for the tool', { options: { client: undefined } }, []], ['a world by invitation', { world: { access: 'invitation' }, options: {} }, ['SECURE-2', 'SECURE-4', 'SECURE-5', 'SECURE-6', 'PRIVACY-1']],
+  ['a host whose issuer has no client for the tool', { options: { client: undefined } }, []], ['a world by invitation', { world: { access: 'invitation' }, options: {} }, ['SECURE-2', 'SECURE-4', 'SECURE-5', 'SECURE-6', 'SECURE-10', 'PRIVACY-1']], ['a world by invitation, with one', { world: { access: 'invitation' }, host: { invitations: { [KEY]: 'Checker' } }, options: { invitation: KEY } }, []],
 ];
 for (const [name, b, only] of right) test.concurrent(`finds nothing wrong with ${name}`, async () => {
   const { results, level } = await on(b, (url, options) => examine(url, 'landing', { ...options, ...(only.length ? { only } : {}) }));

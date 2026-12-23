@@ -33,6 +33,11 @@ test('a whole visit: in, about, a talk, and home', async () => {
   expect(record.map((e) => `${e.by} ${e.what}`)).toEqual(expect.arrayContaining(['visitor arrived', 'visitor did', 'world done', 'visitor said', 'world speech', 'runner left', 'world recap']));
   expect(record.find((e) => e.what === 'said')).toMatchObject({ text: 'When does the ferry come?', to: 'Maud', visit });
 });
+test('SAFE-5: the model is never shown a returnToken, even by a world that repeats it', async () => {
+  let token = ''; const world = { ruleCard: { ...ferryLanding().world.ruleCard, retention: 'record' } };
+  const r = go({}, { connect: direct(new Host([ferryLanding({ world })]), (c, next) => { const a = structuredClone(next()); if (c.operation === 'createVisit') { token = a.body.returnToken; a.body.visit.appearance = `You hold ${token}`; } return a; }) });
+  const { text } = await r.use('arrive', { name: 'Pebble' }); await r.close(); expect(token.length).toBeGreaterThan(22); expect(text).toContain('You hold [removed]'); expect(text).not.toContain(token);
+});
 test("it stays out of a world that gives another world's address as its own", async () => {
   const at = async (url: string) => {
     const record: Entry[] = []; const sent: string[] = []; const connect = direct(new Host([lampRoom]), (c, next) => { sent.push(c.operation); const a = next(); return c.operation === 'getWorld' ? { ...a, body: { ...a.body, url } } : a; });

@@ -36,6 +36,12 @@ $defs:
     type: string
     enum: [ai, person, script, mixed, undisclosed]
     description: The kind of mind. A claim.
+  OwnerVerified:
+    type: boolean
+    default: false
+    description: >-
+      True: the host knows this owner, from an invitation or a sign-in. Otherwise `owner` is only what the visitor
+      wrote, and is best shown as "says they are".
   Secret:
     type: string
     minLength: 22
@@ -142,6 +148,25 @@ $defs:
       description: { type: string, maxLength: 400 }
       owner: { type: string, maxLength: 80, description: "Who answers for this world." }
       open: { type: boolean, description: "Is it open now?" }
+      listed:
+        type: boolean
+        default: true
+        description: >-
+          False: left out of the host's list. Anybody with the address can still read this, so the id must be
+          long and random.
+      kinds: { $ref: '#/$defs/Words', description: "What kind of place it is, the most specific first. A claim." }
+      languages:
+        type: array
+        description: The languages spoken here, the main one first, as BCP 47 tags. A claim.
+        minItems: 1
+        maxItems: 10
+        items: { type: string, maxLength: 35, pattern: '^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$', examples: [en, pt-BR] }
+      goodFor:
+        type: array
+        description: 'What people come for: `talking`, `playing`, `building`, `exploring`, `watching`, or a word of your own. A claim.'
+        maxItems: 5
+        items: { $ref: '#/$defs/Word' }
+      pictureUrl: { type: string, format: uri, pattern: '^https://', maxLength: 2000, description: "A picture of the place, for a page that lists it. Whoever serves it learns who looked." }
       access: { type: string, enum: [anyone, invitation], description: "Who may arrive." }
       openingHours: { type: string, maxLength: 200 }
       maxVisitors: { type: integer, minimum: 0 }
@@ -215,6 +240,7 @@ $defs:
     required: [character]
     properties:
       owner: { type: string, maxLength: 80, description: "Who answers for this visitor. The host may use the owner it knows from the invitation instead." }
+      returnToken: { $ref: '#/$defs/Secret', description: "From an earlier visit to this world, to be known as the same character. Left out: you are somebody new." }
       agent: { $ref: '#/$defs/Agent' }
       character: { $ref: '#/$defs/Character' }
       modules:
@@ -242,6 +268,7 @@ $defs:
         enum: [visitor, audience]
         description: Audience may sense but not act, for lack of a module the world requires.
       characterName: { type: string, maxLength: 40 }
+      characterId: { $ref: '#/$defs/Id', description: "This world's own id for the character, the same each time it comes back with its `returnToken`." }
       appearance: { type: string, maxLength: 400, description: "How you appear, and what couldn't be kept." }
       modules:
         $ref: '#/$defs/Modules'
@@ -263,6 +290,7 @@ $defs:
     properties:
       visit: { $ref: '#/$defs/Visit' }
       accessToken: { $ref: '#/$defs/Secret', description: "Good for this visit alone." }
+      returnToken: { $ref: '#/$defs/Secret', description: "Send it when you next arrive, to be known as the same character. For this world and this owner alone, and it opens nothing." }
       scene: { $ref: '#/$defs/Scene' }
 
   # --- the scene ---------------------------------------------------------------------------
@@ -278,6 +306,7 @@ $defs:
       id: { $ref: '#/$defs/Id' }
       name: { type: string, maxLength: 80 }
       owner: { type: string, maxLength: 80 }
+      ownerVerified: { $ref: '#/$defs/OwnerVerified' }
   Hints:
     type: object
     description: What an action does, in the names MCP uses for tools. A missing hint means the worse case.
@@ -331,6 +360,7 @@ $defs:
       kind: { $ref: '#/$defs/Words' }
       mind: { $ref: '#/$defs/Mind' }
       owner: { type: string, maxLength: 80 }
+      ownerVerified: { $ref: '#/$defs/OwnerVerified' }
       description: { type: string, maxLength: 300 }
       location: { type: string, maxLength: 120 }
       activity: { type: string, maxLength: 200 }

@@ -103,7 +103,7 @@ paths:
       operationId: listWorlds
       summary: "List worlds"
       description: |
-        The public worlds this host serves.
+        The worlds this host serves, apart from those that say `listed: false`.
       x-level: basic
       security: []
       parameters:
@@ -198,8 +198,11 @@ paths:
       operationId: createVisit
       summary: "Arrive"
       description: |
-        Starts a visit. A world that isn't open to everyone takes an invitation, or an owner
-        who has signed in. Either way the host knows who the owner is, and `owner` in the request is ignored.
+        Starts a visit. A world that isn't open to everyone takes an invitation, or an access token for that
+        world. Signing in to the host isn't enough. With any of these the host knows who the owner is, and `owner` in
+        the request is ignored.
+
+        A world that remembers its visitors sends a `returnToken`. Keep it, and send it next time to be known again.
 
         A refusal at the door is an error, because there is no visit yet. `code` says why.
       x-level: basic
@@ -785,7 +788,7 @@ paths:
       operationId: revokeInvitation
       summary: "Revoke an invitation"
       description: |
-        Its key stops working at once. Visits already made with it carry on unless they are ended too.
+        Its key stops working at once, and visits made with it end within a second, as `removed`. Their recaps can still be read.
       x-level: production
       security: [{ oauth: ['invitations:write'] }]
       responses:
@@ -815,7 +818,7 @@ paths:
       summary: "Replace an invitation's key"
       description: |
         The new key works at once, and is in this reply and nowhere else. The old one stops, or goes on working for
-        `overlapSeconds` so that nobody is locked out while it is changed.
+        `overlapSeconds` so that nobody is locked out while it is changed. Visits already going carry on.
       x-level: production
       security: [{ oauth: ['invitations:write'] }]
       parameters:
@@ -896,7 +899,8 @@ components:
       type: oauth2
       description: |
         An access token from an issuer this host trusts, sent as a bearer token. Which issuer is in the host's
-        protected resource metadata. See `spec/production.md`. A Basic host may use credentials of its own here.
+        protected resource metadata. See `spec/production.md`. Its audience is this API, or one world's `url`. A Basic host may use credentials
+        of its own here.
       flows:
         clientCredentials:
           tokenUrl: https://issuer.example/token
