@@ -68,6 +68,7 @@ const breaks: Break[] = [
   { rule: 'VISIT-14', how: 'forgets who came before', world: KEEPS, call: () => (c, next) => { const { returnToken: _, ...body } = (c.body ?? {}) as any; return next(c.operation === 'createVisit' ? { ...c, body } : c); } },
   { rule: 'VISIT-14', how: 'goes by the name', world: KEEPS, call: edit(['createVisit'], (b, c) => { b.visit.characterId = `chr_${(c.body as any).character.name}`; }) },
   { rule: 'VISIT-14', how: "turns away a token it doesn't know", world: KEEPS, call: () => (c, next, id) => ((c.body as any)?.returnToken?.startsWith('xxx') ? no('unauthorized', id) : next(c)) },
+  { rule: 'VISIT-14', how: 'takes a token from another owner', world: KEEPS, options: { invitation: INVITATION }, call: () => { const ids = new Map<string, string>(); return (c, next) => { const r = structuredClone(next(c)); if (c.operation !== 'createVisit' || r.status !== 201) return r; const id = ids.get((c.body as any).returnToken); if (id) r.body.visit.characterId = id; ids.set(r.body.returnToken, r.body.visit.characterId); return r; }; } },
   { rule: 'VISIT-14', how: 'says it keeps nothing', world: KEEPS, call: edit(['getWorld'], (b) => { b.ruleCard.retention = 'nothing'; }) },
   { rule: 'SCENE-1', how: 'says nothing about the place', call: edit(['getScene'], (b) => { b.summary = ' '; }) },
   { rule: 'SCENE-2', how: 'offers a visitor nothing', call: edit(['createVisit'], (b) => { b.scene.menu.items = []; }) },
@@ -175,7 +176,7 @@ const odd: [string, Omit<Break, 'rule' | 'how'>][] = [
   ['the landing', {}], ['the landing at night', { night: true }], ['the reading room', { library: true }], ['the radio room', { radio: true }], ['the radio room, with live sessions of 6 seconds', { radio: true, host: { live: { maxSeconds: 6, warningSeconds: 1 } }, options: { patienceSeconds: 6 } }], ['the radio room, with room for one', { radio: true, world: { maxVisitors: 1 } }], ['the radio room, where sessions are not resumed', { radio: true, host: { live: { resumeSeconds: 0 } } }], ['a world by invitation', { world: { access: 'invitation' }, options: { invitation: INVITATION } }], ['a world with only core', { world: { modules: { core } } }],
   ['a world that takes no try', { world: { modules: { core, intents: { version: '0.2', kinds: ['look', 'keep'] } } } }], ['a world with room for one', { world: { maxVisitors: 1 } }], ['a world that ends idle visits in 2 seconds', { world: { idleTimeoutSeconds: 2 } }], ['a world with short visits', { world: { maxVisitSeconds: 30 } }],
   ['a world by invitation, from outside', { world: { access: 'invitation' } }], ['a world that is closed', { world: { open: false } }],
-  ["a world that isn't listed", { world: HIDDEN }], ['a world that knows who comes back', { world: KEEPS }],
+  ["a world that isn't listed", { world: HIDDEN }], ['a world that knows who comes back', { world: KEEPS }], ['a world that knows who comes back, with an invitation', { world: KEEPS, options: { invitation: INVITATION } }],
 ];
 for (const [name, b] of odd) test.concurrent(`finds nothing wrong with ${name}`, async () => {
   const { results } = await on(b, (url, w) => examine(url, w, b.options));

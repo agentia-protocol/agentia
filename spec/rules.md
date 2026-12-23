@@ -63,7 +63,7 @@ identity, in [milestone 5](../ROADMAP.md).
 
 **Coming back.** A `returnToken` shows that this is the character that came before, and nothing about who that is. It is given on
 arriving, because a visitor that loses its connection never leaves properly. A visitor that would sooner not be recognised
-leaves it out.
+leaves it out. Two visits at once may bring the same one, and then both are that character.
 
 `appearance` says how the visitor appears and what couldn't be kept. `bodyFit` says what each part of a body
 became: it `works`, it is `translated` into something else, it is `inert`, or it is `refused`.

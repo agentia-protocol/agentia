@@ -188,8 +188,8 @@ export const checks: Record<string, Check> = {
     if (!shown.length) return 'it was never shown whose the visitor was';
   },
   async 'VISIT-14'(t: Tester) {
-    const come = async (more: Record<string, unknown> = {}) => {
-      const r = await t.tryArriving({ character: { name: 'Checker' }, ...more }); if (r.status === 503) t.skip(`couldn't get in: ${r.body.code}`);
+    const come = async (more: Record<string, unknown> = {}, invitation = t.options.invitation) => {
+      const r = await t.tryArriving({ character: { name: 'Checker' }, ...more }, undefined, undefined, invitation); if (r.status === 503) t.skip(`couldn't get in: ${r.body.code}`);
       t.expect(r.status === 201, `arriving${more.returnToken ? " with a returnToken it doesn't know, or gave before," : ''} answered ${say(r)}`);
       await t.tidy(); // it has to have left before it can come back
       return { token: r.body.returnToken as string | undefined, id: r.body.visit.characterId as string | undefined };
@@ -200,6 +200,9 @@ export const checks: Record<string, Check> = {
     const back = await come({ returnToken: first.token }); t.expect(back.id === first.id, 'somebody who came back with their returnToken is somebody new');
     const stranger = await come(); t.expect(stranger.id !== first.id, 'somebody new with the same name is taken for the one before');
     const lost = await come({ returnToken: 'x'.repeat(43) }); t.expect(lost.id !== first.id, 'a made-up returnToken gives the id of somebody else');
+    // one more owner is needed for this: whoever comes without the invitation
+    if (!t.options.invitation || t.world.access !== 'anyone') return "it couldn't try the returnToken as another owner";
+    const copied = await come({ returnToken: first.token }, ''); t.expect(copied.id !== first.id, 'a returnToken works for somebody with another owner');
   },
 
   async 'SCENE-1'(t: Tester) {

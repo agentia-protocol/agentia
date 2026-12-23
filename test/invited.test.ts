@@ -152,3 +152,18 @@ test('erasing a visit tells the world whose it was', () => {
   const gone: unknown[] = []; const { host, come, me } = open({}, kept, (g) => ({ ...g, forget: (x) => { gone.push(x.characterId); } })); const a = come(); host.call({ operation: 'endVisit', ...me(a) }); expect(host.call({ operation: 'eraseVisitRecord', ...me(a) }).status).toBe(204);
   expect(gone).toEqual([a.body.visit.characterId]);
 });
+
+test('an owner renamed in the settings is shown by the new name, with the same key', () => {
+  const { store } = memory(); const key = 'inv_for_testing_only_0123456789'; const o = { store, secrets: ['s'.repeat(32)] }; open({ ...o, invitations: { [key]: 'Shork' } });
+  const after = open({ ...o, invitations: { [key]: 'Moss' } }); after.come(key); expect(after.met[0]).toMatchObject({ owner: 'Moss', ownerVerified: true });
+  expect(after.host.call({ operation: 'listInvitations', world: 'landing', principal: boss }).body.items.map((i: any) => i.owner)).toEqual(['Moss']);
+});
+test('VISIT-14: a returnToken with anything added is not that token', () => {
+  const { come } = open(); const { returnToken, visit } = come().body; expect(come(undefined, { returnToken }).body.visit.characterId).toBe(visit.characterId);
+  expect(come(undefined, { returnToken: `${returnToken}.more` }).body.visit.characterId).not.toBe(visit.characterId);
+});
+test('PRIVACY-4: a visit to a world that is not served any more is deleted in time too', () => {
+  const { store, text } = memory(); let now = Date.now(); const o = { store, secrets: ['s'.repeat(32)], now: () => now }; const one = open(o); const left = one.come(undefined, { character: { name: 'Quillfeather' } }); one.host.call({ operation: 'endVisit', ...one.me(left) }); expect(text()).toContain('Quillfeather');
+  const other = new Host([ferryLanding({ world: { ...kept, id: 'other' } })], o); other.tick(); expect(text()).toContain('Quillfeather');
+  now += 2 * 3_600_000; other.tick(); expect(text()).not.toContain('Quillfeather');
+});

@@ -12,7 +12,7 @@ import type { Action, AuditRecord, Being, Body, BodyFit, Call, Effect, Event, In
 
 // --- what a game is ---------------------------------------------------------------------------
 export type { BodyFit };
-export interface Guest { id: string; name: string; owner?: string; /** The host knows the owner. Otherwise `owner` is only what they wrote. */ ownerVerified?: boolean; /** The same each time they come back, in a world that `remembers`. */ characterId?: string; /** Without its `returnToken`. */ request: VisitRequest; /** What they sent, if the `body` module was agreed. */ body?: Body; /** What was agreed. Missing for a visit kept by an older version. */ modules?: Visit['modules'] }
+export interface Guest { id: string; name: string; owner?: string; /** The host knows the owner. Otherwise `owner` is only what they wrote. */ ownerVerified?: boolean; /** The same each time they come back, in a world that `remembers`. Two visits at once can have the same one. */ characterId?: string; /** Without its `returnToken`. */ request: VisitRequest; /** What they sent, if the `body` module was agreed. */ body?: Body; /** What was agreed. Missing for a visit kept by an older version. */ modules?: Visit['modules'] }
 export interface Offer extends Omit<MenuItem, 'number' | 'action'> { action: VerbAction }
 export interface GameScene {
   summary: string;
@@ -192,6 +192,8 @@ export class Host {
   /** Arrivals and new keys, by who sent them and their retry key (VISIT-5, VISIT-6). */
   readonly #retries = new Map<string, Retry>();
   readonly #gone = new Map<string, Gone>();
+  /** Visits to worlds that aren't served here any more, and when each is deleted. */
+  readonly #homeless = new Map<string, number>();
   #audit: AuditRecord[] = [];
   #seq = 0;
   readonly #buckets = new Map<string, number[]>();
@@ -242,8 +244,9 @@ export class Host {
     }
     if (options.store) this.#load(options.store.load(), carriesOn);
     for (const [key, owner] of Object.entries(options.invitations ?? {})) {
-      const id = `inv_${digest(key).slice(0, 12)}`;
-      if (!this.#invitations.has(id)) this.#keep('invitation', id, { seq: ++this.#seq, id, owner, createdAt: this.#iso(), keys: [{ hash: digest(key) }], made: 0 });
+      const id = `inv_${digest(key).slice(0, 12)}`; const had = this.#invitations.get(id);
+      if (had && had.owner !== owner) this.#keep('invitation', id, { ...had, owner });
+      if (!had) this.#keep('invitation', id, { seq: ++this.#seq, id, owner, createdAt: this.#iso(), keys: [{ hash: digest(key) }], made: 0 });
     }
     // only the settings make one for every world, so one that isn't there any more was taken out, whatever became of its key
     const set = new Set(Object.keys(options.invitations ?? {}).map((key) => `inv_${digest(key).slice(0, 12)}`));
@@ -255,7 +258,7 @@ export class Host {
   #load(items: Item[], carriesOn: boolean) {
     for (const { kind, id, value } of items) {
       const v = value as any; this.#seq = Math.max(this.#seq, v.seq ?? 0);
-      if (kind === 'visit') { const game = this.#games.get(v.visit.worldId); if (game) this.#stays.set(id, { kept: v, game, followers: new Set() }); }
+      if (kind === 'visit') { const game = this.#games.get(v.visit.worldId); if (game) this.#stays.set(id, { kept: v, game, followers: new Set() }); else this.#homeless.set(id, Date.parse(v.visit.endedAt ?? v.visit.expiresAt) + this.#retention.visitSeconds * 1000); }
       if (kind === 'invitation') this.#invitations.set(id, v);
       if (kind === 'retry') this.#retries.set(id, v);
       if (kind === 'gone') this.#gone.set(id, v);
@@ -511,8 +514,8 @@ export class Host {
   #returnToken(r?: Returns) { const mark = r && this.#secret(r.of, r.by); return mark ? { returnToken: `${r.id}.${mark}` } : {}; }
   /** VISIT-14: the character this token was given to, for this world and owner. Anything else is somebody new. */
   #returning(worldId: string, ownerKey: string, token = ''): Returns {
-    const what = (id: string) => `return ${canonical([worldId, ownerKey, id])}`; const [id, mark] = token.split('.') as [string, string?];
-    const known = mark !== undefined && [...this.#secrets.keys()].some((by) => same(this.#secret(what(id), by)!, mark)); const now = known ? id : newId('chr');
+    const what = (id: string) => `return ${canonical([worldId, ownerKey, id])}`; const [id, mark, ...more] = token.split('.') as [string, string?];
+    const known = mark !== undefined && !more.length && [...this.#secrets.keys()].some((by) => same(this.#secret(what(id), by)!, mark)); const now = known ? id : newId('chr');
     return { id: now, of: what(now), by: this.#secretId };
   }
   #slot(...parts: string[]) { return digest(canonical(parts)); }
@@ -821,6 +824,7 @@ export class Host {
     }
     // PRIVACY-4: what is past its time
     for (const [id, s] of this.#stays) if (s.kept.recap && now > Date.parse(s.kept.visit.endedAt!) + this.#retention.visitSeconds * 1000) { this.#stays.delete(id); this.#touch('visit', id); }
+    for (const [id, until] of this.#homeless) if (now > until) { this.#homeless.delete(id); this.#touch('visit', id); }
     for (const [slot, r] of this.#retries) if (r.visit ? !this.#stays.has(r.visit) : r.until! <= this.#iso(now)) { this.#retries.delete(slot); this.#touch('retry', slot); }
     for (const [id, g] of this.#gone) if (g.until <= this.#iso(now)) { this.#gone.delete(id); this.#touch('gone', id); }
     while (this.#audit.length && now > Date.parse(this.#audit[0]!.createdAt) + this.#retention.auditSeconds * 1000) this.#touch('audit', this.#audit.shift()!.id.slice(4).padStart(12, '0'));
