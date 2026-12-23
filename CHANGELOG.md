@@ -12,6 +12,9 @@ browser, a connection to a real model, and checks for live worlds. Nothing break
   Before, the only way into a world that isn't open was a key somebody sent, or a home that knew you. **What a door adds to attack:** guesses
   are limited to five a knock and 300 an hour for a world, and a link that somebody else sends you could let them in as you, so the page
   shows a code to compare.
+- **[The website](apps/web/README.md) sets a world's door:** ways in, who sees that the world is there, who is waiting for a yes, and who came by,
+  with a button to remove them. A friend can get past a locked door in the browser, and their character then has a way in. It also holds a
+  world against the rules when its owner asks, and has a Dockerfile.
 - **A world can be [veiled](spec/rules.md) (WORLD-10):** its name and rule card are for everybody, and what it is like only for those inside.
 - **A character finds every world shared with it.** The runner has an eighth tool, `worlds`, and `arrive` takes a world's name. A visitor file
   with a `home` needs no address. The model sees names, and never an address or a key.

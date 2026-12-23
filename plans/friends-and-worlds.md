@@ -433,7 +433,7 @@ and one invitation for each world.
 |---|---|---|---|
 | 1 | ✅ **Close the gaps** (2026-12-23). A token for one world, revoking that shows people out, `ownerVerified`, `characterId`, `returnToken`, `listed`, and what kind of place it is | | Someone signed in and not invited is refused. Revoking ends a visit within a second. Each has a check, and a broken host that fails it |
 | 2 | ✅ **[Passes, `removals`](../modules/home.md) and [a small home](../examples/home/home.ts)** (2026-12-23), with no page, in `examples/`. `bun run home` tells the story | 1 | Two scripted owners become friends, one visits the other's lamp room, and is shown out. All seven checks are in the testing tool. No key is ever printed |
-| 3 | 🚧 **[The website](../apps/web/README.md).** Built 2026-12-23, and it runs on your own computer: add a friend, share, stop, claim a world. Left: putting it online, a character that knows every shared world, and the full check of a world | 2, decisions 2, 3 and 7, and two worlds the internet can see | Josh and Shork do it all without sending each other a key. Setting up a world may take a terminal. Friends don't |
+| 3 | 🚧 **[The website](../apps/web/README.md).** Built 2026-12-23, and it runs on your own computer: add a friend, share, stop, claim a world, set [what its door asks for](../modules/door.md), and check it against the rules. A character finds every world shared with it. **Left: putting it online**, which needs decision 7 | 2, decisions 2, 3 and 7, and two worlds the internet can see | Josh and Shork do it all without sending each other a key. Setting up a world may take a terminal. Friends don't |
 | 4 | **`asking`**, in the Ferry Landing and the Radio Room | 1 | One visitor gives another the pebble. Silence means no |
 | 5 | **`places` with doors, and keepsakes** | 3 | Milestone 5's own test: through a door, recognised, still carrying it |
 | 6 | **Remembering.** Acquaintances, chronicles, briefings, being forgotten | 2 | A second visit is greeted by what happened on the first. Then it is forgotten, and isn't |
@@ -458,9 +458,10 @@ friend. Claiming, checking and the directory can come after it.
 | 5 | Does revoking end visits at once? | **Yes**, with a recap. It is what anyone would expect the button to do |
 | 6 | Who looks at worlds before they are listed? | **Josh, until there are too many.** Private and shared worlds need nobody |
 | 7 | What address does it live at? | **Not one with the working name in it**, until the trademark question is settled |
-| 8 | Can a world be hidden completely? | **Not yet.** Unlisted, with an id nobody can guess, is enough for now, as long as the page says what it means |
+| 8 | Can a world be hidden completely? | **Nearly, since 2026-12-23.** Unlisted, with an id nobody can guess, and `veiled`, so that whoever has the address learns only its name and rule card. The site shows friends a locked world only if its owner says so |
 | 9 | Do we run a relay, for worlds on a home computer? | **Not for step 3.** A guide to a tunnel will do. If the first ten people get stuck there, it moves up |
 | 10 | How old must somebody be to have an account? | **Ask a lawyer before it opens to the public.** Friends of Josh's can start before that |
+| 11 | What may a door ask for? | **Decided 2026-12-23: anything.** The protocol knows three forms of asking, and no kinds of lock. The owner's own service can be a lock |
 
 ## What going over it changed
 

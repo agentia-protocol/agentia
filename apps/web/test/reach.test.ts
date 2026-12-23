@@ -1,6 +1,6 @@
 /** Fetching what strangers type in, without being turned against the network this runs in. */
 import { afterAll, expect, test } from 'bun:test';
-import { isPublic, openReach } from '../server/reach.ts';
+import { isPublic, openFetch, openReach } from '../server/reach.ts';
 
 const hits: string[] = [];
 const inside = Bun.serve({
@@ -11,6 +11,7 @@ const inside = Bun.serve({
     hits.push(pathname);
     if (pathname === '/moved') return Response.redirect('http://127.0.0.1/secret');
     if (pathname === '/huge') return new Response('x'.repeat(400_000));
+    if (pathname === '/said') return r.text().then((t) => new Response(`${r.headers.get('content-type')} ${t}`));
     if (pathname === '/slow') return new Promise<Response>(() => {});
     return Response.json({ fine: true });
   },
@@ -71,4 +72,21 @@ test('no redirects, and no more than it can use', async () => {
   expect(hits).not.toContain('/secret');
   await expect(reach(`${at}/huge`)).rejects.toMatchObject({ why: 'silent' });
   await expect(reach(`${at}/slow`)).rejects.toMatchObject({ why: 'silent' });
+});
+test('the fetch for longer answers is held to the same', async () => {
+  const at = `http://127.0.0.1:${inside.port}`;
+  await expect(openFetch()(`https://127.0.0.1:${inside.port}/`)).rejects.toMatchObject({ why: 'private' });
+  const inward = openFetch({ find: async () => [{ address: '10.0.0.1', family: 4 }] });
+  await expect(inward('https://home.example/')).rejects.toMatchObject({ why: 'private' });
+  const get = openFetch({ allowLocal: true, timeoutMs: 300 });
+  expect(await (await get(`${at}/said`, { method: 'POST', body: new URLSearchParams({ a: 'é' }) })).text()).toBe(
+    'application/x-www-form-urlencoded a=%C3%A9',
+  );
+  await expect(get(`${at}/moved`)).rejects.toMatchObject({ why: 'silent' });
+  expect(hits).not.toContain('/secret');
+  await expect(get(`${at}/slow`)).rejects.toMatchObject({ why: 'silent' });
+  // it comes as it is read, and can be left halfway
+  const huge = (await get(`${at}/huge`)).body!.getReader();
+  expect((await huge.read()).value!.length).toBeLessThanOrEqual(400_000);
+  await huge.cancel();
 });

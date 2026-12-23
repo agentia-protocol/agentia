@@ -2,7 +2,8 @@ import { useState } from 'react';
 import type { Act } from './app.tsx';
 import { ask, type Choice } from './ask.ts';
 import { ago, Button, Door, Given, lasting, Line, plural, Sure, Switch } from './parts.tsx';
-import type { Limits, MyWorld, Share, Snapshot } from './snapshot.ts';
+import type { Limits, MyWorld, Share, Site, Snapshot } from './snapshot.ts';
+import { DoorSettings, FullCheck } from './ways.tsx';
 
 const USUAL: Limits = { atOnce: 2, visitMinutes: 120, visitsPerDay: null };
 const inWords = ({ atOnce, visitMinutes, visitsPerDay }: Limits) =>
@@ -130,11 +131,18 @@ function FriendRow({
   );
 }
 
-function World({ world, me, act, busy }: { world: MyWorld; me: Snapshot; act: Act; busy: boolean }) {
+interface Mine {
+  me: Snapshot;
+  act: Act;
+  busy: boolean;
+  /** Whether a door can ask for a Discord server. */
+  discord: boolean;
+}
+function World({ world, me, act, busy, discord }: Mine & { world: MyWorld }) {
   const [leaving, leave] = useState(false);
   return (
     <article className="world">
-      <Door lit={world.shares.some((s) => s.state === 'sharing')} />
+      <Door lit={!world.problem && (world.shares.some((s) => s.state === 'sharing') || !!world.door.ways.length)} />
       <div>
         <header>
           <h3>{world.name}</h3>
@@ -178,6 +186,12 @@ function World({ world, me, act, busy }: { world: MyWorld; me: Snapshot; act: Ac
         ) : (
           <p className="hint">Add a friend, and there will be a switch for them here.</p>
         )}
+        {!world.problem && (
+          <>
+            <DoorSettings world={world} act={act} busy={busy} discord={discord} />
+            <FullCheck world={world} act={act} busy={busy} />
+          </>
+        )}
       </div>
       {leaving && (
         <Sure
@@ -198,7 +212,7 @@ function World({ world, me, act, busy }: { world: MyWorld; me: Snapshot; act: Ac
   );
 }
 
-export function Worlds({ me, act, busy }: { me: Snapshot; act: Act; busy: boolean }) {
+export function Worlds({ me, act, busy, discord }: Mine) {
   const [adding, add] = useState(false);
   const [choices, choose] = useState<Choice[]>();
   const send = async (url: string) => {
@@ -215,7 +229,7 @@ export function Worlds({ me, act, busy }: { me: Snapshot; act: Act; busy: boolea
         {!adding && !!me.worlds.length && <Button onClick={() => add(true)}>Add a world</Button>}
       </header>
       {me.worlds.map((w) => (
-        <World key={w.id} world={w} me={me} act={act} busy={busy} />
+        <World key={w.id} world={w} me={me} act={act} busy={busy} discord={discord} />
       ))}
       {(adding || !me.worlds.length) && (
         <div className="panel">
@@ -244,8 +258,14 @@ export function Worlds({ me, act, busy }: { me: Snapshot; act: Act; busy: boolea
   );
 }
 
-export function Open({ me }: { me: Snapshot }) {
-  if (!me.sharedWithYou.length) return null;
+export function Open({ me, act, busy }: { me: Snapshot; act: Act; busy: boolean }) {
+  if (!me.sharedWithYou.length && !me.openings.length) return null;
+  const knock = (world: string) =>
+    void act(async () => {
+      const r = await ask<Site & { extra?: { page: string } }>('doors/open', { world });
+      if (r.extra) location.assign(r.extra.page);
+      return r;
+    });
   return (
     <section aria-labelledby="open">
       <header>
@@ -261,6 +281,23 @@ export function Open({ me }: { me: Snapshot }) {
                 {s.owner}’s. {inWords({ ...s.limits, visitsPerDay: null })}
               </span>
             </div>
+          </li>
+        ))}
+        {me.openings.map((s) => (
+          <li key={s.url}>
+            <Door lit={!s.locked} />
+            <div>
+              <strong>{s.world}</strong>
+              <span className="state">
+                {s.owner}’s.{' '}
+                {s.limits ? inWords({ ...s.limits, visitsPerDay: null }) : `Takes: ${s.takes.join('. Or: ')}`}
+              </span>
+            </div>
+            {s.locked && (
+              <Button disabled={busy} onClick={() => knock(s.id)}>
+                Go to the door
+              </Button>
+            )}
           </li>
         ))}
       </ul>

@@ -72,6 +72,7 @@ function slow(t: Tester, s: LiveSession, lastEventId?: string): Line & { hold():
 // --- sessions
 /** Somebody who may go live. */
 async function comes(t: Tester, more: object = {}): Promise<Arrival> {
+  if (t.options.httpOnly) t.skip('it was told to keep to HTTP');
   const a = await t.arrive(more as never); if (a.visit.role === 'audience') t.skip('only watching is possible');
   if (!a.visit.modules.live) t.skip("the host didn't agree to live for this visit"); return a;
 }

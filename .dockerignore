@@ -1,0 +1,11 @@
+.git
+.github
+.claude
+.env
+**/node_modules
+**/dist
+**/pictures
+**/sessions
+apps/web/data
+plans
+test

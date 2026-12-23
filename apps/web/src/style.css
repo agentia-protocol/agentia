@@ -316,6 +316,105 @@ button:disabled {
   font-size: 0.875rem;
 }
 
+/* --- what it takes to get in */
+h4 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 650;
+}
+.doorway {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--edge);
+}
+.way {
+  gap: 1.5rem;
+  margin-block: 0.5rem;
+}
+fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+fieldset .row.last {
+  margin-top: -0.25rem;
+}
+legend {
+  margin-bottom: 0.75rem;
+  padding: 0;
+  font-weight: 650;
+}
+.field {
+  display: grid;
+  align-content: start;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.field label {
+  font-size: 0.875rem;
+  font-weight: 550;
+}
+.pair,
+.account {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 0.75rem;
+}
+.account {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+}
+.kinds {
+  display: grid;
+  gap: 0.75rem;
+}
+.kinds ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  gap: 0.5rem;
+}
+.kinds li {
+  display: grid;
+}
+.kind {
+  display: grid;
+  align-content: start;
+  gap: 0.125rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--edge);
+  border-radius: var(--round);
+  background: var(--ground);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.kind:hover {
+  border-color: var(--leaf);
+}
+.kind span {
+  color: var(--soft);
+  font-size: 0.875rem;
+}
+summary {
+  width: fit-content;
+  padding-block: 0.625rem;
+  font-weight: 550;
+  cursor: pointer;
+}
+.findings {
+  display: grid;
+  gap: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
 /* --- things to fill in, and to copy */
 input {
   width: 100%;
@@ -428,6 +527,16 @@ section > h3 {
   }
   .given code {
     flex: none;
+  }
+  .account {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .friend,
+  .opened > li {
+    flex-wrap: wrap;
+  }
+  .friend > div {
+    flex-basis: 10rem;
   }
 }
 @media (prefers-reduced-motion: reduce) {

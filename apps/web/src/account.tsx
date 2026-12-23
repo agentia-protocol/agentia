@@ -7,14 +7,7 @@ import type { Site, SignIns, Snapshot } from './snapshot.ts';
 
 /** What goes in the visitor's own settings file. */
 function settings(me: Snapshot, key: string): string {
-  const first = me.sharedWithYou[0];
-  const at = first && new URL(first.url);
-  return [
-    ...(at ? [`address: ${at.origin}`, `world: ${decodeURIComponent(at.pathname.split('/').at(-1)!)}`] : []),
-    'home:',
-    `  address: ${me.home}`,
-    `  key: ${key}`,
-  ].join('\n');
+  return ['home:', `  address: ${me.home}`, `  key: ${key}`].join('\n');
 }
 
 export function Character({ me, act, busy }: { me: Snapshot; act: Act; busy: boolean }) {

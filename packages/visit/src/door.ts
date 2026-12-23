@@ -200,6 +200,8 @@ export interface DoorsOptions {
   admit(a: Admission): Promise<{ entry: string; expiresAt: number } | undefined> | { entry: string; expiresAt: number } | undefined;
   /** A knock with a `tag` opened. It gets no entry: this is all that comes of it. */
   opened?(k: Kept): void;
+  /** Whether this browser may use the page of a knock with a `tag`. Its page has no code to compare, so it has to be asked some other way. */
+  mayUse?(k: Kept, req: Request): boolean;
   /** Without one, a restart forgets who was at the door. */
   store?: { all(): Kept[]; set(k: Kept): void; delete(id: string): void };
   now?: () => number; log?: (line: string) => void;
@@ -332,6 +334,9 @@ export class Doors {
   }
 
   // --- the page, for a person
+  /** The world a knock is at, for whoever keeps the doors of several. */
+  placeOf(knock: string): Place | undefined { const k = this.#knocks.get(knock); return k && { world: k.world, url: k.url, name: k.name, origin: k.origin }; }
+  #theirs(k: Kept, req: Request) { return k.tag === undefined || !!this.#o.mayUse?.(k, req); }
   pageOf(k: Pick<Kept, 'id' | 'origin'>) { return `${k.origin}/door/${k.id}.${this.#mac(`page ${k.id}`).slice(0, 32)}`; }
   /** Serves everything under `/door/`. Nothing else is served there. */
   async page(req: Request, from = ''): Promise<Response> {
@@ -340,7 +345,7 @@ export class Doors {
       this.#count(`page ${from}`, 120);
       if (path === 'back' && req.method === 'GET') return await this.#back(req, url.searchParams);
       const [kid, mark, ...more] = path.split('.'); const k = this.#knocks.get(kid ?? '');
-      if (!k || !mark || more.length || !equal(mark, this.#mac(`page ${k.id}`).slice(0, 32))) return shown('Nobody is at the door', '<p>This page was for one knock, and it is over. If you still want to go in, knock again.</p>', 404);
+      if (!k || !mark || more.length || !this.#theirs(k, req) || !equal(mark, this.#mac(`page ${k.id}`).slice(0, 32))) return shown('Nobody is at the door', '<p>This page was for one knock, and it is over. If you still want to go in, knock again.</p>', 404);
       if (req.method === 'GET') return this.#show(k);
       if (req.method !== 'POST') return shown('That can’t be done here', '', 405);
       // DOOR-7: a page somewhere else can't press the button
@@ -367,7 +372,7 @@ export class Doors {
   /** From where they signed in. Only for the browser that went there from here. */
   async #back(req: Request, q: URLSearchParams): Promise<Response> {
     const [kid, mark] = (q.get('state') ?? '').split('.'); const k = this.#knocks.get(kid ?? ''); const lost = () => shown('That didn’t work', '<p>It took too long, or it was begun in another browser. Open the link again.</p>', 400);
-    if (!k || !mark) return lost();
+    if (!k || !mark || !this.#theirs(k, req)) return lost();
     return this.#inTurn(k.id, async () => {
       const mine = (req.headers.get('cookie') ?? '').split(';').map((c) => c.trim()).find((c) => c.startsWith(`${cookie(k.origin)}=`))?.split('=')[1]; const { ticket } = k.notes;
       if (!ticket || !mine || !equal(sha(mine), ticket) || !equal(mark, this.#mac(`state ${k.id} ${ticket}`))) return lost();
@@ -384,7 +389,7 @@ export class Doors {
     const leads = a.form === 'page' ? (URL.canParse(a.leads) ? new URL(a.leads).host : a.leads) : ''; const form = (inside: string, button: string) => `<form method="post"><input type="hidden" name="ask" value="${html(a.id)}">${inside}<button>${html(button)}</button></form>`;
     const others = this.#o.ways(k.world).filter((w) => w.id !== k.wayId);
     return shown(`${k.character} wants to go into ${k.name}`, [
-      `<p class="code"><b>${html(k.code)}</b> Your visitor’s software shows this code too. If it shows another, or somebody sent you this link, close this page: it would let them in as you.</p>`,
+      k.tag !== undefined ? '' : `<p class="code"><b>${html(k.code)}</b> Your visitor’s software shows this code too. If it shows another, or you didn’t ask for this link, close this page: it would let them in as you.</p>`,
       way && way.locks.length > 1 ? `<p class="small">Step ${k.at + 1} of ${way.locks.length}</p>` : '', a.problem ? `<p class="problem" role="alert">${html(a.problem)}</p>` : '', `<p>${html(a.text)}</p>`,
       lock?.learns.length ? `<p class="small">The world learns: ${html(lock.learns.join('. '))}.</p>` : '',
       a.form === 'fields' ? form(a.fields.map(field).join(''), 'Go on') : a.form === 'page' ? form('', `Go to ${leads}`) : form('', 'Look again'),

@@ -23,7 +23,7 @@ export async function worldsAt(root: string): Promise<string[]> {
 }
 
 export async function examine(root: string, id: string, options: Options & { only?: string[]; level?: Rule['level'] } = {}): Promise<Report> {
-  const at = await find(root, options.fetch); const http = new HttpConnection(at.url, options.fetch ? { fetch: options.fetch } : {}); const got = await http.call({ operation: 'getWorld', world: id });
+  const at = await find(root, options.fetch); const http = new HttpConnection(at.url, options.fetch ? { fetch: options.fetch, maxBytes: 1_048_576, timeoutMs: 20_000 } : {}); const got = await http.call({ operation: 'getWorld', world: id });
   if (got.status !== 200) throw new Error(`${root} doesn't describe ${id} (${got.status})`);
   const world = got.body as World; const host = await http.call({ operation: 'getHost' }); const service: Service | undefined = host.status === 200 ? host.body : undefined;
   // a host is held to what it says it is, unless somebody asks for something else

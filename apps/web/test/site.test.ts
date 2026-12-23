@@ -93,7 +93,7 @@ async function befriend(a: Person, b: Person) {
   await a.ask('waiting/confirm', { id: waiting[0]!.id });
   return (await a.me()).friends.at(-1)!.id;
 }
-function world(home: string, port = 0, id = 'lamp-room') {
+function world(home: string, port = 0, id = 'lamp-room', more: object = {}) {
   const game = {
     ...lampRoom,
     world: {
@@ -101,6 +101,7 @@ function world(home: string, port = 0, id = 'lamp-room') {
       id,
       access: 'invitation' as const,
       modules: { ...lampRoom.world.modules, home: { version: '0.1' } },
+      ...more,
     },
   };
   const s = serve(new Host([game], { homes: { [id]: home }, log: () => {} }), { tickMs: 20, port });
@@ -461,6 +462,195 @@ test('a deleted account is gone, once everybody is out', async () => {
   await until(async () => app.homes.keys(me) === undefined);
   expect((await fetch(`${home}/keys`)).status).toBe(404);
 }, 20_000);
+
+const DOOR = { modules: { ...lampRoom.world.modules, home: { version: '0.1' }, door: { version: '0.1' } } };
+const WAY = { atOnce: 1, visitMinutes: 20 };
+const CODE = { ...WAY, locks: [{ kind: 'code', code: 'low-tide-7' }] };
+/** Somebody with a world that has a door, and somebody who comes by with no home at all. */
+async function withDoor(o: Partial<AppOptions> = {}) {
+  const site = open(o);
+  const josh = await join_(site.origin, 'Josh');
+  const w = world((await josh.me()).home, 0, 'lamp-room', DOOR);
+  const id = (await josh.ask('worlds/add', { url: w.url })).me!.worlds[0]!.id;
+  const save = (ways: object[], shown = false) => josh.ask('doors/save', { world: id, shown, ways });
+  const door = async () => (await josh.me()).worlds[0]!.door;
+  const stranger = () => {
+    const r = new Runner({ address: w.url });
+    stops.push(() => r.close());
+    return async (answer?: string) => (await r.use('arrive', { name: 'Pebble', ...(answer ? { answer } : {}) })).text;
+  };
+  return { ...site, josh, w, id, save, door, stranger };
+}
+
+test('a stranger gets past a door that the owner set on the page, and out again when it changes', async () => {
+  const { josh, w, id, save, door, stranger, said } = await withDoor();
+  expect(await door()).toMatchObject({ has: true, ways: [], guests: [] });
+  expect(await stranger()()).toContain('could not knock');
+  await save([CODE]);
+  const pebble = stranger();
+  expect(await pebble()).toContain('What is the code?');
+  expect(await pebble('high-tide')).toContain('It says: "That isn');
+  expect(await pebble('low-tide-7')).toContain('You are in.');
+  const [guest] = (await door()).guests;
+  expect(guest).toMatchObject({ character: 'Pebble', way: 'The code', blocked: false });
+  expect(guest).not.toHaveProperty('name');
+  // the same way, saved again, shows nobody out
+  const { ways } = await door();
+  await save(ways, true);
+  await Bun.sleep(100);
+  const http = await fetch(`${w.url}/v1/worlds/lamp-room`);
+  expect(http.status).toBe(200);
+  expect((await door()).guests).toHaveLength(1);
+  // out, and their key is no good any more
+  await josh.ask('doors/remove-guest', { world: id, id: guest!.id });
+  expect(await pebble()).toContain('can’t come in here');
+  expect((await door()).guests[0]!.blocked).toBe(true);
+  await josh.ask('doors/allow-guest', { world: id, id: guest!.id });
+  expect(await pebble()).toContain('You are in.');
+  await save([{ ...ways[0], locks: [{ kind: 'code', code: 'high-tide-8' }] }]);
+  expect(await pebble('low-tide-7')).toContain('It says: "That isn');
+  expect((await door()).guests).toEqual([]);
+  expect(said).toEqual([]);
+}, 20_000);
+test('the owner says yes to somebody who waits, and nobody else can', async () => {
+  const { josh, origin, id, save, door, stranger } = await withDoor();
+  await save([{ ...WAY, locks: [{ kind: 'approval' }] }]);
+  const [one, two] = [stranger(), stranger()];
+  expect(await one()).toContain('has to say yes');
+  expect(await two()).toContain('has to say yes');
+  const { asking } = await door();
+  expect(asking.map((a) => a.character)).toEqual(['Pebble', 'Pebble']);
+  const moss = await join_(origin, 'Moss');
+  expect((await moss.raw('doors/decide', { world: id, id: asking[0]!.id, yes: true })).status).toBe(404);
+  expect((await moss.raw('doors/save', { world: id, ways: [] })).status).toBe(404);
+  await josh.ask('doors/decide', { world: id, id: asking[0]!.id, yes: true });
+  await josh.ask('doors/decide', { world: id, id: asking[1]!.id, yes: false });
+  await expect(josh.ask('doors/decide', { world: id, id: asking[1]!.id, yes: true })).rejects.toThrow(
+    'waiting any more',
+  );
+  expect(await one()).toContain('You are in.');
+  expect(await two()).toContain('The owner said no');
+});
+test('a friend sees a locked world, gets past its door in the browser, and then their character finds it', async () => {
+  const { josh, origin, w, id, save } = await withDoor();
+  const shork = await join_(origin, 'Shork');
+  const friend = await befriend(josh, shork);
+  await save([CODE]);
+  expect((await shork.me()).openings).toEqual([]);
+  await save([CODE], true);
+  expect((await shork.me()).openings).toMatchObject([{ id, owner: 'Josh', locked: true, takes: ['The code'] }]);
+  const { extra, me } = await shork.ask('software/new', {});
+  const pebble = new Runner({ home: { address: me!.home, key: extra.key } });
+  stops.push(() => pebble.close());
+  expect((await pebble.use('worlds', {})).text).toContain('You have to get past its door first');
+
+  const { page } = (await shork.ask('doors/open', { world: id })).extra;
+  const cookie = (p: Person) => [...p.cookies].map(([k, v]) => `${k}=${v}`).join('; ');
+  const look = (p?: Person) => fetch(page, p ? { headers: { Cookie: cookie(p) } } : {});
+  // the page is Shork's alone, or a link to it would let somebody else open the door for them
+  expect((await look()).status).toBe(404);
+  expect((await look(josh)).status).toBe(404);
+  const seen = await look(shork);
+  // (a stricter one would keep the page from knowing its own button)
+  expect(seen.headers.get('referrer-policy')).toBe('same-origin');
+  const html = await seen.text();
+  expect(html).toContain('Shork wants to go into');
+  const r = await fetch(page, {
+    method: 'POST',
+    redirect: 'manual',
+    headers: { Cookie: cookie(shork), Origin: origin },
+    body: new URLSearchParams({ ask: /name="ask" value="([^"]+)"/.exec(html)![1]!, f_code: 'low-tide-7' }),
+  });
+  expect(r.status).toBe(303);
+  expect((await shork.me()).openings).toMatchObject([{ locked: false, limits: { atOnce: 1, visitMinutes: 20 } }]);
+  const { text } = await pebble.use('arrive', { name: 'Pebble', world: lampRoom.world.name });
+  expect(text).toContain('You are in.');
+  const visit = /visit_[a-z0-9]{12}/.exec(text)![0];
+  // another code, and they are out until they have it
+  await save([{ ...CODE, locks: [{ kind: 'code', code: 'high-tide-8' }] }], true);
+  expect((await shork.me()).openings).toMatchObject([{ locked: true }]);
+  await until(async () => !(await pebble.use('look', { visit })).text.includes('lamp room'));
+  expect((await pebble.use('arrive', { name: 'Pebble' })).text).toContain('What is the code?');
+  // no longer friends: it isn't there at all
+  await josh.ask('friends/remove', { id: friend });
+  expect((await shork.me()).openings).toEqual([]);
+  expect((await shork.raw('doors/open', { world: id })).status).toBe(404);
+  expect(w.at).toBeDefined();
+}, 20_000);
+test('what is secret in a door is kept closed, never shown again, and never sent to another address', async () => {
+  const database = folder();
+  const { origin, save, door, stop } = await withDoor({ database });
+  const signIn = {
+    kind: 'sign_in',
+    issuer: 'https://id.example',
+    name: 'The Dock',
+    clientId: 'app',
+    emails: ['a@dock.example'],
+    domains: [],
+  };
+  await save([
+    { ...WAY, locks: [{ kind: 'password', accounts: [{ name: 'maud', password: 'coiled-rope' }] }] },
+    { ...WAY, locks: [{ ...signIn, clientSecret: 'very-secret-thing' }] },
+    {
+      ...WAY,
+      locks: [{ kind: 'elsewhere', url: 'https://card.example/door', text: 'A library card', learns: ['Its number'] }],
+    },
+  ]);
+  const { ways } = await door();
+  expect(JSON.stringify(ways)).not.toMatch(/coiled-rope|very-secret-thing|hash/);
+  // sent back as it was shown, it stays as it was
+  await save(ways);
+  expect((await door()).ways).toEqual(ways);
+  await expect(
+    save([ways[0]!, { ...ways[1], locks: [{ ...signIn, issuer: 'https://evil.example' }] }]),
+  ).rejects.toThrow('client secret is needed');
+  for (const [locks, why] of [
+    [[{ kind: 'code', code: '123' }], 'at least 6'],
+    [[{ kind: 'password', accounts: [{ name: 'maud', password: 'short' }] }], 'at least 8'],
+    [[{ kind: 'password', accounts: [{ name: 'maud' }] }], 'needs a password'],
+    [[{ kind: 'question', question: 'Who?', answers: [] }], 'needs an answer'],
+    [[{ kind: 'discord', server: '123456', serverName: 'The Dock', roles: [] }], 'isn’t set up'],
+    [[{ kind: 'elsewhere', url: 'http://card.example', text: 'x', learns: [] }], 'HTTPS'],
+    [[{ kind: 'dance' }], 'can ask for'],
+    [Array(6).fill({ kind: 'approval' }), 'is the most'],
+  ] as const)
+    await expect(save([{ ...WAY, locks }])).rejects.toThrow(why);
+  await stop();
+  const disk = readdirSync(join(database, '..'))
+    .map((f) => readFileSync(join(database, '..', f), 'latin1'))
+    .join('\n');
+  expect(disk).not.toMatch(/coiled-rope|very-secret-thing|card\.example/);
+  expect(origin).toBeDefined();
+});
+test('a removed world lets nobody in by its door, and whoever is inside goes', async () => {
+  const { josh, id, w, save, stranger } = await withDoor();
+  await save([{ ...WAY, locks: [] }]);
+  const pebble = new Runner({ address: w.url });
+  stops.push(() => pebble.close());
+  const { text } = await pebble.use('arrive', { name: 'Pebble' });
+  expect(text).toContain('You are in.');
+  const visit = /visit_[a-z0-9]{12}/.exec(text)![0];
+  await josh.ask('worlds/remove', { id });
+  await until(async () => !(await pebble.use('look', { visit })).text.includes('lamp room'));
+  expect(await stranger()()).toContain('could not knock');
+});
+test('the full check says what a world does wrong, and only its owner can ask for it', async () => {
+  const { josh, origin, id, save, door } = await withDoor();
+  await save([{ ...WAY, locks: [{ kind: 'approval' }] }]);
+  const moss = await join_(origin, 'Moss');
+  expect((await moss.raw('worlds/exam', { id })).status).toBe(404);
+  expect((await josh.ask('worlds/exam', { id })).me!.worlds[0]!.exam).toMatchObject({ running: true });
+  let exam = (await josh.me()).worlds[0]!.exam;
+  for (let n = 0; n < 500 && exam?.running; n++) {
+    await Bun.sleep(100);
+    exam = (await josh.me()).worlds[0]!.exam;
+  }
+  const found = exam!.found as { passed: number; failed: object[]; notChecked: { rule: string }[] };
+  expect(found.failed).toEqual([]);
+  expect(found.passed).toBeGreaterThan(35);
+  // its own knocks aren’t left for the owner
+  expect((await door()).asking).toEqual([]);
+}, 60_000);
 
 test('the page may load only what is its own, and nothing outside its folder is served', async () => {
   const { origin } = open({ pages: join(import.meta.dir, '../src') });

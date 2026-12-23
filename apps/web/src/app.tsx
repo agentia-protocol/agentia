@@ -4,6 +4,7 @@ import { ask, Problem, type Choice } from './ask.ts';
 import { Button, Door } from './parts.tsx';
 import { Friends, Waiting } from './people.tsx';
 import type { Site } from './snapshot.ts';
+import { Asking } from './ways.tsx';
 import { Welcome } from './welcome.tsx';
 import { Open, Worlds } from './worlds.tsx';
 
@@ -76,7 +77,8 @@ export function App() {
   // while somebody is being shown out, or might be saying yes, look again now and then
   const me = site?.me;
   const signedIn = !!me;
-  const restless = !!me && (me.links > 0 || me.worlds.some((w) => w.shares.some((s) => s.state === 'stopping')));
+  const restless =
+    !!me && (me.links > 0 || me.worlds.some((w) => w.exam?.running || w.shares.some((s) => s.state === 'stopping')));
   useEffect(() => {
     if (!signedIn) return;
     const look = () => {
@@ -139,8 +141,9 @@ export function App() {
           </section>
         )}
         <Waiting me={me} act={act} busy={busy} />
-        <Open me={me} />
-        <Worlds me={me} act={act} busy={busy} />
+        <Asking worlds={me.worlds} act={act} busy={busy} />
+        <Open me={me} act={act} busy={busy} />
+        <Worlds me={me} act={act} busy={busy} discord={site.discord} />
         <Friends me={me} act={act} busy={busy} />
         <Character me={me} act={act} busy={busy} />
         <Account me={me} act={act} busy={busy} discord={site.discord} />

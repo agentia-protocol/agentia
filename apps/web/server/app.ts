@@ -1,12 +1,14 @@
 /** The site's calls: `/api` for its own page, and `/h/{owner}` for worlds and for owners' software (modules/home.md). */
 import type { Database } from 'bun:sqlite';
 import { join, resolve, sep } from 'node:path';
-import { plain } from 'visit/host';
+import { CallError, plain, problem } from 'visit/host';
 import { faults } from 'visit/schemas';
 import type { Limits, Site } from '../src/snapshot.ts';
 import { newId, openDatabase, Vault } from './db.ts';
+import { SiteDoors } from './doors.ts';
+import { Exams } from './exams.ts';
 import { Homes, Refused } from './homes.ts';
-import { openReach, type Reach } from './reach.ts';
+import { openFetch, openReach, type Reach } from './reach.ts';
 import { SESSION_DAYS, SignIn, type DiscordApp } from './signin.ts';
 
 export interface AppOptions {
@@ -39,6 +41,8 @@ const LIMITS = {
   links: [60, HOUR],
   worlds: [60, HOUR],
   software: [120, MINUTE],
+  exams: [6, HOUR],
+  doors: [120, HOUR],
 } as const;
 
 class Counter {
@@ -89,9 +93,11 @@ export function openApp(o: AppOptions) {
   const now = o.now ?? Date.now;
   const log = o.log ?? console.error;
   const db: Database = openDatabase(o.database);
-  const homes = new Homes({
+  const vault = new Vault(o.secret);
+  const homes: Homes = new Homes({
     db,
-    vault: new Vault(o.secret),
+    vault,
+    onDrop: (w) => doors.dropped(w),
     origin,
     now,
     reach: o.reach ?? openReach({ allowLocal: o.allowLocal ?? false }),
@@ -106,6 +112,21 @@ export function openApp(o: AppOptions) {
   });
   const counter = new Counter(now);
 
+  const get = openFetch({ allowLocal: o.allowLocal ?? false });
+  const doors = new SiteDoors({
+    db,
+    vault,
+    homes,
+    secret: o.secret,
+    origin,
+    get,
+    now,
+    log,
+    who: (req) => signIn.ownerOf(cookieOf(req, 'session')),
+    ...(o.discord ? { discord: o.discord } : {}),
+  });
+  const exams = new Exams({ db, homes, get, now, log, tidy: (world, since) => doors.tidy(world, since) });
+
   // --- cookies
   const prefix = secure ? '__Host-' : '';
   const cookie = (name: 'session' | 'ticket', value: string, seconds: number) =>
@@ -118,10 +139,16 @@ export function openApp(o: AppOptions) {
       ?.slice(prefix.length + name.length + 1);
   const sessionCookie = (owner: string) => cookie('session', signIn.open(owner), SESSION_DAYS * 86_400);
 
-  const site = (owner?: string): Site => ({
-    discord: signIn.hasDiscord,
-    ...(owner ? { me: { ...homes.snapshot(owner), signIns: signIn.signIns(owner) } } : {}),
-  });
+  const site = (owner?: string): Site => {
+    const discord = signIn.hasDiscord;
+    if (!owner) return { discord };
+    const mine = homes.snapshot(owner);
+    const worlds = mine.worlds.map((w) => {
+      const exam = exams.shown(w.id);
+      return { ...w, door: doors.shown(w.id), ...(exam ? { exam } : {}) };
+    });
+    return { discord, me: { ...mine, worlds, openings: doors.openings(owner), signIns: signIn.signIns(owner) } };
+  };
 
   // --- what the page may ask for. Each answers with what the page shows now, unless it says otherwise
   const id = (b: Body) => text(b.id);
@@ -147,6 +174,24 @@ export function openApp(o: AppOptions) {
       return homes.checkWorld(owner, id(body));
     },
     'worlds/remove': ({ owner, body }) => homes.dropWorld(owner, id(body)),
+    'worlds/exam': ({ owner, body }) => {
+      counter.count('exams', owner);
+      exams.begin(owner, id(body));
+    },
+    'doors/save': ({ owner, body }) => {
+      counter.count('doors', owner);
+      return doors.save(owner, text(body.world), body.shown, body.ways);
+    },
+    'doors/decide': async ({ owner, body }) => {
+      if (!(await doors.decide(owner, text(body.world), id(body), body.yes === true)))
+        throw new Refused('They aren’t waiting any more.', 404);
+    },
+    'doors/remove-guest': ({ owner, body }) => doors.removeGuest(owner, text(body.world), id(body)),
+    'doors/allow-guest': ({ owner, body }) => doors.allowGuest(owner, text(body.world), id(body)),
+    'doors/open': async ({ owner, body }) => {
+      const page = await doors.open(owner, homes.snapshot(owner).name, text(body.world));
+      return page ? { page } : undefined;
+    },
     'shares/start': ({ owner, body }) => homes.share(owner, text(body.world), text(body.friend), body.limits as Limits),
     'shares/stop': ({ owner, body }) => homes.stop(owner, text(body.world), text(body.friend)),
     'software/new': ({ owner }) => ({ key: homes.newSoftwareKey(owner) }),
@@ -273,6 +318,7 @@ export function openApp(o: AppOptions) {
       );
     const keys = homes.keys(owner);
     if (!keys) return no(404, 'not_found', 'There is no such home.');
+    if (what === 'door' || what.startsWith('knocks')) return knock(req, owner, what);
     if (req.method !== (what === 'passes' ? 'POST' : 'GET')) return no(405, 'method_not_allowed', 'Not like that.');
     if (what === 'keys') return Response.json(keys, { headers: { 'Cache-Control': 'max-age=60' } });
     const key = req.headers.get('authorization')?.match(/^Bearer +(\S{1,200})$/i)?.[1];
@@ -283,12 +329,20 @@ export function openApp(o: AppOptions) {
       return no(429, 'rate_limited', 'That is too much at once.', { 'Retry-After': '60' });
     }
     if (what === 'shares') {
-      const items = homes.sharedWith(owner).map((s) => ({
+      const shared = homes.sharedWith(owner).map((s) => ({
         worldUrl: s.url,
+        name: s.world,
         owner: s.name,
         limits: { atOnce: s.at_once, visitMinutes: s.minutes },
       }));
-      return json({ items });
+      const behind = doors.openings(owner).map((s) => ({
+        worldUrl: s.url,
+        name: s.world,
+        owner: s.owner,
+        locked: s.locked,
+        ...(s.limits ? { limits: s.limits } : {}),
+      }));
+      return json({ items: [...shared, ...behind] });
     }
     const body = (await req.json().catch(() => undefined)) as { worldUrl: string; character: string } | undefined;
     if (faults('home#PassRequest', body).length || !plain(body!.character) || !body!.character.trim())
@@ -300,6 +354,44 @@ export function openApp(o: AppOptions) {
         'Retry-After': String(r.wait),
       });
     return json(r, 201);
+  }
+
+  /** A knock that a world passes on. The door says who may see it, so there is no key here. */
+  async function knock(req: Request, owner: string, what: string): Promise<Response> {
+    const [, kid, answers] = what.split('/');
+    const post = req.method === 'POST';
+    const requestId = newId('req');
+    const credential = req.headers.get('authorization')?.match(/^Bearer +(\S{1,2048})$/i)?.[1];
+    const none = new CallError('not_found', 'This home keeps no door for that world.');
+    const reply = await (async () => {
+      const operation = what === 'door' ? 'getDoor' : !kid ? 'createKnock' : answers ? 'createKnockAnswer' : 'getKnock';
+      if (post !== operation.startsWith('create')) throw new CallError('method_not_allowed');
+      const { worldUrl, ...body } = post
+        ? ((await req.json().catch(() => {
+            throw new CallError('invalid_request', 'Send JSON.');
+          })) as Record<string, unknown>)
+        : { worldUrl: new URL(req.url).searchParams.get('worldUrl') ?? undefined };
+      const call = {
+        operation,
+        ...(kid ? { knock: kid } : {}),
+        ...(credential ? { credential } : {}),
+        ...(post ? { body } : {}),
+      };
+      const r = await doors.answer(owner, call, typeof worldUrl === 'string' ? worldUrl : undefined);
+      if (!r) throw none;
+      return { ...r, requestId };
+    })().catch((e: unknown) => {
+      if (e instanceof CallError) return problem(e, requestId);
+      throw e;
+    });
+    return Response.json(reply.body, {
+      status: reply.status,
+      headers: {
+        'Cache-Control': 'no-store',
+        ...(reply.status >= 400 ? { 'Content-Type': 'application/problem+json' } : {}),
+        ...(reply.retryAfterSeconds ? { 'Retry-After': String(reply.retryAfterSeconds) } : {}),
+      },
+    });
   }
 
   // --- the page
@@ -326,9 +418,13 @@ export function openApp(o: AppOptions) {
       (o.clientAddressHeader && req.headers.get(o.clientAddressHeader)?.split(',').at(-1)?.trim()) || address;
     try {
       counter.count('everything', from);
-      const [, owner, what] = pathname.match(/^\/h\/([A-Za-z0-9_-]{1,64})\/(keys|shares|passes)$/) ?? [];
+      const [, owner, what] =
+        pathname.match(
+          /^\/h\/([A-Za-z0-9_-]{1,64})\/(keys|shares|passes|door|knocks(?:\/[A-Za-z0-9_-]{1,64}(?:\/answers)?)?)$/,
+        ) ?? [];
       if (owner && what) return await home(req, owner, what);
       if (pathname.startsWith('/api/')) return await api(req, pathname.slice(5), from);
+      if (pathname.startsWith('/door/')) return await doors.doors.page(req, from);
       if (pathname === '/healthz') return new Response('ok');
       if (req.method !== 'GET' && req.method !== 'HEAD') throw new Refused('There is no such thing.', 405);
       return await page(decodeURIComponent(pathname));
@@ -348,7 +444,8 @@ export function openApp(o: AppOptions) {
     signIn,
     async fetch(req: Request, address = 'unknown'): Promise<Response> {
       const r = await answer(req, address);
-      for (const [k, v] of Object.entries(ALWAYS)) r.headers.set(k, v);
+      // (a door's page has its own about where people come from: it has to know its own button)
+      for (const [k, v] of Object.entries(ALWAYS)) if (!r.headers.has(k)) r.headers.set(k, v);
       if (secure) r.headers.set('Strict-Transport-Security', 'max-age=31536000');
       return r;
     },
@@ -358,6 +455,11 @@ export function openApp(o: AppOptions) {
       const timer = setInterval(() => {
         if (going) return;
         going = true;
+        try {
+          doors.tick();
+        } catch (e) {
+          broke(e);
+        }
         void homes
           .tick()
           .catch(broke)
@@ -365,6 +467,9 @@ export function openApp(o: AppOptions) {
       }, everyMs);
       return () => clearInterval(timer);
     },
-    close: () => db.close(),
+    close: () => {
+      exams.stop();
+      db.close();
+    },
   };
 }

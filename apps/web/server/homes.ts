@@ -10,7 +10,7 @@ import { homeAddress, PASS_SECONDS } from 'visit/home';
 import { plain } from 'visit/host';
 import { faults } from 'visit/schemas';
 import type { World } from 'visit/types';
-import type { Limits, Snapshot } from '../src/snapshot.ts';
+import type { Limits, MyWorld, Snapshot } from '../src/snapshot.ts';
 import { hashOf, newId, newSecret, type Vault } from './db.ts';
 import { Unreachable, type Reach } from './reach.ts';
 
@@ -49,6 +49,17 @@ interface ShareRow {
   removed_at: number;
   given_at: number | null;
 }
+/** A friend who got past a door. It gives what a share does, for as long as that way in is as it was. */
+interface OpenedRow {
+  world: string;
+  owner: string;
+  who: string;
+  mark: string;
+  at_once: number;
+  minutes: number;
+  until: number;
+  given_at: number;
+}
 interface FriendRow {
   owner: string;
   who: string;
@@ -56,7 +67,7 @@ interface FriendRow {
   sub: string;
   secret: string;
 }
-interface WorldRow {
+export interface WorldRow {
   id: string;
   owner: string;
   url: string;
@@ -83,6 +94,8 @@ export interface HomesOptions {
   origin: string;
   reach: Reach;
   now?: () => number;
+  /** Before a world is forgotten, so that whoever came by its door is shown out too. */
+  onDrop?: (world: WorldRow) => void;
 }
 
 export class Homes {
@@ -91,7 +104,7 @@ export class Homes {
   readonly #trying = new Set<string>();
   constructor(o: HomesOptions) {
     homeAddress(`${o.origin}/h/x`);
-    this.#o = { now: Date.now, ...o };
+    this.#o = { now: Date.now, onDrop: () => {}, ...o };
     this.#db = o.db;
   }
   #all<T>(sql: string, ...values: (string | number | null)[]): T[] {
@@ -157,6 +170,7 @@ export class Homes {
   close(owner: string): void {
     this.#together(() => {
       for (const f of this.#all<FriendRow>('SELECT * FROM friend WHERE owner = ?', owner)) this.#part(owner, f.who);
+      for (const w of this.#all<WorldRow>('SELECT * FROM world WHERE owner = ?', owner)) this.#o.onDrop(w);
       for (const t of ['software_key', 'passkey', 'discord', 'session', 'link', 'waiting', 'blocked', 'world'])
         this.#run(`DELETE FROM ${t} WHERE owner = ?`, owner);
       for (const t of ['waiting', 'blocked']) this.#run(`DELETE FROM ${t} WHERE who = ?`, owner);
@@ -288,6 +302,8 @@ export class Homes {
       if (!f) continue;
       for (const s of this.#all<ShareRow>('SELECT * FROM share WHERE owner = ? AND who = ? AND is_on = 1', owner, who))
         this.#stop(s, f);
+      for (const p of this.#all<OpenedRow>('SELECT * FROM opened WHERE owner = ? AND who = ?', owner, who))
+        this.shut(p.world, p.who);
       this.#run('DELETE FROM friend WHERE owner = ? AND who = ?', owner, who);
     }
   }
@@ -347,6 +363,19 @@ export class Homes {
       problem,
       this.#o.now(),
     );
+    this.#run(
+      'INSERT INTO door (world, has) SELECT id, ? FROM world WHERE owner = ? AND url = ? ON CONFLICT (world) DO UPDATE SET has = excluded.has',
+      Number(!!world.modules.door),
+      owner,
+      url,
+    );
+  }
+  /** One of an owner's own worlds. */
+  world(owner: string, id: string): WorldRow {
+    return this.#world(owner, id);
+  }
+  worldAt(owner: string, url: string): WorldRow | undefined {
+    return this.#one<WorldRow>('SELECT * FROM world WHERE owner = ? AND url = ?', owner, url);
   }
   #world(owner: string, id: string): WorldRow {
     const w = this.#one<WorldRow>('SELECT * FROM world WHERE owner = ? AND id = ?', owner, id);
@@ -412,8 +441,9 @@ export class Homes {
     return 'It didn’t answer properly. Check again in a moment.';
   }
   dropWorld(owner: string, id: string): void {
-    this.#world(owner, id);
+    const w = this.#world(owner, id);
     this.#together(() => {
+      this.#o.onDrop(w);
       for (const s of this.#all<ShareRow>('SELECT * FROM share WHERE world = ? AND is_on = 1', id))
         this.#stop(s, this.#friend(owner, s.who));
       this.#run('DELETE FROM given WHERE world = ?', id);
@@ -450,7 +480,10 @@ export class Homes {
       world,
       who,
     );
-    if (s) this.#together(() => this.#stop(s, friend));
+    this.#together(() => {
+      if (s) this.#stop(s, friend);
+      this.shut(world, who);
+    });
   }
   #stop(s: ShareRow, friend: FriendRow): void {
     const now = this.#o.now();
@@ -458,16 +491,30 @@ export class Homes {
     const at = Math.max(now, s.given_at ?? 0);
     const { url } = this.#one<WorldRow>('SELECT * FROM world WHERE id = ?', s.world)!;
     this.#run('UPDATE share SET is_on = 0, removed_at = ? WHERE world = ? AND who = ?', at, s.world, s.who);
+    this.showOut({ owner: s.owner, who: s.who, url, sub: friend.sub, at, minutes: s.longest });
+  }
+  /** Tells a world that somebody has to leave, until it confirms. `minutes`: how long the longest of their visits could be. */
+  showOut(o: { owner: string; who: string | null; url: string; sub: string; at: number; minutes: number }): void {
     this.#run(
       'INSERT INTO removal (id, owner, who, url, sub, removed_at, over_at, tries, next_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0)',
       newId('rem'),
-      s.owner,
-      s.who,
-      url,
-      friend.sub,
-      at,
-      at + s.longest * 60_000 + MARGIN,
+      o.owner,
+      o.who,
+      o.url,
+      o.sub,
+      o.at,
+      o.at + o.minutes * 60_000 + MARGIN,
     );
+  }
+  /** A friend who got past a world's door has to do it again. They stay if the world is shared with them as well. */
+  shut(world: string, who: string): void {
+    const p = this.#one<OpenedRow>('SELECT * FROM opened WHERE world = ? AND who = ?', world, who);
+    if (!p) return;
+    this.#run('DELETE FROM opened WHERE world = ? AND who = ?', world, who);
+    if (this.#one('SELECT 1 FROM share WHERE world = ? AND who = ? AND is_on = 1', world, who)) return;
+    const { url } = this.#one<WorldRow>('SELECT * FROM world WHERE id = ?', world)!;
+    const at = Math.max(this.#o.now(), p.given_at);
+    this.showOut({ owner: p.owner, who, url, sub: this.#friend(p.owner, who).sub, at, minutes: p.minutes });
   }
   async #remove(owner: string, url: string, sub: string, removedAt: number): Promise<number> {
     // each token works once, so a new one each time
@@ -548,19 +595,63 @@ export class Homes {
       this.#run('UPDATE share SET given_at = ? WHERE world = ? AND who = ?', at, s.world, s.who);
       return { s, at, friend: this.#friend(s.owner, s.who) };
     });
-    if (!found) return undefined;
+    if (!found) return this.#passByDoor(owner, url, character);
     if (found.wait !== undefined) return { wait: found.wait };
     const { s, at, friend } = found;
+    return this.#friendPass(url, friend, character, at, s);
+  }
+  /** The same, for a friend who got past the world's door. */
+  async #passByDoor(who: string, url: string, character: string) {
+    const now = this.#o.now();
+    const found = this.#together(() => {
+      const p = this.#one<OpenedRow>(
+        'SELECT p.* FROM opened p JOIN world w ON w.id = p.world WHERE p.who = ? AND w.url = ? AND p.until > ?',
+        who,
+        url,
+        now,
+      );
+      if (!p) return undefined;
+      const at = Math.max(now, p.given_at);
+      this.#run('UPDATE opened SET given_at = ? WHERE world = ? AND who = ?', at, p.world, who);
+      return { p, at, friend: this.#friend(p.owner, who) };
+    });
+    return found && this.#friendPass(url, found.friend, character, found.at, found.p);
+  }
+  async #friendPass(
+    url: string,
+    friend: FriendRow,
+    character: string,
+    at: number,
+    limits: { at_once: number; minutes: number },
+  ) {
     const id = createHash('sha256')
       .update(JSON.stringify([friend.secret, character]))
       .digest('base64url')
       .slice(0, 16);
-    const pass = await this.#sign(s.owner, url, friend.sub, 'visits:create', at, PASS_SECONDS, {
+    const pass = await this.#sign(friend.owner, url, friend.sub, 'visits:create', at, PASS_SECONDS, {
       owner: friend.name,
       character: { id: `char_${id}`, name: character },
-      limits: { atOnce: s.at_once, visitMinutes: s.minutes },
+      limits: { atOnce: limits.at_once, visitMinutes: limits.minutes },
     });
     return { pass, expiresAt: new Date(at + PASS_SECONDS * 1000).toISOString() };
+  }
+  /** A pass for somebody who came by the door, and is nobody's friend here. */
+  async guestPass(owner: string, url: string, sub: string, at: number, more: object): Promise<string> {
+    return this.#sign(owner, url, sub, 'visits:create', at, PASS_SECONDS, more);
+  }
+  /** Whatever it is told to say, for holding a world against the rules: some of it has to be wrong. */
+  async signAnything(owner: string, claims: Record<string, unknown>, { typ = 'at+jwt', forged = false } = {}) {
+    const { kid, key } = await this.#key(owner);
+    const other = forged ? (await generateKeyPair('ES256')).privateKey : key;
+    return new SignJWT(claims).setProtectedHeader({ alg: 'ES256', typ, kid }).sign(other);
+  }
+  async #key(owner: string) {
+    const k = this.#one<{ kid: string; private: string }>(
+      'SELECT kid, private FROM signing_key WHERE owner = ?',
+      owner,
+    );
+    if (!k) throw new Error('that home has no key');
+    return { kid: k.kid, key: await importJWK(JSON.parse(this.#o.vault.open(k.private, owner)) as JWK, 'ES256') };
   }
   /** HOME-11: one scope, and one world. */
   async #sign(
@@ -572,21 +663,16 @@ export class Homes {
     seconds: number,
     more: object = {},
   ) {
-    const k = this.#one<{ kid: string; private: string }>(
-      'SELECT kid, private FROM signing_key WHERE owner = ?',
-      owner,
-    );
-    if (!k) throw new Error('that home has no key');
-    const key = await importJWK(JSON.parse(this.#o.vault.open(k.private, owner)) as JWK, 'ES256');
+    const { kid, key } = await this.#key(owner);
     const iss = this.addressOf(owner);
     const iat = at / 1000;
     return new SignJWT({ iss, aud, iat, exp: iat + seconds, jti: newId('pas'), client_id: iss, sub, scope, ...more })
-      .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: k.kid })
+      .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid })
       .sign(key);
   }
 
   /** Everything one owner's page shows. */
-  snapshot(owner: string): Snapshot {
+  snapshot(owner: string): Omit<Snapshot, 'worlds' | 'openings'> & { worlds: Omit<MyWorld, 'door' | 'exam'>[] } {
     const software = this.#one<{ created_at: number; used_at: number | null }>(
       'SELECT created_at, used_at FROM software_key WHERE owner = ?',
       owner,
