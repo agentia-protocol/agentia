@@ -3,6 +3,7 @@ import { expect, test } from 'bun:test';
 import { decodeJwt, decodeProtectedHeader } from 'jose';
 import { examine } from 'visit-conformance/examine';
 import { checks as basic } from 'visit-conformance/checks';
+import { checks as door } from 'visit-conformance/door';
 import { checks as home, openTestHome } from 'visit-conformance/home';
 import { checks as live } from 'visit-conformance/live';
 import { rules } from 'visit-conformance/rules';
@@ -13,6 +14,7 @@ import { lampRoom } from '../examples/smallest/world.ts';
 import { radioRoom } from '../examples/live-room/world.ts';
 import { readingRoom } from '../examples/senses/world.ts';
 import { ferryLanding, nightLanding } from '../examples/text-world/game.ts';
+import { code, password, question, type Way } from 'visit/door';
 import { CallError, Host, problem, type Game, type HostOptions } from 'visit/host';
 import type { Channel, FromWorld, LiveSessions } from 'visit/live';
 import { serve, type Hosting } from 'visit/http';
@@ -22,7 +24,12 @@ const INVITATION = 'inv_for_testing_only_0123456789';
 /** A world that isn't in the list, and one that knows who comes back. */
 const HIDDEN = { id: 'w_8Jt2mQvX4bNc7RzKpL0dYs', listed: false }; const KEEPS = { ruleCard: { ...ferryLanding().world.ruleCard, retention: 'record' } };
 type Next = (c: Call) => Reply;
-interface Break { rule: string; how: string; night?: boolean; /** In the reading room, which has senses. */ library?: boolean; /** In the radio room, which has positions. */ radio?: boolean; /** With a home, which the tool is. */ home?: boolean; world?: Partial<Game['world']>; options?: Options; call?: () => (c: Call, next: Next, id: string) => Reply; follow?: (real: Host) => Hosting['follow']; /** Changes the radio room's live sessions. */ live?: (real: LiveSessions) => Partial<LiveSessions>; host?: HostOptions }
+interface Break { rule: string; how: string; night?: boolean; /** In the reading room, which has senses. */ library?: boolean; /** In the radio room, which has positions. */ radio?: boolean; /** With a home, which the tool is. */ home?: boolean; world?: Partial<Game['world']>; options?: Options; call?: () => (c: Call, next: Next, id: string) => Reply; follow?: (real: Host) => Hosting['follow']; /** Changes the radio room's live sessions. */ live?: (real: LiveSessions) => Partial<LiveSessions>; /** With a door of its own, and what happens at it. */ door?: true | ((c: Call, next: (c: Call) => Promise<Reply>) => Promise<Reply>); host?: HostOptions }
+const [CODE, PASSWORD] = ['open-sesame', 'a-long-password']; const RIGHT = { code: CODE, answer: 'a ferry', name: 'josh', password: PASSWORD };
+const WAYS: Way[] = [{ id: 'code', locks: [code({ code: CODE })] }, { id: 'two', locks: [question({ question: 'What goes over the river?', answers: ['a ferry', 'the ferry'] }), password({ accounts: [{ name: 'josh', hash: Bun.password.hashSync(PASSWORD, { algorithm: 'bcrypt', cost: 4 }) }] })] }, { id: 'name', locks: [password({ accounts: [{ name: 'josh', hash: Bun.password.hashSync(PASSWORD, { algorithm: 'bcrypt', cost: 4 }) }] })] }];
+/** Remembers each knock's token, for a door that doesn't ask for it. */
+const forgetful = (operation: string): Break['door'] => { const all = new Map<string, string>(); return async (c, next) => { const r = await next(c.operation === operation && all.has(c.knock!) ? { ...c, credential: all.get(c.knock!)! } : c); if (r.body?.knockToken) all.set(r.body.knock.id, r.body.knockToken); return r; }; };
+const answers = (fields: Record<string, string>, k: any, credential: string): Call => ({ operation: 'createKnockAnswer', world: 'landing', knock: k.id, credential, body: { askId: k.ask.id, fields } });
 const no = (code: string, id: string) => problem(new CallError(code), id);
 /** Changes the body of a good answer. */
 const edit = (operations: string[], change: (body: any, c: Call) => void) => () => (c: Call, next: Next) => {
@@ -169,20 +176,35 @@ const breaks: Break[] = [
   { rule: 'HOME-7', how: "doesn't count a pass that came with a repeat", home: true, call: () => { const seen = new Set<string>(); return (c, next) => { const again = c.idempotencyKey !== undefined && seen.has(c.idempotencyKey); if (c.idempotencyKey) seen.add(c.idempotencyKey); return next(again && c.principal?.pass ? { ...c, principal: { ...c.principal, pass: { ...c.principal.pass, id: crypto.randomUUID() } } } : c); }; } },
   { rule: 'HOME-8', how: "doesn't count who is inside", home: true, call: reads((p) => { delete p.pass!.limits!.atOnce; }) }, { rule: 'HOME-8', how: "doesn't say when time is up", home: true, call: reads((p) => { delete p.pass!.limits!.visitMinutes; }) },
   { rule: 'HOME-8', how: "takes no notice of a limit it doesn't know", home: true, call: believes((c) => Object.keys(c.limits ?? {}).some((k) => k.includes('/'))) }, { rule: 'HOME-8', how: 'counts visits that are over', home: true, call: () => { let n = 0; return (c, next, id) => { if (c.operation !== 'createVisit') return next(c); if (n && c.principal?.pass) return no('too_many_visits', id); const r = next(c); n += Number(r.status === 201); return r; }; } },
+  { rule: 'WORLD-10', how: 'tells anybody what it is like', world: { veiled: true }, call: edit(['getWorld'], (b) => { b.description = 'A ferry landing, in the evening.'; }) },
+  { rule: 'WORLD-10', how: 'tells nobody, even inside', world: { veiled: true }, call: () => (c, next) => next(c.operation === 'getWorld' ? without('credential')(c) : c) },
+  { rule: 'WORLD-10', how: 'says it in the list', world: { veiled: true }, call: edit(['listWorlds'], (b) => { for (const w of b.items) w.description = 'A ferry landing, in the evening.'; }) },
+  { rule: 'DOOR-1', how: 'asks for something it never listed', door: async (c, next) => { const r = structuredClone(await next(c)); if (c.operation === 'getDoor') r.body.ways[1].locks.shift(); return r; } },
+  { rule: 'DOOR-2', how: 'opens to anybody', door: async (c, next) => { const r = await next(c); if (c.operation !== 'createKnock' || r.body?.knock?.wayId !== 'code') return r; return { ...r, body: { ...r.body, knock: (await next(answers({ code: CODE }, r.body.knock, r.body.knockToken))).body } }; } },
+  { rule: 'DOOR-2', how: 'opens when one of two locks does', options: { door: { way: 'two', answers: RIGHT } }, door: async (c, next) => { if (c.operation === 'getDoor') { const r = structuredClone(await next(c)); r.body.ways = r.body.ways.slice(1); return r; } const r = await next(c); return r.body?.ask?.fields?.[1]?.name === 'password' && !r.body.ask.problem ? next(answers(RIGHT, r.body, c.credential!)) : r; } },
+  { rule: 'DOOR-3', how: "doesn't ask whose a knock is", door: forgetful('getKnock') }, { rule: 'DOOR-3', how: 'takes an answer from anybody', door: forgetful('createKnockAnswer') },
+  { rule: 'DOOR-4', how: 'takes any answer', door: (c, next) => next(c.operation === 'createKnockAnswer' ? { ...c, body: { ...(c.body as object), fields: RIGHT } } : c) },
+  { rule: 'DOOR-4', how: 'lets them guess for ever', door: (() => { let last: Reply; return async (c, next) => { const r = await next(c); if (r.body?.status === 'waiting') last = r; return r.body?.status === 'refused' ? last : r; }; })() },
+  { rule: 'DOOR-4', how: 'says that the name was right', options: { door: { answers: RIGHT } }, door: async (c, next) => { const r = structuredClone(await next(c)); if (c.operation === 'getDoor') r.body.ways = r.body.ways.slice(2); if ((c.body as any)?.fields?.name === 'josh' && r.body?.ask) r.body.ask.problem = 'The password is wrong.'; return r; } },
+  { rule: 'DOOR-5', how: 'gives an entry for an hour', door: async (c, next) => { const r = structuredClone(await next(c)); if (r.body?.entryExpiresAt) r.body.entryExpiresAt = new Date(Date.now() + 3_600_000).toISOString(); return r; } },
+  { rule: 'DOOR-5', how: 'takes an entry twice', door: true, call: () => { const seen = new Map<string, Reply>(); return (c, next) => { const r = next(c); if (c.operation !== 'createVisit' || !c.credential) return r; if (r.status === 201) seen.set(c.credential, r); return r.status === 401 ? seen.get(c.credential) ?? r : r; }; } },
+  { rule: 'DOOR-5', how: 'loses a visit whose answer was lost', door: true, call: () => (c, next) => next(without('idempotencyKey')(c)) },
+  { rule: 'DOOR-5', how: 'lets somebody else in than who knocked', door: true, call: edit(['createVisit'], (b, c) => { b.visit.characterName = (c.body as any).character.name; }) },
   { rule: 'INTENTS-2', how: "doesn't stop", call: () => (c, next) => next(c.operation === 'stopAction' ? { ...c, operation: 'getAction' } : c) },
 ];
 
 const radio = (world: Partial<Game['world']> = {}) => { const r = radioRoom({ pace: 0.05 }); Object.assign(r.world, world); return r; };
 async function on<T>(b: Omit<Break, 'rule' | 'how'>, then: (url: string, world: string, options?: Options) => Promise<T>): Promise<T> {
   const mine = b.home ? await openTestHome() : undefined; if (mine) b = { ...b, world: { modules: { ...ferryLanding().world.modules, home: { version: '0.1' } }, ...b.world }, host: { ...b.host, homes: { landing: mine.address } }, options: { ...b.options, home: mine } };
+  if (b.door) b = { ...b, world: { access: 'invitation', modules: { ...ferryLanding().world.modules, door: { version: '0.1' } }, ...b.world }, host: { ...b.host, doors: { landing: WAYS } }, options: { door: { way: 'code', answers: RIGHT }, ...b.options } }; const at = typeof b.door === 'function' ? b.door : undefined;
   const game = b.radio ? radio(b.world) : b.library ? readingRoom() : (b.night ? nightLanding : ferryLanding)({ pace: 0.05, ...(b.world ? { world: b.world } : {}) }); const real = new Host([game], { invitations: { [INVITATION]: 'Somebody' }, log: () => {}, ...b.host }); const call = b.call?.();
   if (b.live) Object.assign(real.live!, b.live(Object.assign(Object.create(real.live!), { connect: real.live!.connect.bind(real.live!) })));
-  const s = serve({ service: real.service, homes: real.homes, ...(real.live ? { live: real.live } : {}), tick: () => real.tick(), follow: b.follow?.(real) ?? real.follow.bind(real), call: (c, id = 'req_none') => (call ? { ...call(c, (x) => real.call(x, id), id), requestId: id } : real.call(c, id)) }, { tickMs: 10 });
+  const s = serve({ service: real.service, homes: real.homes, hasDoors: real.hasDoors, doors: real.doors, atDoor: (c, id) => (at ? at(c, (x) => real.atDoor(x, id)) : real.atDoor(c, id)), ...(real.live ? { live: real.live } : {}), tick: () => real.tick(), follow: b.follow?.(real) ?? real.follow.bind(real), call: (c, id = 'req_none') => (call ? { ...call(c, (x) => real.call(x, id), id), requestId: id } : real.call(c, id)) }, { tickMs: 10 });
   try { return await then(s.url, game.world.id, b.options); } finally { await s.stop(); await mine?.stop(); }
 }
 
 test('every rule the tool checks has a check, and a host that breaks it', () => {
-  const checks = { ...basic, ...live, ...home }; const tool = rules.filter((r) => r.by === 'Tool' && r.level === 'basic').map((r) => r.id).sort();
+  const checks = { ...basic, ...live, ...home, ...door }; const tool = rules.filter((r) => r.by === 'Tool' && r.level === 'basic').map((r) => r.id).sort();
   expect(Object.keys(checks).sort()).toEqual(tool);
   expect([...new Set([...breaks.map((b) => b.rule), 'CONNECT-1'])].sort()).toEqual(tool);
 });
@@ -203,11 +225,14 @@ const odd: [string, Omit<Break, 'rule' | 'how'>][] = [
   ['the landing', {}], ['the landing at night', { night: true }], ['the reading room', { library: true }], ['the radio room', { radio: true }], ['the radio room, with live sessions of 6 seconds', { radio: true, host: { live: { maxSeconds: 6, warningSeconds: 1 } }, options: { patienceSeconds: 6 } }], ['the radio room, with room for one', { radio: true, world: { maxVisitors: 1 } }], ['the radio room, where sessions are not resumed', { radio: true, host: { live: { resumeSeconds: 0 } } }], ['a world by invitation', { world: { access: 'invitation' }, options: { invitation: INVITATION } }], ['a world with only core', { world: { modules: { core } } }],
   ['a world that takes no try', { world: { modules: { core, intents: { version: '0.2', kinds: ['look', 'keep'] } } } }], ['a world with room for one', { world: { maxVisitors: 1 } }], ['a world that ends idle visits in 2 seconds', { world: { idleTimeoutSeconds: 2 } }], ['a world with short visits', { world: { maxVisitSeconds: 30 } }],
   ['a world by invitation, from outside', { world: { access: 'invitation' } }], ['a world that is closed', { world: { open: false } }],
+  ['a world with a door', { door: true }], ['a world with two locks on the way in', { door: true, options: { door: { way: 'two', answers: RIGHT } } }], ['a veiled world with a door', { door: true, world: { veiled: true } }], ['a veiled world, from outside', { world: { access: 'invitation', veiled: true } }], ['a veiled world that anybody may enter', { world: { veiled: true } }],
+  ['a world whose home keeps no door', { home: true, world: { access: 'invitation', modules: { ...ferryLanding().world.modules, home: { version: '0.1' }, door: { version: '0.1' } } } }],
   ['a world with a home', { home: true }], ['a world by invitation, with a home', { home: true, world: { access: 'invitation' } }], ["a world that isn't listed", { world: HIDDEN }], ['a world that knows who comes back', { world: KEEPS }], ['a world that knows who comes back, with an invitation', { world: KEEPS, options: { invitation: INVITATION } }],
 ];
 for (const [name, b] of odd) test.concurrent(`finds nothing wrong with ${name}`, async () => {
   const { results } = await on(b, (url, w, options) => examine(url, w, options));
   expect(results.filter((r) => r.outcome === 'failed').map((r) => `${r.rule.id}: ${r.note}`)).toEqual([]);
+  if (b.door) expect(results.filter((r) => r.rule.module === 'door').map((r) => r.outcome)).toEqual(Array(5).fill('passed'));
   if (b.home) expect(results.filter((r) => r.rule.module === 'home').map((r) => r.outcome)).toEqual(Array(8).fill('passed'));
 }, 120_000);
 

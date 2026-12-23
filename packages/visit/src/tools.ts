@@ -1,5 +1,5 @@
 /**
- * What a model is offered: seven tools, made from the message model, so that they can't drift from it. They are
+ * What a model is offered: eight tools, made from the message model, so that they can't drift from it. They are
  * the same for every world. A world's words never become part of a tool, because a model trusts its tool list.
  */
 import { definition } from './schemas.ts';
@@ -24,9 +24,15 @@ const input = (properties: Schema, required = Object.keys(properties)): Schema =
 
 export const tools: Tool[] = [
   {
+    name: 'worlds', title: 'Where you can go',
+    description: 'The worlds you can visit, by name, and whose they are.',
+    inputSchema: input({}),
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  },
+  {
     name: 'arrive', title: 'Arrive',
-    description: 'Go into the world as a guest. Says how you appear there, how the world works, what is going on, what is there, and some quick ideas. Everything else needs the `visit` it gives you.',
-    inputSchema: input(whole('core#Character').properties, ['name']),
+    description: 'Go into a world as a guest. Says how you appear there, how the world works, what is going on, what is there, and some quick ideas. Everything else needs the `visit` it gives you. If there is a door to get past first, it says what to do.',
+    inputSchema: input({ ...whole('core#Character').properties, world: { type: 'string', maxLength: 100, description: 'Which one, by its name from `worlds`. Left out: the usual one.' }, answer: { type: 'string', maxLength: 200, description: 'Only if the door asked for something: what you answer. Never a password.' } }, ['name']),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   },
   {

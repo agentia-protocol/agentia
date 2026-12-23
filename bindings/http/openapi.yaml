@@ -18,7 +18,7 @@ info:
     6. `DELETE /worlds/{world}/visits/{visit}` leaves, and returns a recap.
 
     `x-level` on each call says which level of host must serve it: `basic` or `production`. The calls
-    under Live sessions are only for worlds with the `live` module, and those under Friends for ones with `home`.
+    under Live sessions are only for worlds with the `live` module, those under Friends for ones with `home`, and those under Doors for ones with `door`.
     A call with `x-module` is only for worlds with that module.
 
     **Draft.** Anything may change before 1.0.0.
@@ -42,6 +42,8 @@ tags:
     description: For whoever runs the world.
   - name: Friends
     description: The `home` module. What the home of a world's owner may ask of it.
+  - name: Doors
+    description: The `door` module. Getting into a world that isn't open to everyone.
   - name: Privacy
     description: What is kept about a visit, and having it erased.
   - name: Audit
@@ -140,8 +142,10 @@ paths:
       summary: "Get a world"
       description: |
         What it offers, the modules it has and needs, and its rule card. Read it before arriving.
+
+        A world that says `veiled: true` leaves out what it is like. With the token of a visit there, all of it comes back.
       x-level: basic
-      security: []
+      security: [{}, { visit: [] }]
       parameters:
         - $ref: '#/components/parameters/IfNoneMatch'
       responses:
@@ -887,6 +891,128 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
         '500': { $ref: '#/components/responses/HostFailed' }
         '503': { $ref: '#/components/responses/Unavailable' }
+  /worlds/{world}/door:
+    parameters:
+      - $ref: '#/components/parameters/World'
+    get:
+      tags: [Doors]
+      operationId: getDoor
+      summary: "See the ways in"
+      description: |
+        Only for worlds with the `door` module. What each way takes, and what the world learns from it. Any one will do. See `modules/door.md`.
+      x-level: basic
+      x-module: door
+      security: []
+      responses:
+        '200':
+          description: "The ways in."
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
+          content:
+            application/json:
+              schema: { $ref: '../../spec/schema/door.yaml#/$defs/Door' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/HostFailed' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /worlds/{world}/knocks:
+    parameters:
+      - $ref: '#/components/parameters/World'
+    post:
+      tags: [Doors]
+      operationId: createKnock
+      summary: "Knock"
+      description: |
+        For one character, by one way. Bring the key from last time as the credential, if there is one. A key that no longer works is
+        ignored, and the locks are asked.
+
+        Sent again it is another knock, which does no harm, so there is no `Idempotency-Key`.
+      x-level: basic
+      x-module: door
+      security: [{}, { doorKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '../../spec/schema/door.yaml#/$defs/KnockRequest' }
+      responses:
+        '201':
+          description: "Somebody heard. It may be open already."
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '../../spec/schema/door.yaml#/$defs/KnockCreated' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/HostFailed' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /worlds/{world}/knocks/{knock}:
+    parameters:
+      - $ref: '#/components/parameters/World'
+      - $ref: '#/components/parameters/Knock'
+    get:
+      tags: [Doors]
+      operationId: getKnock
+      summary: "See how far a knock has got"
+      description: |
+        Look no sooner than `lookAfterSeconds`. Once it is open, the entry is here until the knock is forgotten.
+      x-level: basic
+      x-module: door
+      security: [{ knock: [] }]
+      responses:
+        '200':
+          description: "The knock."
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
+          content:
+            application/json:
+              schema: { $ref: '../../spec/schema/door.yaml#/$defs/Knock' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/HostFailed' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /worlds/{world}/knocks/{knock}/answers:
+    parameters:
+      - $ref: '#/components/parameters/World'
+      - $ref: '#/components/parameters/Knock'
+    post:
+      tags: [Doors]
+      operationId: createKnockAnswer
+      summary: "Answer what the door asks"
+      description: |
+        For an ask whose form is `fields`. Back comes the knock: the next ask, the same one with a `problem`, open, or refused.
+
+        An answer to an ask that has passed changes nothing, so it is safe to send again without an `Idempotency-Key`.
+      x-level: basic
+      x-module: door
+      security: [{ knock: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '../../spec/schema/door.yaml#/$defs/KnockAnswer' }
+      responses:
+        '200':
+          description: "The knock, after the answer."
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
+          content:
+            application/json:
+              schema: { $ref: '../../spec/schema/door.yaml#/$defs/Knock' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/HostFailed' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /worlds/{world}/audit-records:
     parameters:
       - $ref: '#/components/parameters/World'
@@ -936,6 +1062,14 @@ components:
       scheme: bearer
       bearerFormat: JWT
       description: "Signed by the home of the world's owner, for this world: a pass to arrive, or a token to remove somebody. Works once, for five minutes at most."
+    knock:
+      type: http
+      scheme: bearer
+      description: "The token from knocking. Good for that knock alone. Once it is open, it holds an entry, which is a credential for arriving, once."
+    doorKey:
+      type: http
+      scheme: bearer
+      description: "From the last time this door opened. It opens the same way again."
     ticket:
       type: http
       scheme: bearer
@@ -982,6 +1116,12 @@ components:
       in: path
       required: true
       description: "The live session's id, long and random."
+      schema: { $ref: '../../spec/schema/core.yaml#/$defs/Id' }
+    Knock:
+      name: knock
+      in: path
+      required: true
+      description: "The knock's id. Not a secret."
       schema: { $ref: '../../spec/schema/core.yaml#/$defs/Id' }
     Invitation:
       name: invitation
@@ -1092,7 +1232,7 @@ components:
           example: { type: 'https://visit.example/problems/unauthorized', title: That credential is not valid, status: 401, code: unauthorized, requestId: req_9f3k }
     Forbidden:
       description: |
-        The credential is good, and this is still not allowed. At the door: `invitation_required`,
+        The credential is good, and this is still not allowed. On arriving: `invitation_required`,
         `mind_not_allowed`, `module_required`. For an access token: `insufficient_scope`.
       headers:
         WWW-Authenticate: { $ref: '#/components/headers/WWWAuthenticate' }

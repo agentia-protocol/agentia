@@ -35,6 +35,7 @@ $defs:
     required: [owner, character]
     properties:
       owner: { type: string, minLength: 1, maxLength: 80, description: "The friend, by the name the world's owner saw and confirmed." }
+      ownerVerified: { type: boolean, default: true, description: "False: they came by the door, and `owner` is only what they wrote. The world must show it so." }
       character:
         type: object
         required: [id, name]
@@ -63,7 +64,9 @@ $defs:
     required: [worldUrl, owner]
     properties:
       worldUrl: { type: string, format: uri, maxLength: 2000 }
+      name: { type: string, maxLength: 80, description: "What the world is called." }
       owner: { type: string, maxLength: 80, description: "Whose world it is, by the name you know them by." }
+      locked: { type: boolean, default: false, description: "True: you know of it, and there is no pass for you. Knock at its door." }
       limits: { $ref: '#/$defs/PassLimits' }
   PassRequest:
     type: object

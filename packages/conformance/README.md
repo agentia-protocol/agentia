@@ -15,6 +15,7 @@ bun run conformance <address> [world] [--level basic|production] [--restart <com
 | `--no-speech` | Say nothing to anyone. Use it where an answer costs money |
 | `--patience` | The longest it will wait to see an idle visit end. 5 seconds unless you say |
 | `VISIT_INVITATION` | An environment variable with the invitation, for a world that needs one |
+| `VISIT_DOOR` | An environment variable that says how to get past the [door](../../modules/door.md): `{"way": "…", "answers": {"code": "…"}}`, by the name of each field |
 | `VISIT_ISSUER`, `VISIT_CLIENT_ID`, `VISIT_CLIENT_SECRET` | Environment variables for signing in as whoever runs the world. At Production, most rules need them |
 
 It exits with 1 if a rule is broken, and with 2 if the world can't be reached or described.
@@ -41,6 +42,12 @@ sent to `VISIT_ISSUER`, whatever issuer the host names. On top of what it does a
 At a world with [`home`](../../modules/home.md), the tool can only check passes by signing some, good and bad. So it has to be the world's home while it
 looks, with a key it makes up each time. In about 20 more visits it brings passes that are altered, out of date, used, or for somewhere else,
 and shows its own visitors out. **Never leave a world open with this for its home.** Without `--home`, those rules are reported as not checked.
+A world that is only by invitation is then looked at whole, because the tool can sign its own way in.
+
+## Doors
+
+At a world with [`door`](../../modules/door.md), it knocks by every way there is and gives up to ten wrong answers. The owner may be asked to say yes to a "Checker". With
+`VISIT_DOOR` it also goes in that way, about 60 times.
 
 ## Live sessions
 
@@ -61,7 +68,7 @@ It passes what can be checked of that level from outside. The report also lists:
 - **Passed, but:** the part of a rule it couldn't see.
 - **For a person:** rules nobody can check from outside, such as whether the rule card is true.
 
-It checks `core`, `speech`, `intents`, `sight`, `hearing`, `body`, `positions`, `live` and `home`. It says so when a world has a module it has no checks for.
+It checks `core`, `speech`, `intents`, `sight`, `hearing`, `body`, `positions`, `live`, `home` and `door`. It says so when a world has a module it has no checks for.
 
 ## How the tool is tested
 

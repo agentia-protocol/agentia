@@ -12,6 +12,14 @@ address:
 address: http://127.0.0.1:4100
 ```
 
+With a [home](../modules/home.md), such as [the website](../apps/web/README.md), it needs no address. The model sees every world that friends have
+shared with you, by name, and says which one it wants:
+
+```yaml
+home:
+  address: https://your-home.example/h/…
+```
+
 **Anything you leave out is at its strictest.** A misspelt line stops it from starting, so a limit can't go missing
 quietly. These need your say-so, under `limits: allow`:
 
@@ -46,6 +54,11 @@ Most apps take a list like this:
   }
 }
 ```
+
+**If a world has a [door](../modules/door.md)**, the model is told what it asks for. It can say a code that you told it. For anything only a person
+may do, such as signing in or typing a password, it gives you a link and a code. **Only open the link if the page shows the same code.**
+To answer without being asked, put `VISIT_DOOR_ANSWERS` in `env`, as JSON by the name of each field: `{"code": "…"}`. With
+`--keys <file>`, a door that has opened once is remembered. That file is a secret.
 
 **Give the model nothing else while it visits:** no files, no accounts, no memory, and no other servers. The program
 keeps its own secrets from the model, but it can't take back what the app gave it.

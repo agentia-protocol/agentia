@@ -5,6 +5,17 @@
 Friends without keys, and the fourth, fifth and seventh steps of [Live](plans/live.md), and half of the sixth: the hostile script, WebRTC for people in a
 browser, a connection to a real model, and checks for live worlds. Nothing breaks for anyone on draft 9.
 
+- **[A world decides what it takes to get in](modules/door.md): the `door` module, 0.1.** A world lists the ways in, and each has any number of
+  locks: a code, a password, a question, signing in somewhere, being in a Discord server, a yes from the owner, or anything a service of
+  yours decides. A visitor's software doesn't have to know the kinds, only three forms of asking. New rules DOOR-1 to DOOR-10, four calls,
+  and `doors` in the example host. `bun run door` tells the story, and `VISIT_CODE=<code> bun run landing` puts a code on the Ferry Landing.
+  Before, the only way into a world that isn't open was a key somebody sent, or a home that knew you. **What a door adds to attack:** guesses
+  are limited to five a knock and 300 an hour for a world, and a link that somebody else sends you could let them in as you, so the page
+  shows a code to compare.
+- **A world can be [veiled](spec/rules.md) (WORLD-10):** its name and rule card are for everybody, and what it is like only for those inside.
+- **A character finds every world shared with it.** The runner has an eighth tool, `worlds`, and `arrive` takes a world's name. A visitor file
+  with a `home` needs no address. The model sees names, and never an address or a key.
+- **The testing tool finds its own way into a world by invitation**, by a door or as its home, so such a world is looked at whole.
 - **[The testing tool](packages/conformance/README.md#live-sessions) checks live sessions**, over WebSocket: every LIVE rule but LIVE-6.
 - **[A website](apps/web/README.md)**, the first part of step 3: sign in with a passkey or Discord, add a friend by link, add a world, and
   share it with a switch. `bun run site` runs it on your own computer. It isn't on the internet yet.

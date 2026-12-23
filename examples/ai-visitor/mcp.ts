@@ -1,12 +1,14 @@
 /**
  * Lets an AI app visit a world: an MCP server on standard input and output.
  *
- *   bun run mcp <address or visitor file> [--record <file>]
+ *   bun run mcp <address or visitor file> [--record <file>] [--keys <file>]
  *
  * With an address alone, the visitor has the strictest limits. A visitor file (see visitor.yaml) says who they are
- * and what they may do. The invitation, if the world needs one, comes from the environment: VISIT_INVITATION.
+ * and what they may do. The invitation, if the world needs one, comes from the environment: VISIT_INVITATION. So
+ * does what to answer at its door, as JSON by the name of each field: VISIT_DOOR_ANSWERS. With --keys, a door that has opened
+ * once is remembered in that file, which is a secret.
  */
-import { appendFileSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { parseArgs } from 'node:util';
 import { parse } from 'yaml';
@@ -17,12 +19,17 @@ import { checkVisitor, Runner } from 'visit/runner';
 const stop = (why: string): never => { console.error(why); process.exit(2); };
 let runner!: Runner;
 try {
-  const { values: { record }, positionals: [from] } = parseArgs({ args: process.argv.slice(2), allowPositionals: true, options: { record: { type: 'string' } } });
-  if (!from) stop('usage: bun run mcp <address or visitor file> [--record <file>]');
+  const { values: { record, keys }, positionals: [from] } = parseArgs({ args: process.argv.slice(2), allowPositionals: true, options: { record: { type: 'string' }, keys: { type: 'string' } } });
+  if (!from) stop('usage: bun run mcp <address or visitor file> [--record <file>] [--keys <file>]');
   const said = /^https?:/.test(from!) ? { address: from } : parse(readFileSync(from!, 'utf8'));
   if (said?.invitation) stop('An invitation is a key. Take it out of the file, and put it in VISIT_INVITATION');
+  if (said?.door?.answers) stop('What opens a door is a secret. Take it out of the file, and put it in VISIT_DOOR_ANSWERS');
+  const answers = process.env.VISIT_DOOR_ANSWERS ? JSON.parse(process.env.VISIT_DOOR_ANSWERS) : undefined;
   if (record) appendFileSync(record, '', { mode: 0o600 });
-  runner = new Runner(checkVisitor({ ...said, ...(process.env.VISIT_INVITATION ? { invitation: process.env.VISIT_INVITATION } : {}) }), record ? { record: (e) => appendFileSync(record, `${JSON.stringify(e)}\n`) } : {});
+  runner = new Runner(checkVisitor({ ...said, ...(process.env.VISIT_INVITATION ? { invitation: process.env.VISIT_INVITATION } : {}), ...(answers ? { door: { ...said.door, answers } } : {}) }), {
+    ...(record ? { record: (e) => appendFileSync(record, `${JSON.stringify(e)}\n`) } : {}),
+    ...(keys ? { keys: { load: () => (existsSync(keys) ? JSON.parse(readFileSync(keys, 'utf8')) : {}), save: (all) => writeFileSync(keys, JSON.stringify(all), { mode: 0o600 }) } } : {}),
+  });
 } catch (e) { stop((e as Error).message); }
 
 const answer = mcp(runner); const working = new Set<Promise<void>>();

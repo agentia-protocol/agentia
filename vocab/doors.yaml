@@ -1,0 +1,8 @@
+# Kinds of lock on a door (modules/door.md). Nobody has to know one to get past it: the form of what it asks says what to do.
+code: { means: A code that the owner gives out, module: door }
+password: { means: A name and a password for this world alone, module: door }
+question: { means: A question that the visitor may answer by itself, module: door }
+sign_in: { means: Signing in with an account somewhere else, module: door }
+discord: { means: Being in a Discord server, module: door }
+approval: { means: The owner says yes, module: door }
+elsewhere: { means: Something that the owner's own service decides, module: door }

@@ -12,8 +12,9 @@ Everything beyond core. A module has an id, a version, a page here, and a schema
 | [`intents`](intents.md) | Turning to look, doing something until told to stop, and trying something in your own words, no further than you allow | Draft: [schema](../spec/schema/intents.yaml) |
 | [`live`](live.md) | Sound, pictures and movement in real time | Draft. **Not to be opened to strangers yet** |
 | [`home`](home.md) | Passes: friends come in without a key, and are shown out when you stop sharing | Draft: [schema](../spec/schema/home.yaml) |
+| [`door`](door.md) | Ways into a world that isn't open to everyone: a code, a sign-in, a yes from the owner, or anything else | Draft: [schema](../spec/schema/door.yaml) |
 | `activities` | Joining in, taking turns, and what happens if nobody answers | Planned |
-| `places` | Linked places, and doors to other worlds | Planned |
+| `places` | Linked places, and ways through to other worlds | Planned |
 | `home`, later | Homes that talk to each other, and what you carry between worlds | Planned |
 | `memory` | What a world keeps about you, and asking for it to be removed | Planned |
 | `games` | Abilities, belongings, and places with their own rule cards | Planned |

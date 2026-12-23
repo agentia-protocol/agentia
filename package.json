@@ -26,6 +26,7 @@
     "room:gemini": "bun examples/live-room/gemini.ts",
     "room:record": "bun examples/live-room/record.ts",
     "home": "bun examples/home/story.ts",
+    "door": "bun examples/door/story.ts",
     "production": "bun examples/production/check.ts",
     "breaking": "bun scripts/breaking.ts",
     "visit": "bun examples/visitor/visit.ts",

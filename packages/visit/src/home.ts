@@ -55,8 +55,8 @@ export function trustHome(address: string, { now = Date.now, get = fetch }: { no
         const c = payload as unknown as PassClaims; if (c.exp - c.iat > PASS_SECONDS) return { why: 'A pass lasts five minutes at most.' };
         const scopes = c.scope.split(' '); const arrives = scopes.includes('visits:create');
         // a limit nobody here knows is one nobody here would keep (HOME-8)
-        if (arrives && (faults('home#Pass', payload).length || !plain(c.owner!) || !plain(c.character!.name) || !c.character!.name.trim())) return { why: 'That pass says something this world does not know.' };
-        return { principal: { issuer: address, subject: c.sub, clientId: address, scopes, invited: true, oneWorld: true, pass: { id: c.jti, givenAt: Math.round(c.iat * 1000), ...(arrives ? { owner: c.owner!, character: c.character!, limits: c.limits ?? {} } : {}) } } };
+        if (arrives && (faults('home#Pass', payload).length || !plain(c.owner!) || !['boolean', 'undefined'].includes(typeof c.ownerVerified) || !plain(c.character!.name) || !c.character!.name.trim())) return { why: 'That pass says something this world does not know.' };
+        return { principal: { issuer: address, subject: c.sub, clientId: address, scopes, invited: true, oneWorld: true, pass: { id: c.jti, givenAt: Math.round(c.iat * 1000), ...(arrives ? { owner: c.owner!, ...(c.ownerVerified === false ? { ownerVerified: false } : {}), character: c.character!, limits: c.limits ?? {} } : {}) } } };
       } catch (e) {
         if (e instanceof CallError) throw e;
         if (e instanceof errors.JWTExpired || (e instanceof errors.JWTClaimValidationFailed && e.claim === 'iat')) return { why: "That pass has run out, or this world's clock and the home's don't agree." };

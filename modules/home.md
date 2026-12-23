@@ -89,11 +89,16 @@ Both times come from the home's clock, so the world's doesn't matter.
 If the world can't be reached, the home keeps trying, and says that it isn't confirmed. The longest it can take is a last pass and
 the visit made with it: five minutes, and `visitMinutes`.
 
+## Whoever isn't a friend
+
+A world that also has [`door`](door.md), and no locks of its own, passes every knock on to its home. The home decides, and the entry it
+gives is a pass. If the door didn't find out who somebody is, the pass says `ownerVerified: false`.
+
 ## Rules
 
 | Rule | | Checked |
 |---|---|---|
-| HOME-1 | A world with `home` must let in whoever brings a good pass from its owner's home, even if it is by invitation. They are shown with the owner and name in the pass, as `ownerVerified` | Tool |
+| HOME-1 | A world with `home` must let in whoever brings a good pass from its owner's home, even if it is by invitation. They are shown with the owner and name in the pass, as `ownerVerified` unless the pass says otherwise | Tool |
 | HOME-2 | A world must refuse a pass that isn't signed by its own home, was altered, or isn't of the type `at+jwt` | Tool |
 | HOME-3 | A world must refuse a pass whose audience isn't its own `url` | Tool |
 | HOME-4 | A world must refuse a pass that has run out, that is dated over 30 seconds in the future, or that lasts longer than five minutes | Tool |
@@ -103,7 +108,7 @@ the visit made with it: five minutes, and `visitMinutes`.
 | HOME-8 | A world must hold a visitor to the `limits` of its pass, answer `too_many_visits` over `atOnce`, and refuse a pass with a limit it doesn't know | Tool |
 | HOME-9 | A world that has lost which passes were used, or who was removed, must refuse passes dated before it started | Review |
 | HOME-10 | A world must only get keys from the address it was set up with. It must look again at least every ten minutes, and when it meets a key it doesn't know. If the home is down it may use what it has for a day, and no longer | Review |
-| HOME-11 | A home must give a pass only for a world its own owner has shared with that friend, and for no scope but `visits:create` | Review |
+| HOME-11 | A home must give a pass only for a world its own owner has shared with that friend, or to somebody its owner's [door](door.md) let in, and for no scope but `visits:create` | Review |
 | HOME-12 | A home must have an address and a key for each owner, and make up `sub` and `character.id` for each pair of owners, so that two of them can't compare | Review |
 | HOME-13 | A home must not say that sharing has stopped until the world has confirmed it, or until the last pass and its visit must be over | Review |
 | HOME-14 | A visitor's software must keep passes, and the key to its home, from the model, and send a pass only to the world it is for, by where that answers and not by what it says ([WORLD-8](../spec/rules.md)). A model must never add a friend, share a world or accept a request | Review |

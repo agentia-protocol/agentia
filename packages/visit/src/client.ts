@@ -12,8 +12,9 @@ export interface Connection {
   close(): void;
 }
 
-export async function discover(root: string): Promise<{ url: string; webSocketUrl?: string }> {
-  const r = await fetch(new URL('/.well-known/visit', root), { signal: AbortSignal.timeout(10_000) });
+export type Fetch = (url: string | URL, init?: RequestInit) => Promise<Response>;
+export async function discover(root: string, get: Fetch = fetch): Promise<{ url: string; webSocketUrl?: string }> {
+  const r = await get(new URL('/.well-known/visit', root), { signal: AbortSignal.timeout(10_000) });
   if (!r.ok) throw new Error(`${root} doesn't answer at /.well-known/visit (${r.status})`);
   const v = ((await r.json()) as { versions: { version: string; url: string; webSocketUrl?: string }[] }).versions.find((x) => x.version === '1');
   if (!v) throw new Error(`${root} doesn't speak version 1`);
@@ -45,14 +46,14 @@ export async function textOf(r: Response, max = Infinity): Promise<string> {
 export class HttpConnection implements Connection {
   readonly kind = 'http';
   readonly #open = new Set<AbortController>();
-  constructor(readonly url: string, readonly limits: { maxBytes?: number; timeoutMs?: number } = {}) {}
+  constructor(readonly url: string, readonly limits: { maxBytes?: number; timeoutMs?: number; /** Instead of `fetch`, for an address that a stranger gave. */ fetch?: Fetch } = {}) {}
   request(c: Call, more: Record<string, string> = {}, signal?: AbortSignal): Promise<Response> {
     const o = operations.find((x) => x.id === c.operation);
     if (!o) throw new Error(`no such operation: ${c.operation}`);
-    const path = o.path.replace(/\{(\w+)\}/g, (_, k: 'world' | 'visit' | 'action' | 'invitation' | 'session') => encodeURIComponent(c[k] ?? '')); const q = new URLSearchParams();
+    const path = o.path.replace(/\{(\w+)\}/g, (_, k: 'world' | 'visit' | 'action' | 'invitation' | 'session' | 'knock') => encodeURIComponent(c[k] ?? '')); const q = new URLSearchParams();
     for (const k of ['cursor', 'status', 'visitId', 'invitationId'] as const) if (c[k] !== undefined) q.set(k, c[k]);
     if (c.limit !== undefined) q.set('limit', String(c.limit));
-    return fetch(`${this.url}${path}${q.size ? `?${q}` : ''}`, {
+    return (this.limits.fetch ?? fetch)(`${this.url}${path}${q.size ? `?${q}` : ''}`, {
       method: o.method, signal: signal ?? AbortSignal.timeout(this.limits.timeoutMs ?? 30_000), redirect: 'error',
       headers: { ...(c.credential === undefined ? {} : { Authorization: `Bearer ${c.credential}` }), ...(c.idempotencyKey === undefined ? {} : { 'Idempotency-Key': c.idempotencyKey }), ...(c.traceparent === undefined ? {} : { traceparent: c.traceparent }), ...(o.method === 'POST' ? { 'Content-Type': 'application/json' } : {}), ...more },
       ...(o.method === 'POST' ? { body: JSON.stringify(c.body ?? null) } : {}),
@@ -104,11 +105,11 @@ export class WebSocketConnection implements Connection {
     });
   }
   #send(id: string, c: Call, follow = false): Promise<Reply> {
-    const { operation, world, visit, action, invitation, session, cursor, limit, status, visitId, invitationId, ...rest } = c;
+    const { operation, world, visit, action, invitation, session, knock, cursor, limit, status, visitId, invitationId, ...rest } = c;
     return new Promise((ok, no) => {
       const late = setTimeout(() => { this.#waiting.delete(id); no(new Error(`${operation} got no reply`)); }, 30_000);
       this.#waiting.set(id, { ok: (r) => { clearTimeout(late); ok(r); }, no: (e) => { clearTimeout(late); no(e); } });
-      this.ws.send(JSON.stringify({ type: 'call', id, operation, path: { world, visit, action, invitation, session }, query: { cursor, limit, status, visitId, invitationId }, ...(follow ? { follow } : {}), ...rest }));
+      this.ws.send(JSON.stringify({ type: 'call', id, operation, path: { world, visit, action, invitation, session, knock }, query: { cursor, limit, status, visitId, invitationId }, ...(follow ? { follow } : {}), ...rest }));
     });
   }
   call(c: Call) { return this.#send(String(++this.#n), c); }

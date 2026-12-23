@@ -276,3 +276,30 @@
 - name: One visit too many
   shape: core#Problem
   value: { type: 'https://visit.example/problems/too-many-visits', title: No more visits at once, status: 409, code: too_many_visits, requestId: req_9f3k }
+- name: Three ways into a world
+  shape: door#Door
+  value: { ways: [{ id: friends, locks: [{ kind: code, text: The code, learns: [] }] }, { id: crew, locks: [{ kind: discord, text: 'Being in the Discord server The Dock', learns: [Your Discord name] }, { kind: approval, text: The owner says yes, learns: [The name of your character] }] }, { id: library, locks: [{ kind: com.example/library_card, text: A library card, learns: [The number of your card] }] }] }
+- name: A world that anybody may knock at and come into
+  shape: door#Door
+  value: { ways: [{ id: open, locks: [] }] }
+- name: Pebble knocks
+  shape: door#KnockRequest
+  value: { wayId: friends, character: { name: Pebble }, owner: Shork }
+- name: The door asks for a code
+  shape: door#KnockCreated
+  value: { knock: { id: knk_4Tq9, status: waiting, wayId: friends, ask: { id: ask_1b, kind: code, form: fields, text: What is the code?, fields: [{ name: code, label: Code, secret: false }] }, pageUrl: 'https://apartment.example/door/knk_4Tq9.x7', pageCode: K7QD, lookAfterSeconds: 2, createdAt: '2026-12-23T12:00:00Z', expiresAt: '2026-12-23T12:15:00Z' }, knockToken: Rk2vN8qLw5TzXc1HdYb7Mf4J }
+- name: An answer
+  shape: door#KnockAnswer
+  value: { askId: ask_1b, fields: { code: 'low-tide-7' } }
+- name: The door is open
+  shape: door#Knock
+  value: { id: knk_4Tq9, status: open, wayId: friends, createdAt: '2026-12-23T12:00:00Z', expiresAt: '2026-12-23T12:15:00Z', entry: Yp8sD3kVn6QwEr2TgBz9Lm5C, entryExpiresAt: '2026-12-23T12:05:00Z', key: Uj4xF7aPz1KdSo8HvRc3Wn6E, keyExpiresAt: '2027-01-22T12:00:00Z' }
+- name: The owner said no
+  shape: door#Knock
+  value: { id: knk_4Tq9, status: refused, wayId: crew, createdAt: '2026-12-23T12:00:00Z', expiresAt: '2026-12-23T12:15:00Z', message: The owner said no. }
+- name: A world asks its owner's own service
+  shape: door#DoorService
+  value: { event: answer, knockId: knk_4Tq9, worldUrl: 'https://apartment.example/v1/worlds/apartment', character: Pebble, code: K7QD, fields: { card: '2207' } }
+- name: That service lets them in
+  shape: door#DoorDecision
+  value: { status: open, subject: card 2207, name: Shork }

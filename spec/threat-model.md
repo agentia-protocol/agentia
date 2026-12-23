@@ -65,6 +65,12 @@ protocol can't help, and the host has to see to it.
 | T35 | Brings more visitors than they were allowed | The world counts who is inside, and refuses limits it doesn't know | HOME-8 |
 | T36 | Steals a home's key | It is replaced at the home's address, and dead in ten minutes at every world that can reach it. **Until then they can enter all of that owner's worlds** | HOME-10, **the home** |
 | T37 | Gets an owner to paste in somebody else's home | The world says whose word it takes when it starts. **The owner has to read it** | **the host** |
+| T39 | Guesses a door's code or password | A few tries for each knock, and limits on knocks and on wrong answers. **A short code can still be guessed in time** | DOOR-4, **the host** |
+| T40 | Knocks, and sends the page to somebody else to sign in for them | The page says who wants in and where, shows a code to compare, and needs a button. **A person who presses it anyway has let them in** | DOOR-7 |
+| T41 | Runs a world whose door asks for the password to something else | Software never gives a secret of its own accord, and says where a page leads. **The person has to look** | DOOR-8, DOOR-10 |
+| T42 | Copies a door's key | It opens that one way, until it runs out or the lock is changed | DOOR-6 |
+| T43 | Has a model visit, and asks it for the code its owner knows | A secret field is never shown to a model. Another it may answer, and what it knows is what its owner told it | DOOR-10 |
+| T44 | Is in the server no longer, and still has a key | A key runs out, after 30 days unless the owner says less. **Until then it works** | DOOR-6, **the host** |
 
 ## What is not covered
 

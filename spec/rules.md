@@ -38,6 +38,7 @@ test, an error report or an argument can point at it. **Checked** says who can c
 | WORLD-7 | A host must never give an id to another world, even after the first has closed. Where it runs worlds for others, it must make up the ids itself, so that nobody can take one somebody else would be looked for under | Review |
 | WORLD-8 | A visitor's software must tell worlds apart by the address it reached, and never by name or `id`. It must not go into a world whose `url` isn't that address. Anyone can claim a name | Review |
 | WORLD-9 | A world that says `listed: false` must be left out of the host's list. Its description can still be read by whoever has the address, so its id must be random, and at least 22 characters long | Tool |
+| WORLD-10 | A world that says `veiled: true` must keep its `description`, `owner`, `kinds`, `languages`, `goodFor`, `pictureUrl`, `rules` and `manners` from whoever isn't in it, and give them to whoever brings the token of a visit there. It must never hide its rule card | Tool |
 
 **If a world moves to another address, it is a new world to its visitors.** A way to prove it is the same one comes with
 identity, in [milestone 5](../ROADMAP.md).

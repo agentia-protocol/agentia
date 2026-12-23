@@ -80,8 +80,17 @@ export const checks: Record<string, Check> = {
     return "nobody can tell from outside whether its id is random";
   },
 
+  async 'WORLD-10'(t: Tester) {
+    if (!t.world.veiled) t.skip("this world isn't veiled");
+    const said = (w: any) => ['description', 'owner', 'kinds', 'languages', 'goodFor', 'pictureUrl', 'rules', 'manners'].filter((k) => (Array.isArray(w[k]) ? w[k].length : w[k]));
+    const r = await t.call({ operation: 'getWorld' }); t.expect(!said(r.body).length, `it is veiled, and tells anybody its ${said(r.body).join(' and ')}`); t.expect(r.body.ruleCard, 'it hides its rule card');
+    const list = await t.call({ operation: 'listWorlds', limit: 100 }); const mine = list.body?.items?.find((w: any) => w.id === t.world.id); t.expect(!mine || !said(mine).length, 'it is veiled, and the list says what it is like');
+    if (t.locked) return "it couldn't get in to see that it is told more there";
+    const { me } = await t.arrive(); const inside = await t.call({ operation: 'getWorld', credential: me.credential }); t.expect(inside.status === 200 && said(inside.body).length, "a visitor who is inside isn't told what the world is like");
+  },
+
   async 'VISIT-1'(t: Tester) {
-    const r = await t.call({ operation: 'createVisit', ...(t.options.invitation ? { credential: t.options.invitation } : {}), body: { character: { name: 'Checker' } } });
+    const r = await t.call({ operation: 'createVisit', ...(await t.wayIn().then((credential) => (credential ? { credential } : {}))), body: { character: { name: 'Checker' } } });
     t.remember(r);
     if (r.body?.code === 'module_required' && t.needs().length) return 'this world asks for a module, and says so';
     if (r.status === 503) t.skip(`couldn't get in: ${r.body.code}`);
@@ -180,7 +189,7 @@ export const checks: Record<string, Check> = {
   async 'VISIT-13'(t: Tester) {
     const claim = `Impostor ${longKey().slice(6, 14)}`; const witness = await t.arrive({ character: { name: 'Witness' } });
     // in an open world without the invitation, since that is when nobody knows the owner
-    const r = await t.tryArriving({ owner: claim }, undefined, undefined, t.world.access === 'anyone' ? '' : t.options.invitation);
+    const r = await t.tryArriving({ owner: claim }, undefined, undefined, t.world.access === 'anyone' ? '' : undefined);
     if (r.status !== 201) t.skip(`a second visitor couldn't get in: ${say(r)}`);
     if (r.body.visit.role === 'visitor' && r.body.visit.modules.speech && t.options.speak !== false) await t.act({ visit: r.body.visit.id, credential: r.body.accessToken }, { verb: 'say', arguments: { text: 'Hello.' } });
     const shown = [...((await t.scene(witness.me)).beings ?? []), ...(await t.events(witness.me, witness.scene.lastEventId)).map((e) => e.source)].filter((x) => x.owner === claim);
@@ -188,7 +197,7 @@ export const checks: Record<string, Check> = {
     if (!shown.length) return 'it was never shown whose the visitor was';
   },
   async 'VISIT-14'(t: Tester) {
-    const come = async (more: Record<string, unknown> = {}, invitation = t.options.invitation) => {
+    const come = async (more: Record<string, unknown> = {}, invitation?: string) => {
       const r = await t.tryArriving({ character: { name: 'Checker' }, ...more }, undefined, undefined, invitation); if (r.status === 503) t.skip(`couldn't get in: ${r.body.code}`);
       t.expect(r.status === 201, `arriving${more.returnToken ? " with a returnToken it doesn't know, or gave before," : ''} answered ${say(r)}`);
       await t.tidy(); // it has to have left before it can come back
@@ -344,12 +353,12 @@ export const checks: Record<string, Check> = {
   },
   async 'CONNECT-4'(t: Tester) {
     const u = t.http.url; const { me } = await t.arrive(); const visits = `${u}/worlds/${encodeURIComponent(t.world.id)}/visits`; const json = { 'Content-Type': 'application/json' };
-    const asks: [string, string, RequestInit, number][] = [
+    const way = await t.wayIn(); const asks: [string, string, RequestInit, number][] = [
       ['an address that never was', `${u}/never-was`, {}, 404], ['a world that never was', `${u}/worlds/never-was`, {}, 404], ['a method the address never takes', `${u}/worlds`, { method: 'DELETE' }, 405],
-      ['a body that is not JSON', visits, { method: 'POST', headers: { ...json, ...(t.options.invitation ? { Authorization: `Bearer ${t.options.invitation}` } : {}) }, body: '{' }, 400], ['no token', `${visits}/${me.visit}/scene`, {}, 401],
+      ['a body that is not JSON', visits, { method: 'POST', headers: { ...json, ...(way ? { Authorization: `Bearer ${way}` } : {}) }, body: '{' }, 400], ['no token', `${visits}/${me.visit}/scene`, {}, 401],
     ];
     for (const [what, url, init, status] of asks) {
-      const r = await fetch(url, { ...init, signal: AbortSignal.timeout(10_000) }); const body: any = await r.json().catch(() => undefined);
+      const r = await (t.options.fetch ?? fetch)(url, { ...init, signal: AbortSignal.timeout(10_000) }); const body: any = await r.json().catch(() => undefined);
       t.expect(r.status === status, `${what} answered ${r.status}, not ${status}`);
       t.expect(r.headers.get('content-type')?.startsWith('application/problem+json') && body, `${what} didn't answer with problem details`);
       const f = faults('core#Problem', body); t.expect(!f.length, `${what}: the problem details are wrong at ${f.map((x) => `${x.pointer} (${x.detail})`).join(', ')}`);

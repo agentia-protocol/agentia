@@ -1,6 +1,6 @@
 /** What a check has to work with: calls whose every answer is held against the schemas, and visits that get tidied up. */
 import { randomInt } from 'node:crypto';
-import { HttpConnection, WebSocketConnection, type Connection } from 'visit/client';
+import { HttpConnection, WebSocketConnection, type Connection, type Fetch } from 'visit/client';
 import type { TestHome } from './home.ts';
 import { faults, operations, vocabulary } from 'visit/schemas';
 import type { Call, Event, MenuItem, Modules, Reply, Scene, Service, Visit, World } from 'visit/types';
@@ -16,6 +16,12 @@ export interface Options {
   client?: { issuer: string; id: string; secret: string };
   /** Stops the host dead, and starts it again. Returns once it answers. */
   restart?: () => Promise<void>;
+  /** How to get past the world's door: which way, and what to answer, by the name of each field. */
+  door?: { way?: string; answers: Record<string, string> };
+  /** Instead of `fetch`, for an address that a stranger gave. */
+  fetch?: Fetch;
+  /** Only over HTTP. */
+  httpOnly?: boolean;
   invitation?: string; /** Longest wait for a visit to time out. */ patienceSeconds?: number; /** False: never say anything to a resident. */ speak?: boolean }
 export interface Me { visit: string; credential: string }
 export interface Arrival { me: Me; visit: Visit; scene: Scene }
@@ -23,7 +29,7 @@ type Body = Record<string, unknown>;
 
 const ANSWERS: Record<string, string> = { getWorld: 'core#World', createVisit: 'core#VisitCreated', getVisit: 'core#Visit', endVisit: 'core#Recap', getRecap: 'core#Recap', getScene: 'core#Scene', createAction: 'core#Action', getAction: 'core#Action', stopAction: 'core#Action',
   createLiveTicket: 'live#LiveTicket', createLiveSession: 'live#LiveSession',
-  createRemoval: 'home#Removal',
+  createRemoval: 'home#Removal', getDoor: 'door#Door', createKnock: 'door#KnockCreated', getKnock: 'door#Knock', createKnockAnswer: 'door#Knock',
   getHost: 'service#Host', getVisitRecord: 'service#VisitRecord', createInvitation: 'core#InvitationCreated', getInvitation: 'core#Invitation', revokeInvitation: 'core#Invitation', createInvitationKey: 'service#InvitationKeyCreated',
 };
 const LISTS: Record<string, string> = { listWorlds: 'core#WorldSummary', listEvents: 'core#Event', listVisits: 'core#Visit', listActions: 'core#Action', listInvitations: 'core#Invitation', listAuditRecords: 'service#AuditRecord' };
@@ -40,6 +46,9 @@ export class Tester {
   readonly #invited: string[] = [];
   readonly #tokens = new Map<string, string>();
   readonly #here: Me[] = [];
+  /** What each arrival came with, so that the same one sent again comes with the same. */
+  readonly #came = new Map<string, string>();
+  #doorKey?: string;
   constructor(readonly http: HttpConnection, readonly webSocketUrl: string | undefined, readonly world: World, readonly options: Options, readonly service?: Service) {}
 
   expect(ok: unknown, otherwise: string): asserts ok { if (!ok) throw new Broken(otherwise); }
@@ -66,7 +75,33 @@ export class Tester {
 
   /** Every module the world has, as a visitor would ask for them. */
   allModules(): Modules { return Object.fromEntries(Object.entries(this.world.modules).map(([id, m]) => [id, { version: m.version }])); }
-  tryArriving(more: Body = {}, idempotencyKey?: string, over?: Connection, invitation = this.options.invitation) {
+  /** Nothing it was given gets it in. */
+  get locked() { return this.world.access === 'invitation' && !this.options.invitation && !this.#comesBy(); }
+  #comesBy() { const { modules, access } = this.world; if (access !== 'invitation' || this.options.invitation) return undefined; return modules.home && this.options.home ? 'home' : modules.door && this.options.door ? 'door' : undefined; }
+  /** What to arrive with: the invitation, or a new pass, or an entry from the door. */
+  async wayIn(name = 'Checker', idempotencyKey?: string): Promise<string | undefined> {
+    const by = this.#comesBy(); if (!by) return this.options.invitation;
+    const had = idempotencyKey && this.#came.get(idempotencyKey); if (had) return had;
+    const got = by === 'home' ? await this.options.home!.sign(this.world.url, { claims: { character: { id: `char_${Bun.hash(name).toString(36)}`, name } } }) : (await this.throughDoor(name)).entry!;
+    if (idempotencyKey) this.#came.set(idempotencyKey, got); return got;
+  }
+  /** Knocks, and gives the answers it was given. */
+  async throughDoor(name: string): Promise<{ id: string; status: string; entry?: string; key?: string; entryExpiresAt?: string }> {
+    const { door } = this.options; if (!door) this.skip("it wasn't told how to get past the door (see VISIT_DOOR)");
+    const r = await this.call({ operation: 'createKnock', body: { character: { name }, ...(door.way ? { wayId: door.way } : {}) }, ...(this.#doorKey ? { credential: this.#doorKey } : {}) }); this.expect(r.status === 201, `knocking answered ${say(r)}`);
+    const k = await this.answerDoor(r.body.knock, r.body.knockToken); if (k.status !== 'open') this.skip(`couldn't get past the door: ${k.message ?? k.ask?.text ?? k.status}`); this.#doorKey = k.key; return k;
+  }
+  /** As far as the answers go, or as many steps as it is told. */
+  async answerDoor(k: any, token: string, steps = 10): Promise<any> {
+    const { answers } = this.options.door!;
+    for (let n = 0; n < steps && k.status === 'waiting'; n++) {
+      const fields: { name: string }[] = k.ask.form === 'fields' ? k.ask.fields : []; if (!fields.length || k.ask.problem || !fields.every((f) => answers[f.name] !== undefined)) return k;
+      const r = await this.call({ operation: 'createKnockAnswer', knock: k.id, credential: token, body: { askId: k.ask.id, fields: Object.fromEntries(fields.map((f) => [f.name, answers[f.name]!])) } }); this.expect(r.status === 200, `answering at the door answered ${say(r)}`); k = r.body;
+    }
+    return k;
+  }
+  async tryArriving(more: Body = {}, idempotencyKey?: string, over?: Connection, invitation?: string) {
+    invitation ??= await this.wayIn((more.character as { name?: string } | undefined)?.name, idempotencyKey);
     return this.call({ operation: 'createVisit', ...(invitation ? { credential: invitation } : {}), ...(idempotencyKey ? { idempotencyKey } : {}), body: { agent: { mind: 'script', detail: 'full' }, character: { name: 'Checker' }, modules: this.allModules(), ...more } }, over).then((r) => { this.remember(r); return r; });
   }
   remember(r: Reply) { if (r.status === 201 && r.body?.visit?.id && r.body.accessToken) this.#here.push({ visit: r.body.visit.id, credential: r.body.accessToken }); }

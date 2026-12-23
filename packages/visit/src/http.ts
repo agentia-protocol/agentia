@@ -13,6 +13,8 @@ const routes = operations.filter((o) => !o.path.startsWith('/.well-known')).map(
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'Location, ETag, Retry-After, WWW-Authenticate, X-Request-Id, RateLimit-Limit, RateLimit-Remaining, RateLimit-Reset, Deprecation, Sunset, Link' };
 /** Public descriptions, with an `ETag`. */
 const OPEN = new Set(['getHost', 'listWorlds', 'getWorld']);
+/** These may have to ask somebody else first. */
+const AT_DOOR = new Set(['getDoor', 'createKnock', 'getKnock', 'createKnockAnswer']);
 const METADATA = '/.well-known/oauth-protected-resource';
 
 /** A socket for calls, or for one live session. */
@@ -21,7 +23,7 @@ type Calls = Extract<Socket, { kind: 'calls' }>;
 export interface Served { url: string; port: number; stop(): Promise<void> }
 
 /** What the bindings need. `Host` is one. */
-export type Hosting = Pick<Host, 'call' | 'follow' | 'tick' | 'service' | 'live'> & Partial<Pick<Host, 'homes'>>;
+export type Hosting = Pick<Host, 'call' | 'follow' | 'tick' | 'service' | 'live'> & Partial<Pick<Host, 'homes' | 'atDoor' | 'doors' | 'hasDoors'>>;
 export interface ServeOptions {
   port?: number; hostname?: string; tickMs?: number;
   /** To serve HTTPS itself. Otherwise something in front has to (SECURE-1). */
@@ -65,6 +67,7 @@ export function serve(host: Hosting, o: ServeOptions = {}): Served {
         if ((req.headers.get('sec-websocket-protocol') ?? '').split(',').some((s) => s.trim() === 'visit.live.1') && srv.upgrade(req, { data: { kind: 'live', from }, headers: { 'Sec-WebSocket-Protocol': 'visit.live.1' } })) return undefined;
         return respond(site, problem(new CallError('invalid_request', 'This is a WebSocket address, for the subprotocol visit.live.1.'), newRequestId()), req);
       }
+      if (url.pathname.startsWith('/door/') && host.doors) return host.doors.page(req, from);
       // somebody who sends half a call and waits doesn't get to hold the line
       const stream = req.headers.get('accept')?.includes('text/event-stream');
       srv.timeout(req, stream ? 0 : Math.min(255, callSeconds));
@@ -83,7 +86,7 @@ export function serve(host: Hosting, o: ServeOptions = {}): Served {
   site = {
     host, homes, ...(peers ? { peers } : {}), resource: `${url}/v1`, maxBytes, silence: host.service?.timeouts.streamSilenceSeconds ?? 25, ...(oauth ? { oauth } : {}),
     // a token or a pass is good for one address, so with either the address is never taken from the call
-    root: (req) => (o.publicUrl || oauth || homes.size ? url : new URL(req.url).origin), ...(o.retiring ? { retiresAt: o.retiring.retiresAt.toISOString() } : {}),
+    root: (req) => (o.publicUrl || oauth || homes.size || host.hasDoors ? url : new URL(req.url).origin), ...(o.retiring ? { retiresAt: o.retiring.retiresAt.toISOString() } : {}),
     always: { ...CORS, ...(o.retiring ? { Deprecation: `@${Math.floor(o.retiring.deprecatedAt.getTime() / 1000)}`, Sunset: o.retiring.retiresAt.toUTCString(), Link: `<${o.retiring.moreUrl}>; rel="deprecation"; type="text/html"` } : {}) },
   };
   const timer = setInterval(() => host.tick(), o.tickMs ?? 250); const quick = host.live && setInterval(() => { host.live!.tick(); peers?.tick(); }, 20);
@@ -138,8 +141,8 @@ async function answer(site: Site, req: Request, url: URL, from: string): Promise
   }
   try { call = await identify(site, call); } catch (e) { return respond(site, problem(e instanceof CallError ? e : new CallError('host_failed'), requestId), req); }
   if (route.id === 'listEvents' && h.get('accept')?.includes('text/event-stream')) return stream(site, { ...call, ...(h.has('last-event-id') ? { cursor: h.get('last-event-id')! } : {}) }, req, requestId);
-  const reply = await answered(site, call, site.host.call(call, requestId));
-  return respond(site, reply.location ? { ...reply, location: `/v1${reply.location}` } : reply, req, OPEN.has(route.id));
+  const reply = await answered(site, call, AT_DOOR.has(route.id) && site.host.atDoor ? await site.host.atDoor(call, requestId) : site.host.call(call, requestId));
+  return respond(site, reply.location ? { ...reply, location: `/v1${reply.location}` } : reply, req, OPEN.has(route.id) && credential === undefined);
 }
 
 function respond(site: Site, r: Reply, req: Request, open = false): Response {
@@ -188,8 +191,8 @@ async function hear(site: Site, ws: ServerWebSocket<Calls>, data: string | Buffe
   if (wrong.length) return void reply(typeof m?.id === 'string' && m.id ? m.id.slice(0, 64) : 'unknown', problem(new CallError('invalid_request', undefined, { errors: wrong }), requestId));
   if (m.type === 'unfollow') { ws.data.follows.get(m.callId)?.(); ws.data.follows.delete(m.callId); return; }
   // only what the schema names, so that nobody can say who they are
-  const { world, visit, action, invitation, session } = m.path ?? {}; const { cursor, limit, status, visitId, invitationId } = m.query ?? {}; const { operation, credential, idempotencyKey, traceparent, body } = m;
-  let call = Object.fromEntries(Object.entries({ operation, world, visit, action, invitation, session, cursor, limit, status, visitId, invitationId, credential, idempotencyKey, traceparent, body, from: ws.data.from, base: ws.data.base }).filter(([, v]) => v !== undefined)) as unknown as Call;
+  const { world, visit, action, invitation, session, knock } = m.path ?? {}; const { cursor, limit, status, visitId, invitationId } = m.query ?? {}; const { operation, credential, idempotencyKey, traceparent, body } = m;
+  let call = Object.fromEntries(Object.entries({ operation, world, visit, action, invitation, session, knock, cursor, limit, status, visitId, invitationId, credential, idempotencyKey, traceparent, body, from: ws.data.from, base: ws.data.base }).filter(([, v]) => v !== undefined)) as unknown as Call;
   // an ordinary call is answered at once, so that calls sent together are done in order
   if ((site.oauth || site.homes.size) && credential?.split('.').length === 3) try { call = await identify(site, call); } catch (e) { return void reply(m.id, problem(e instanceof CallError ? e : new CallError('host_failed'), requestId)); }
   if (m.follow && operation === 'listEvents') {
@@ -202,7 +205,7 @@ async function hear(site: Site, ws: ServerWebSocket<Calls>, data: string | Buffe
     if (f.reply.status === 200) { ws.data.follows.set(m.id, f.stop); f.start(); }
     return;
   }
-  let r = site.host.call(call, requestId); if (operation === 'createLiveSession') r = await answered(site, call, r);
+  let r = AT_DOOR.has(operation) && site.host.atDoor ? await site.host.atDoor(call, requestId) : site.host.call(call, requestId); if (operation === 'createLiveSession') r = await answered(site, call, r);
   reply(m.id, r.location ? { ...r, location: `/v1${r.location}` } : r);
 }
 function live(site: Site, ws: ServerWebSocket<Socket>, d: Extract<Socket, { kind: 'live' }>, data: string | Buffer) {

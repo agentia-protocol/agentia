@@ -48,3 +48,9 @@
 - { name: A pass for nobody in particular, shape: home#Pass, fails: required, value: { iss: 'https://home.example/h/7fk2', aud: 'https://apartment.example/v1/worlds/apartment', iat: 1797940800, exp: 1797941100, jti: pas_Zk3v, client_id: 'https://home.example/h/7fk2', sub: own_5t9x, scope: 'visits:create' } }
 - { name: A home with a question in its address, shape: home#HomeUrl, fails: pattern, value: 'https://home.example/h?who=7fk2' }
 - { name: A removal that doesn't say when, shape: home#RemovalRequest, fails: required, value: { subject: own_5t9x } }
+- { name: A lock that doesn't say what it learns, shape: door#Lock, fails: required, value: { kind: discord, text: Being in our server } }
+- { name: A knock that waits and doesn't say for what, shape: door#Knock, fails: required, value: { id: knk_1, status: waiting, wayId: friends, lookAfterSeconds: 2, createdAt: '2026-12-23T12:00:00Z', expiresAt: '2026-12-23T12:15:00Z' } }
+- { name: An open door without an entry, shape: door#Knock, fails: required, value: { id: knk_1, status: open, wayId: friends, createdAt: '2026-12-23T12:00:00Z', expiresAt: '2026-12-23T12:15:00Z' } }
+- { name: Something to fill in with nothing to fill in, shape: door#Ask, fails: required, value: { id: ask_1, kind: code, form: fields, text: What is the code? } }
+- { name: A form nobody has heard of, shape: door#Ask, fails: enum, value: { id: ask_1, kind: com.example/dance, form: dance, text: Dance } }
+- { name: A page that is a script, shape: door#Knock, fails: pattern, value: { id: knk_1, status: waiting, wayId: friends, ask: { id: ask_1, kind: sign_in, form: page, text: Sign in }, pageUrl: 'javascript:alert(1)', lookAfterSeconds: 2, createdAt: '2026-12-23T12:00:00Z', expiresAt: '2026-12-23T12:15:00Z' } }

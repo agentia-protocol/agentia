@@ -1,9 +1,26 @@
 {
   "tools": [
     {
+      "name": "worlds",
+      "title": "Where you can go",
+      "description": "The worlds you can visit, by name, and whose they are.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
       "name": "arrive",
       "title": "Arrive",
-      "description": "Go into the world as a guest. Says how you appear there, how the world works, what is going on, what is there, and some quick ideas. Everything else needs the `visit` it gives you.",
+      "description": "Go into a world as a guest. Says how you appear there, how the world works, what is going on, what is there, and some quick ideas. Everything else needs the `visit` it gives you. If there is a door to get past first, it says what to do.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -76,6 +93,16 @@
               }
             },
             "additionalProperties": false
+          },
+          "world": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "Which one, by its name from `worlds`. Left out: the usual one."
+          },
+          "answer": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Only if the door asked for something: what you answer. Never a password."
           }
         },
         "required": [

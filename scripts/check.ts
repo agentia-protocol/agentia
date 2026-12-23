@@ -97,7 +97,7 @@ for (const { at, method, op } of operations) {
     check(!!r.headers?.['X-Request-Id'], `${at} ${code} has no X-Request-Id`);
     if (code === '201' && !path201Exempt(at)) check(!!r.headers.Location, `${at} creates something and doesn't say where`);
   }
-  if (method === 'post' && op.requestBody && !/\/(live-sessions|removals)$/.test(at)) check(JSON.stringify(op.parameters ?? []).includes('IdempotencyKey'), `${at} can't be retried safely`);
+  if (method === 'post' && op.requestBody && !/\/(live-sessions|removals|knocks|answers)$/.test(at)) check(JSON.stringify(op.parameters ?? []).includes('IdempotencyKey'), `${at} can't be retried safely`);
 }
 // a ticket and a key are shown once and never read again, so they have no address
 function path201Exempt(at: string) { return at.endsWith('/live-tickets') || at.endsWith('/keys'); }

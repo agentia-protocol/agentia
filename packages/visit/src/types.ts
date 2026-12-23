@@ -3,7 +3,7 @@ export type Words = string | string[];
 export type Modules = Record<string, { version: string; required?: boolean; [setting: string]: unknown }>;
 export interface World {
   protocol: 'visit/1'; id: string; /** Its full address, which is what tells it from every other. */ url: string; name: string; description: string; owner: string; open: boolean;
-  /** False: left out of the list. */ listed?: boolean; kinds?: Words; languages?: string[]; goodFor?: string[]; pictureUrl?: string;
+  /** False: left out of the list. */ listed?: boolean; /** True: what it is like is only told to those inside. */ veiled?: boolean; kinds?: Words; languages?: string[]; goodFor?: string[]; pictureUrl?: string;
   access: 'anyone' | 'invitation'; idleTimeoutSeconds: number; maxVisitors?: number; maxVisitSeconds?: number;
   modules: Modules; ruleCard: Record<string, unknown>; rules?: string[]; manners?: string[]; tempo?: Record<string, unknown>;
 }
@@ -62,7 +62,7 @@ export interface Problem { type: string; title: string; status: number; code: st
 
 /** One call, whichever connection it came by. */
 export interface Call {
-  operation: string; world?: string; visit?: string; action?: string; invitation?: string; session?: string; credential?: string; idempotencyKey?: string;
+  operation: string; world?: string; visit?: string; action?: string; invitation?: string; session?: string; knock?: string; credential?: string; idempotencyKey?: string;
   cursor?: string; limit?: number; status?: string; visitId?: string; invitationId?: string; traceparent?: string; body?: unknown;
   /** Set by the connection, never by the caller: who an access token speaks for, and the address the call came from. */
   principal?: Principal; from?: string;
@@ -75,7 +75,7 @@ export interface Call {
 }
 /** The `home` module. */
 export interface PassLimits { atOnce?: number; visitMinutes?: number }
-export interface PassClaims { iss: string; aud: string; iat: number; exp: number; jti: string; client_id: string; sub: string; scope: string; owner?: string; character?: { id: string; name: string }; limits?: PassLimits }
+export interface PassClaims { iss: string; aud: string; iat: number; exp: number; jti: string; client_id: string; sub: string; scope: string; owner?: string; ownerVerified?: boolean; character?: { id: string; name: string }; limits?: PassLimits }
 export interface Principal {
   issuer: string; subject: string; clientId: string; scopes: string[];
   /** The token is for the world being called, from an issuer that decides who is invited there. */
@@ -83,7 +83,7 @@ export interface Principal {
   /** The token is for the world being called, and not for the whole API. */
   oneWorld?: boolean;
   /** It was signed by the home of the world's owner, and works once. `givenAt` is by the home's clock. */
-  pass?: { id: string; givenAt: number; owner?: string; character?: { id: string; name: string }; limits?: PassLimits };
+  pass?: { id: string; givenAt: number; owner?: string; /** False: they came by a door that didn't find out who they are, and `owner` is what they wrote. */ ownerVerified?: boolean; /** The way they came in by. */ way?: string; character?: { id: string; name: string }; limits?: PassLimits };
 }
 export interface Service {
   level: 'basic' | 'production'; operator: string; securityContactUrl: string; privacyPolicyUrl?: string;

@@ -1,6 +1,6 @@
 /**
  * A visitor's side of a visit, for a mind that can't be trusted to keep secrets or refuse a request: an AI model.
- * The mind gets seven tools (tools.ts) and text. Everything else stays here:
+ * The mind gets eight tools (tools.ts) and text. Everything else stays here:
  *
  * - The address, the invitation and the visit's token. It never sees them, and can't change where calls go.
  * - What the owner allows. It is checked against the world's typed fields, never against anything it says.
@@ -14,6 +14,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import { askHome, homeAddress } from './home.ts';
+import { safePage } from './door.ts';
 import { discoverWarily, HttpConnection, type Connection } from './client.ts';
 import { LiveVisit } from './live-client.ts';
 import { Gate, lines as spoken, type LiveMind, type LiveOutcome } from './live-mind.ts';
@@ -46,12 +47,15 @@ export interface Limits {
 export const LIMITS: Limits = { allow: [], actions: 60, actionsPerMinute: 20, lines: 20, tries: 20, minutes: 30, visits: 5, answerCharacters: 5000, visitCharacters: 100_000, dollars: 1 };
 
 export interface Visitor {
-  /** Where the world is. */
-  address: string;
+  /** Where the world is. Left out, with a home: only the worlds that friends have shared. */
+  address?: string;
   /** Which world there. Left out: the first. */
   world?: string;
+  /** For the world at `address`, as is `door`. */
   invitation?: string;
-  /** The owner's own home, which gives out passes to friends' worlds, and the key to it. Used for worlds with the `home` module. */
+  /** Which way in to take, and what to answer there, by the name of each field. The mind never sees it. */
+  door?: { way?: string; answers?: Record<string, string> };
+  /** The owner's own home, which knows what friends have shared and gives out passes to it, and the key to that home. */
   home?: { address: string; key: string };
   /** Who answers for this visitor. The world is told. */
   owner?: string;
@@ -62,6 +66,9 @@ export interface Visitor {
 export interface Entry { at: string; visit?: string; by: 'runner' | 'visitor' | 'world'; what: string; [more: string]: unknown }
 export interface RunnerOptions {
   record?: (e: Entry) => void;
+  /** Where keys to doors are kept between runs, by the address of the world. They are secrets. */
+  keys?: { load(): Record<string, string>; save(all: Record<string, string>): void };
+  /** To the host at `address`. */
   connect?: () => Promise<Connection>;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
@@ -70,8 +77,10 @@ export interface RunnerOptions {
 export function checkVisitor(v: unknown): Visitor {
   const known = (o: object, keys: string[], what: string) => { for (const k of Object.keys(o)) if (!keys.includes(k)) throw new Error(`${what} has no ${k}. It has: ${keys.join(', ')}`); };
   if (!v || typeof v !== 'object') throw new Error('A visitor is an object');
-  const o = v as Visitor; known(o, ['address', 'world', 'invitation', 'home', 'owner', 'character', 'limits'], 'A visitor');
-  if (typeof o.address !== 'string' || !URL.canParse(o.address)) throw new Error('A visitor needs the address of a world');
+  const o = v as Visitor; known(o, ['address', 'world', 'invitation', 'door', 'home', 'owner', 'character', 'limits'], 'A visitor');
+  if (o.address === undefined ? !o.home : typeof o.address !== 'string' || !URL.canParse(o.address)) throw new Error('A visitor needs the address of a world, or a home that knows of some');
+  if (o.address === undefined) for (const k of ['world', 'invitation', 'door'] as const) if (o[k] !== undefined) throw new Error(`${k} goes with an address`);
+  if (o.door !== undefined) { if (!o.door || typeof o.door !== 'object') throw new Error('door is a way and answers'); known(o.door, ['way', 'answers'], 'door'); if (o.door.way !== undefined && typeof o.door.way !== 'string') throw new Error('door: way is text'); if (o.door.answers !== undefined && (!o.door.answers || typeof o.door.answers !== 'object' || Object.values(o.door.answers).some((a) => typeof a !== 'string'))) throw new Error('door: answers are text, by the name of each field'); }
   for (const k of ['world', 'invitation', 'owner'] as const) if (o[k] !== undefined && (typeof o[k] !== 'string' || !o[k])) throw new Error(`${k} is text`);
   if (o.home !== undefined) { if (!o.home || typeof o.home !== 'object') throw new Error('home is an address and a key'); known(o.home, ['address', 'key'], 'home'); if (typeof o.home.key !== 'string' || !o.home.key) throw new Error('home: key is text'); homeAddress(String(o.home.address)); }
   if (o.character) { const wrong = faults('core#Character', o.character); if (wrong.length) throw new Error(`character: ${wrong[0]!.pointer} ${wrong[0]!.detail}`); }
@@ -103,10 +112,19 @@ export function itemNeeds(i: Pick<MenuItem, 'hints' | 'stakes'>): Effect[] {
 }
 
 // --- the visit ----------------------------------------------------------------------------------
+/** Which world, by its name in the list, and what to say at its door. */
+export interface Going { world?: string; answer?: string }
+const LINE = { maxBytes: 1_048_576, timeoutMs: 25_000 };
 export interface Answer { text: string; isError?: boolean }
+/** A world to go to. `line` is its host. */
+interface Place { name?: string; owner?: string; locked?: boolean; /** The one the owner set by hand. */ set?: boolean; line: () => Promise<Connection>; world?: string; url?: string }
+interface Ask { id: string; form: string; text: string; problem?: string; fields?: { name: string; label: string; secret: boolean }[] }
+interface Knock { id: string; status: 'waiting' | 'open' | 'refused'; ask?: Ask; pageUrl?: string; pageCode?: string; message?: string; entry?: string; key?: string }
+/** What is remembered of a door. */
+interface AtDoor { key?: string; knock?: { id: string; token: string; as: string } }
 interface Line { menuId: string; item: number; text: string }
 interface Stay {
-  handle: string; path: { world: string; visit: string }; token: string; since: number; cursor: string; speaks: boolean; tries: boolean;
+  handle: string; line: Promise<Connection>; path: { world: string; visit: string }; token: string; since: number; cursor: string; speaks: boolean; tries: boolean;
   /** What the mind may pick, by the number it was given. A number is never used for another line. */
   lines: Map<number, Line>; numbers: Map<string, number>; turn?: string;
   /** What is here, by the name the mind was given for it, in lower case. No two have the same. */
@@ -141,12 +159,15 @@ export class Runner {
   readonly #arrivals: number[] = [];
   readonly #bills: { at: number; dollars: () => number }[] = [];
   readonly #secrets = new Set<string>();
-  #connection?: Promise<Connection>;
+  /** One for each host, by its address. */
+  readonly #lines = new Map<string, Promise<Connection>>();
+  readonly #doors = new Map<string, AtDoor>();
 
   constructor(visitor: Visitor, o: RunnerOptions = {}) {
     this.#v = structuredClone(checkVisitor(visitor)); this.limits = { ...LIMITS, ...this.#v.limits };
     this.#o = { record: () => {}, now: Date.now, sleep: (ms) => new Promise((ok) => setTimeout(ok, ms)), ...o };
-    if (this.#v.invitation) this.#secrets.add(this.#v.invitation); if (this.#v.home) this.#secrets.add(this.#v.home.key);
+    for (const x of [this.#v.invitation, this.#v.home?.key, ...Object.values(this.#v.door?.answers ?? {})]) if (x) this.#secrets.add(x);
+    for (const [url, key] of Object.entries(o.keys?.load() ?? {})) { this.#doors.set(url, { key }); this.#secrets.add(key); }
   }
   get visiting() { return this.#stays.size; }
 
@@ -156,14 +177,14 @@ export class Runner {
     if (!check) return no(`There is no tool called that. There are: ${tools.map((t) => t.name).join(', ')}.`);
     if (!check(args)) { const e = check.errors![0]!; return no(`That can't be used like that: ${[e.instancePath.slice(1), e.message].filter(Boolean).join(' ')}.`); }
     // (anything the world makes go wrong is told in our words, with none of its own)
-    return this.#guarded(name, () => (name === 'arrive' ? this.#arrive(args as VisitRequest['character']) : this.#during(name, args as { visit: string })));
+    return this.#guarded(name, () => (name === 'worlds' ? this.#list() : name === 'arrive' ? this.#arrive(args as VisitRequest['character'] & Going) : this.#during(name, args as { visit: string })));
   }
   async #guarded(tool: string, what: () => Promise<Answer>): Promise<Answer> {
     try { return await what(); } catch (e) { this.#note({ by: 'runner', what: 'failed', tool, why: this.#why(e) }); return no('The world gave an answer that makes no sense, or none at all. You can try again.'); }
   }
   #why(e: unknown) { return this.#clean((e as Error)?.message, 200); }
   /** Leaves everywhere. Call it when the mind has gone. */
-  async close(): Promise<void> { await Promise.all([...this.#stays.values()].map((s) => (s.live ? this.#inTurn(s, () => this.#leave(s, 'the visitor went away')) : this.#leave(s, 'the visitor went away')).catch(() => {}))); (await this.#connection?.catch(() => undefined))?.close(); }
+  async close(): Promise<void> { await Promise.all([...this.#stays.values()].map((s) => (s.live ? this.#inTurn(s, () => this.#leave(s, 'the visitor went away')) : this.#leave(s, 'the visitor went away')).catch(() => {}))); for (const l of this.#lines.values()) (await l.catch(() => undefined))?.close(); }
 
   // --- what passes between them
   #note(e: Omit<Entry, 'at'>) { this.#o.record({ at: new Date(this.#o.now()).toISOString(), ...e } as Entry); }
@@ -177,8 +198,41 @@ export class Runner {
   /** In quotes that it can't get out of: a quote inside is written \". */
   #quote(v: unknown, max = 1000) { return JSON.stringify(this.#clean(v, max)); }
 
-  async #send(c: Call): Promise<Reply> {
-    const connection = await (this.#connection ??= (this.#o.connect ?? (async () => new HttpConnection(await discoverWarily(this.#v.address), { maxBytes: 1_048_576, timeoutMs: 25_000 })))().catch((e) => { this.#connection = undefined; throw e; }));
+  #line(at: string, open: () => Promise<Connection>): Promise<Connection> { let l = this.#lines.get(at); if (!l) { l = open(); this.#lines.set(at, l); l.catch(() => this.#lines.delete(at)); } return l; }
+  /** The world the owner set by hand, if there is one. */
+  #set(): Place | undefined { const { address, world } = this.#v; return address === undefined ? undefined : { set: true, ...(world ? { world } : {}), line: () => this.#line(address, this.#o.connect ?? (async () => new HttpConnection(await discoverWarily(address), LINE))) }; }
+  /** What friends have shared, by the owner's own home. */
+  async #shared(): Promise<Place[]> {
+    if (!this.#v.home) return []; const r = await askHome(this.#v.home, 'shares'); if (r.status !== 200 || !Array.isArray(r.body?.items)) throw new Error(`the home answered ${r.status}`);
+    const taken = new Map<string, number>();
+    return (r.body.items as unknown[]).slice(0, MOST).flatMap((x) => {
+      const { worldUrl, name, owner, locked } = this.#as<{ worldUrl: string; name?: string; owner: string; locked?: boolean }>('home#Share', x); const [, api, world] = worldUrl.match(/^(https?:\/\/[^?#]+)\/worlds\/([^/?#]+)$/) ?? []; if (!api || !world || !safePage(api)) return [];
+      const said = this.#clean(name || `A world of ${owner}`, 80); const n = (taken.get(said.toLowerCase()) ?? 0) + 1; taken.set(said.toLowerCase(), n);
+      return [{ name: n > 1 ? `${said} (${n})` : said, owner, ...(locked ? { locked } : {}), url: worldUrl, world, line: () => this.#line(api, async () => new HttpConnection(api, LINE)) }];
+    });
+  }
+  async #list(): Promise<Answer> {
+    const shared = await this.#shared(); const set = this.#set(); let mine: string[] = [];
+    if (set) { const c = await set.line(); const id = await this.#first(set, c); if (typeof id === 'string') { const r = await this.#send(c, { operation: 'getWorld', world: id }); if (r.status === 200) mine = [`- ${this.#quote(this.#as<World>('core#World', r.body).name, 80)}. This is where you go if you don't say.`]; } }
+    const lines = [...mine, ...shared.map((p) => `- ${this.#quote(p.name, 90)}, of ${this.#quote(p.owner, 80)}.${p.locked ? ' You have to get past its door first.' : ''}`)];
+    return { text: lines.length ? [FRAME, 'You can go to:', ...lines, 'Arrive with the name of one as `world`.'].join('\n') : 'Nobody has shared a world with you yet.' };
+  }
+  /** Where to go, by the name it has in the list. */
+  async #where(name?: string): Promise<Place | Answer> {
+    const set = this.#set(); if (name === undefined && set) return set;
+    const shared = await this.#shared().catch((e) => { this.#note({ by: 'runner', what: 'home_failed', why: this.#why(e) }); return undefined; });
+    if (!shared) return no("Your home doesn't answer, so nobody knows where you may go. Try again in a moment.");
+    if (name === undefined) return shared.length === 1 ? shared[0]! : no(shared.length ? 'There is more than one world you can go to. Look with `worlds`, and say which.' : 'Nobody has shared a world with you yet.');
+    const want = this.#clean(name, 90).toLowerCase(); const found = shared.find((p) => p.name!.toLowerCase() === want); if (found) return found;
+    if (set) { const c = await set.line(); const id = await this.#first(set, c); if (typeof id === 'string') { const r = await this.#send(c, { operation: 'getWorld', world: id }); if (r.status === 200 && this.#clean((r.body as World).name, 90).toLowerCase() === want) return set; } }
+    return no('There is no world with that name for you to go to. Look with `worlds`.');
+  }
+  async #first(p: Place, c: Connection): Promise<string | Answer> {
+    let id = p.world; if (!id) { const r = await this.#send(c, { operation: 'listWorlds' }); if (r.status !== 200) return no(this.#refusal(r)); id = (r.body as { items?: { id?: string }[] }).items?.[0]?.id; if (!id) return no('There is no world at that address.'); }
+    return this.#as<string>('core#Id', id);
+  }
+  async #send(line: Connection | Promise<Connection>, c: Call): Promise<Reply> {
+    const connection = await line;
     // the same key both times, so it can't happen twice
     const once = { ...c, ...(['createVisit', 'createAction'].includes(c.operation) ? { idempotencyKey: randomBytes(24).toString('base64url') } : {}) };
     for (let again = false; ; again = true) {
@@ -202,7 +256,7 @@ export class Runner {
    * A visit for a model that sees and hears as it happens. It ends when the model leaves, or at the first of the owner's
    * limits, and then the model is closed before anything else is waited for. Never throws.
    */
-  async live(mind: LiveMind, character: VisitRequest['character'] = { name: 'Visitor' }): Promise<LiveOutcome> {
+  async live(mind: LiveMind, character: VisitRequest['character'] & Going = { name: 'Visitor' }): Promise<LiveOutcome> {
     const nothing = (a: Answer): LiveOutcome => ({ ...a, seconds: 0, dollars: 0 });
     if (!(mind.dollarsPerMinute >= 0 && mind.dollarsPerMinute < Infinity)) return nothing(no('Nobody knows what that model costs.'));
     if (this.#dollars() >= this.limits.dollars) return nothing(no(`Your owner allows $${this.limits.dollars} a day for live visits, and it is spent.`));
@@ -225,7 +279,7 @@ export class Runner {
     /** Counted whether it is allowed or not, and before anything else happens. */
     const ask = () => { const now = this.#o.now(); while (asked.length && asked[0]! <= now - 60_000) asked.shift(); asked.push(now); if (asked.length > ASKS) stop('the model would not stop asking'); return !enough(); };
     try {
-      session = await LiveVisit.start((await this.#connection)!, { ...stay.path, credential: stay.token }, { listening: { listener: 'model', provider: mind.provider }, ...(sees ? { video: sees } : {}), ...(mind.hears ? { audioLayouts: ['mono'], audioSampleRate: mind.hears } : {}) }, {
+      session = await LiveVisit.start(await stay.line, { ...stay.path, credential: stay.token }, { listening: { listener: 'model', provider: mind.provider }, ...(sees ? { video: sees } : {}), ...(mind.hears ? { audioLayouts: ['mono'], audioSampleRate: mind.hears } : {}) }, {
         event: (e) => {
           if (me.over) return; if (e.type === 'visit_ended') return stop('the world ended it', e);
           if (this.#worse(e, true)) return stop("the world's rules are changing to something your owner hasn't allowed");
@@ -269,18 +323,17 @@ export class Runner {
   }
 
   // --- arriving
-  async #arrive(character: VisitRequest['character'], live?: (s: Stay, scene: Scene) => void): Promise<Answer> {
+  async #arrive({ world: called, answer, ...character }: VisitRequest['character'] & Going, live?: (s: Stay, scene: Scene) => void): Promise<Answer> {
     const day = this.#o.now() - 86_400_000; while (this.#arrivals.length && this.#arrivals[0]! < day) this.#arrivals.shift();
     const enough = () => this.#arrivals.length >= this.limits.visits ? no(`Your owner allows ${plural(this.limits.visits, 'visit')} a day, and you have made them.`) : undefined;
     if (enough()) return enough()!;
-    let id = this.#v.world;
-    if (!id) { const r = await this.#send({ operation: 'listWorlds' }); if (r.status !== 200) return no(this.#refusal(r)); id = (r.body as { items?: { id?: string }[] }).items?.[0]?.id; if (!id) return no('There is no world at that address.'); }
-    this.#as('core#Id', id);
-    const w = await this.#send({ operation: 'getWorld', world: id }); if (w.status !== 200) return no(this.#refusal(w));
-    const world = this.#as<World>('core#World', w.body);
+    const place = await this.#where(called); if ('text' in place) return place;
+    const line = place.line(); const c = await line; const id = await this.#first(place, c); if (typeof id !== 'string') return id;
+    const w = await this.#send(c, { operation: 'getWorld', world: id }); if (w.status !== 200) return no(this.#refusal(w));
+    let world = this.#as<World>('core#World', w.body);
     // WORLD-8: whose world this is follows from where it answers, and not from what it says
-    const at = (await this.#connection)?.url;
-    if (at && world.url !== `${at}/worlds/${id}`) { this.#note({ by: 'runner', what: 'stayed_out', why: 'the world gives another address as its own' }); return no("You can't go there. The world gives another world's address as its own."); }
+    const at = c.url;
+    if ((at && world.url !== `${at}/worlds/${id}`) || (place.url !== undefined && world.url !== place.url)) { this.#note({ by: 'runner', what: 'stayed_out', why: 'the world gives another address as its own' }); return no("You can't go there. The world gives another world's address as its own."); }
     if (live && !(world.modules.live && (world.ruleCard.live as { modelsMayListen?: boolean } | undefined)?.modelsMayListen)) return no("You can't go there live. The world has no live visits, or not for models.");
     const over = this.#beyond(world.ruleCard, !!live);
     if (over.length) { this.#note({ by: 'runner', what: 'stayed_out', needs: over }); return no(`You can't go there. ${this.#forbidden(over)}`); }
@@ -290,18 +343,21 @@ export class Runner {
       ...(this.#v.owner ? { owner: this.#v.owner } : {}), character: this.#v.character ?? character,
       agent: { mind: 'ai', detail: 'full', maxCharacters: 8000 }, modules: { core: { version: '1.0' }, ...(speech ? { speech: { version: '0.1' } } : {}), ...(world.modules.intents ? { intents: { version: '0.2' } } : {}), ...(live ? { live: { version: '0.2' }, ...Object.fromEntries(['sight', 'hearing'].filter((m) => world.modules[m]).map((m) => [m, { version: '0.1' }])) } : {}) },
     };
+    // its own owner's home is asked, and never one that the world names. (`at`: a pass only ever goes where it is for)
+    const pass = at && this.#v.home && world.modules.home ? await this.#pass(this.#v.home, world.url, body.character.name) : undefined;
+    const invitation = place.set && world.access === 'invitation' ? this.#v.invitation : undefined; const atDoor = !pass && !invitation && at && world.access === 'invitation' && world.modules.door ? await this.#knock(c, world, body, place, answer) : undefined; if (typeof atDoor === 'object') return atDoor;
+    const credential = pass ?? invitation ?? atDoor;
     // (asked again, because another arrival may have got here first)
     if (enough()) return enough()!;
     const now = this.#o.now(); this.#arrivals.push(now);
-    // its own owner's home is asked, and never one that the world names. (`at`: a pass only ever goes where it is for)
-    const pass = at && this.#v.home && world.modules.home ? await this.#pass(this.#v.home, world.url, body.character.name) : undefined;
-    const credential = pass ?? (world.access === 'invitation' ? this.#v.invitation : undefined);
-    const r = await this.#send({ operation: 'createVisit', world: id, body, ...(credential ? { credential } : {}) });
-    if (r.status !== 201 && r.status !== 200) { this.#arrivals.splice(this.#arrivals.indexOf(now), 1); return no(`You could not go in. ${this.#refusal(r)}`); }
+    const r = await this.#send(c, { operation: 'createVisit', world: id, body, ...(credential ? { credential } : {}) });
+    if (r.status !== 201 && r.status !== 200) { this.#arrivals.splice(this.#arrivals.indexOf(now), 1); if (atDoor && r.status === 401) delete this.#doors.get(world.url)!.knock; return no(`You could not go in. ${this.#refusal(r)}`); }
     const { visit, accessToken, returnToken, scene } = this.#as<{ visit: { id: string; role: string; appearance: string; modules: { speech?: { maxLines?: unknown }; intents?: { version: string; kinds?: unknown } } }; accessToken: string; returnToken?: string; scene: Scene }>('core#VisitCreated', r.body);
-    this.#secrets.add(accessToken); if (returnToken) this.#secrets.add(returnToken);
+    this.#secrets.add(accessToken); if (returnToken) this.#secrets.add(returnToken); if (atDoor) delete this.#doors.get(world.url)!.knock;
+    // what a veiled world is like is told to those inside
+    if (world.veiled) { const all = await this.#send(c, { operation: 'getWorld', world: id, credential: accessToken }); if (all.status === 200) world = this.#as<World>('core#World', all.body); }
     const s: Stay = {
-      handle: `visit_${Array.from(randomBytes(12), (b) => 'abcdefghijklmnopqrstuvwxyz234567'[b % 32]).join('')}`, path: { world: id, visit: visit.id }, token: accessToken, since: this.#o.now(), cursor: scene.lastEventId, speaks: speech && 'speech' in visit.modules, tries: this.#mayTry(visit.modules.intents),
+      handle: `visit_${Array.from(randomBytes(12), (b) => 'abcdefghijklmnopqrstuvwxyz234567'[b % 32]).join('')}`, line, path: { world: id, visit: visit.id }, token: accessToken, since: this.#o.now(), cursor: scene.lastEventId, speaks: speech && 'speech' in visit.modules, tries: this.#mayTry(visit.modules.intents),
       lines: new Map(), numbers: new Map(), here: new Map(), names: new Map(), taken: new Map(), alone: [], described: new Set(), used: { actions: 0, lines: 0, tries: 0, characters: 0 }, recent: [], last: Promise.resolve(),
     };
     this.#stays.set(s.handle, s); live?.(s, scene); const theirs = Number(visit.modules.speech?.maxLines ?? NaN); const lines = theirs >= 0 ? Math.min(theirs, this.limits.lines) : this.limits.lines;
@@ -318,6 +374,37 @@ export class Runner {
     const r = await askHome(home, 'passes', { worldUrl, character }).catch((e) => { this.#note({ by: 'runner', what: 'home_failed', why: this.#why(e) }); return undefined; });
     if (r?.status !== 201) { if (r) this.#note({ by: 'runner', what: 'no_pass', status: r.status }); return undefined; }
     const { pass } = this.#as<{ pass: string }>('home#PassCreated', r.body); this.#secrets.add(pass); return pass;
+  }
+  /**
+   * Gets past the door, as far as it can without a person: the entry, or what has to happen first. A secret comes from the owner's
+   * settings, for the one world they are for, or from a person at the door's own page. It is never asked of the mind (DOOR-10).
+   */
+  async #knock(c: Connection, world: World, body: VisitRequest, place: Place, answer?: string): Promise<string | Answer> {
+    const mine = this.#doors.get(world.url) ?? {}; this.#doors.set(world.url, mine); const as = body.character.name; const mineToGive = place.set ? this.#v.door : undefined; const got = (r: Reply) => this.#as<Knock>('door#Knock', r.body); let k: Knock | undefined; let given = false;
+    if (mine.knock && mine.knock.as === as) { const r = await this.#send(c, { operation: 'getKnock', world: world.id, knock: mine.knock.id, credential: mine.knock.token }); if (r.status === 200) k = got(r); else if (![401, 404].includes(r.status)) return no(this.#refusal(r)); }
+    if (!k) {
+      const r = await this.#send(c, { operation: 'createKnock', world: world.id, body: { character: { name: as }, ...(body.owner ? { owner: body.owner } : {}), ...(mineToGive?.way ? { wayId: mineToGive.way } : {}) }, ...(mine.key ? { credential: mine.key } : {}) }); if (r.status !== 201) return no(`You could not knock. ${this.#refusal(r)}`);
+      const { knock, knockToken } = this.#as<{ knock: Knock; knockToken: string }>('door#KnockCreated', r.body); this.#secrets.add(knockToken); mine.knock = { id: knock.id, token: knockToken, as }; k = knock; this.#note({ by: 'visitor', what: 'knocked', world: this.#clean(world.name, 80) });
+    }
+    for (let steps = 0; steps < 10; steps++) {
+      if (k.status === 'open') {
+        this.#secrets.add(k.entry!); if (k.key && k.key !== mine.key) { this.#secrets.add(k.key); mine.key = k.key; this.#o.keys?.save(Object.fromEntries([...this.#doors].flatMap(([url, d]) => (d.key ? [[url, d.key]] : [])))); } return k.entry!;
+      }
+      if (k.status === 'refused') { delete mine.knock; return no(`You were turned away at the door. It says: ${this.#quote(k.message, 400)}`); }
+      const ask: Ask = k.ask!; const fields = ask.fields ?? []; const set = mineToGive?.answers ?? {}; const open = fields.length === 1 && !fields[0]!.secret;
+      const reply = ask.form !== 'fields' ? undefined : !given && fields.every((f) => Object.hasOwn(set, f.name)) ? Object.fromEntries(fields.map((f) => [f.name, set[f.name]!])) : open && answer !== undefined ? { [fields[0]!.name]: answer.trim() } : undefined;
+      if (!reply) return no(this.#asked(k, ask, open));
+      if (fields.every((f) => Object.hasOwn(set, f.name)) && !given) given = true; else answer = undefined;
+      const r = await this.#send(c, { operation: 'createKnockAnswer', world: world.id, knock: k.id, credential: mine.knock!.token, body: { askId: ask.id, fields: reply } }); if (r.status !== 200) return no(this.#refusal(r)); k = got(r);
+    }
+    return no('The door goes on asking, and never opens.');
+  }
+  #asked(k: Knock, ask: Ask, open: boolean): string {
+    const page = k.pageUrl && safePage(k.pageUrl) ? new URL(k.pageUrl) : undefined; const first = [FRAME, `You are at the door, and not in yet.${ask.problem ? ` It says: ${this.#quote(ask.problem, 200)}` : ''} It ${ask.form === 'wait' ? 'says' : 'wants'}: ${this.#quote(ask.text, 400)}`];
+    if (ask.form === 'wait') return [...first, 'There is nothing for you to do. Arrive again later, and see.'].join('\n');
+    const where = page && `your owner can do it. Give them this link, exactly: ${JSON.stringify(page.href)} It leads to ${JSON.stringify(page.host)}. ${k.pageCode ? `The page has to show the code ${k.pageCode}. If it shows another, they should close it. ` : ''}When they are done, arrive again.`;
+    if (open) return [...first, 'If you know it, arrive again with it as `answer`.', ...(where ? [`If not, ${where}`] : [])].join('\n');
+    return [...first, where ? `Only a person may do this, so ${where} Don't ask them to tell you a password.` : 'Only a person may do this, and the world gives no page to do it on. You can\'t go in.'].join('\n');
   }
   /** A host that agreed to less than 0.2 may take no notice of what is allowed, so all of it has to be. */
   #mayTry(intents: { version: string; kinds?: unknown } | undefined): boolean {
@@ -392,7 +479,7 @@ export class Runner {
   async #do(s: Stay, body: object, note: { what: string; [more: string]: unknown }): Promise<Answer> {
     s.used.actions++; s.recent.push(this.#o.now()); s.turn = undefined;
     this.#note({ by: 'visitor', visit: s.handle, ...note });
-    const r = await this.#send({ operation: 'createAction', ...s.path, credential: s.token, body });
+    const r = await this.#send(s.line, { operation: 'createAction', ...s.path, credential: s.token, body });
     if (r.status >= 400) return this.#closed(s, r) ?? { ...(await this.#look(s, 0, `Nothing happened. ${this.#refusal(r)}`)), isError: true };
     const a = this.#as<Action>('core#Action', r.body); this.#note({ by: 'world', what: a.status, visit: s.handle, text: this.#clean(a.message, 600) });
     const said = { done: 'Done', pending: s.live ? 'Started. You will be told how it goes' : 'Started. Look again in a moment to see how it goes', running: 'Going on, until you stop it', stopped: 'Stopped', refused: 'That did not happen', unknown: "Nobody can say whether that happened. Don't do it again before you have looked" }[a.status];
@@ -408,7 +495,7 @@ export class Runner {
     const until = this.#o.now() + wait * 1000; let events: Event[] = []; let left = false;
     // (live, they come by themselves)
     while (!s.live) {
-      const r = await this.#send({ operation: 'listEvents', ...s.path, credential: s.token, cursor: s.cursor, limit: 100 });
+      const r = await this.#send(s.line, { operation: 'listEvents', ...s.path, credential: s.token, cursor: s.cursor, limit: 100 });
       if (r.status !== 200) return this.#closed(s, r) ?? no(this.#refusal(r));
       const page = (r.body as { items?: unknown } | undefined)?.items; if (!Array.isArray(page)) throw new Error('no events');
       const fresh = page.slice(0, 100).map((e) => this.#as<Event>('core#Event', e));
@@ -423,7 +510,7 @@ export class Runner {
     }
     if (left) return this.#leave(s, "the world's rules are changing to something your owner hasn't allowed");
     if (!scene || events.length) {
-      const r = await this.#send({ operation: 'getScene', ...s.path, credential: s.token });
+      const r = await this.#send(s.line, { operation: 'getScene', ...s.path, credential: s.token });
       if (r.status !== 200) return this.#closed(s, r) ?? no(this.#refusal(r));
       scene = this.#as<Scene>('core#Scene', r.body);
     }
@@ -510,11 +597,11 @@ export class Runner {
   #closed(s: Stay, r: Reply): Promise<Answer> | undefined { return [401, 404, 410].includes(r.status) ? this.#end(s, 'the world ended it', []) : undefined; }
   #forget(s: Stay) { s.live?.hangUp(); clearTimeout(s.timer); this.#stays.delete(s.handle); this.#over.add(s.handle); }
   async #leave(s: Stay, why?: string): Promise<Answer> {
-    this.#forget(s); const r = await this.#send({ operation: 'endVisit', ...s.path, credential: s.token }).catch(() => undefined);
+    this.#forget(s); const r = await this.#send(s.line, { operation: 'endVisit', ...s.path, credential: s.token }).catch(() => undefined);
     return this.#recap(s, why, r);
   }
   async #end(s: Stay, why: string, events: Event[]): Promise<Answer> {
-    this.#forget(s); const r = await this.#send({ operation: 'getRecap', ...s.path, credential: s.token }).catch(() => undefined);
+    this.#forget(s); const r = await this.#send(s.line, { operation: 'getRecap', ...s.path, credential: s.token }).catch(() => undefined);
     return this.#recap(s, why, r, events.slice(-3).map((e) => this.#event(e)));
   }
   #recap(s: Stay, why: string | undefined, r: Reply | undefined, last: string[] = []): Answer {

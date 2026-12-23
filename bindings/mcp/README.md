@@ -1,7 +1,7 @@
 # MCP
 
 How an AI app that speaks [MCP](https://modelcontextprotocol.io) visits a world. The app runs a small program on
-the visitor's side. The program visits over [HTTP](../http/README.md), and gives the app's model seven tools.
+the visitor's side. The program visits over [HTTP](../http/README.md), and gives the app's model eight tools.
 
 **A world does nothing to support this.** Any world that passes at Basic will do.
 

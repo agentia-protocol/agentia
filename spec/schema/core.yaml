@@ -154,6 +154,12 @@ $defs:
         description: >-
           False: left out of the host's list. Anybody with the address can still read this, so the id must be
           long and random.
+      veiled:
+        type: boolean
+        default: false
+        description: >-
+          True: what the world is like is only for those inside. For anyone else `description` and `owner` are empty,
+          and `kinds`, `languages`, `goodFor`, `pictureUrl`, `rules` and `manners` are left out. The rule card never is.
       kinds: { $ref: '#/$defs/Words', description: "What kind of place it is, the most specific first. A claim." }
       languages:
         type: array

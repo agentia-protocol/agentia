@@ -1,0 +1,144 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: Door
+description: The `door` module. How somebody who has nothing yet gets into a world that isn't open to everyone. See ../../modules/door.md.
+$defs:
+  Kind:
+    type: string
+    maxLength: 100
+    pattern: '^([a-z][a-z0-9_]{0,39}|[a-z0-9-]+(\.[a-z0-9-]+)+/[a-z][a-z0-9_-]{0,39})$'
+    description: A word from vocab/doors.yaml, or your own under a domain you control, such as `com.example/library_card`. Nobody needs to know it to get in, because the form says what to do.
+  Lock:
+    type: object
+    description: One thing to get past.
+    required: [kind, text, learns]
+    properties:
+      kind: { $ref: '#/$defs/Kind' }
+      text: { type: string, minLength: 1, maxLength: 200, description: "What it takes, for a person to read." }
+      learns:
+        type: array
+        maxItems: 10
+        items: { type: string, minLength: 1, maxLength: 200 }
+        description: "Everything the world gets to know about whoever comes this way. Empty: nothing."
+  Way:
+    type: object
+    description: One way in. Every lock on it has to open, in this order. With none, anybody may come in.
+    required: [id, locks]
+    properties:
+      id: { $ref: './core.yaml#/$defs/Id' }
+      locks: { type: array, maxItems: 5, items: { $ref: '#/$defs/Lock' } }
+  Door:
+    type: object
+    description: The ways into a world. Any one of them will do.
+    required: [ways]
+    properties:
+      ways: { type: array, maxItems: 10, items: { $ref: '#/$defs/Way' }, description: "Empty: nobody can knock here." }
+  KnockRequest:
+    type: object
+    description: Somebody at the door.
+    required: [character]
+    properties:
+      wayId: { $ref: './core.yaml#/$defs/Id', description: "Left out: the first way." }
+      character:
+        type: object
+        required: [name]
+        properties:
+          name: { type: string, minLength: 1, maxLength: 40 }
+        description: "Who wants to come in. The entry is for this character alone."
+      owner: { type: string, minLength: 1, maxLength: 80, description: "Who answers for them. Only what they say, unless a lock finds it out." }
+  Field:
+    type: object
+    required: [name, label, secret]
+    properties:
+      name: { $ref: './core.yaml#/$defs/Word' }
+      label: { type: string, minLength: 1, maxLength: 200 }
+      secret: { type: boolean, description: "True: only a person may give it, or the software's own settings. A model must not be asked." }
+  Ask:
+    type: object
+    description: What the door wants now.
+    required: [id, kind, form, text]
+    properties:
+      id: { $ref: './core.yaml#/$defs/Id', description: "Send it back with the answer. An answer to an ask that has passed does nothing." }
+      kind: { $ref: '#/$defs/Kind' }
+      form: { type: string, enum: [fields, page, wait], description: "`fields`: send an answer, or have a person fill it in at `pageUrl`. `page`: a person has to open `pageUrl`. `wait`: nothing to do but look again later." }
+      text: { type: string, minLength: 1, maxLength: 400 }
+      fields: { type: array, minItems: 1, maxItems: 10, items: { $ref: '#/$defs/Field' } }
+      problem: { type: string, minLength: 1, maxLength: 200, description: "Why the last answer didn't do. It never says which part was wrong." }
+    if: { required: [form], properties: { form: { const: fields } } }
+    then: { required: [fields] }
+  Knock:
+    type: object
+    description: Somebody at the door, and how far they have got.
+    required: [id, status, wayId, createdAt, expiresAt]
+    properties:
+      id: { $ref: './core.yaml#/$defs/Id' }
+      status: { type: string, enum: [waiting, open, refused] }
+      wayId: { $ref: './core.yaml#/$defs/Id' }
+      ask: { $ref: '#/$defs/Ask', description: "While it is waiting." }
+      pageUrl: { type: string, format: uri, pattern: '^https?://', maxLength: 500, description: "While it is waiting: where a person can do whatever is asked, in a browser. HTTPS, except on the same machine." }
+      pageCode: { type: string, pattern: '^[A-Z0-9]{4,12}$', description: "Shown on that page too. If the two differ, it is somebody else's page." }
+      lookAfterSeconds: { type: integer, minimum: 1, maximum: 3600, description: "While it is waiting: no sooner than this." }
+      message: { type: string, minLength: 1, maxLength: 400, description: "Once it is refused: why." }
+      createdAt: { $ref: './core.yaml#/$defs/Timestamp' }
+      expiresAt: { $ref: './core.yaml#/$defs/Timestamp', description: "It is forgotten then." }
+      entry: { type: string, minLength: 22, maxLength: 4096, description: "Once it is open: the credential to arrive with. Good for that alone, once, for five minutes. Never shown to a model, and never logged." }
+      entryExpiresAt: { $ref: './core.yaml#/$defs/Timestamp' }
+      key: { type: string, minLength: 22, maxLength: 2048, description: "Once it is open: bring it to the next knock, and nothing is asked again. As secret as the entry." }
+      keyExpiresAt: { $ref: './core.yaml#/$defs/Timestamp' }
+    allOf:
+      - if: { required: [status], properties: { status: { const: waiting } } }
+        then: { required: [ask, lookAfterSeconds] }
+      - if: { required: [status], properties: { status: { const: open } } }
+        then: { required: [entry, entryExpiresAt] }
+      - if: { required: [status], properties: { status: { const: refused } } }
+        then: { required: [message] }
+  KnockCreated:
+    type: object
+    required: [knock, knockToken]
+    properties:
+      knock: { $ref: '#/$defs/Knock' }
+      knockToken: { $ref: './core.yaml#/$defs/Secret', description: "Every other call about this knock needs it." }
+  KnockAnswer:
+    type: object
+    required: [askId, fields]
+    properties:
+      askId: { $ref: './core.yaml#/$defs/Id' }
+      fields:
+        type: object
+        maxProperties: 10
+        propertyNames: { $ref: './core.yaml#/$defs/Word' }
+        additionalProperties: { type: string, maxLength: 1000 }
+        description: "By the name of each field."
+  HomeKnockRequest:
+    description: The same, passed on by a world to its owner's home, which keeps that world's door.
+    allOf: [{ $ref: '#/$defs/KnockRequest' }]
+    type: object
+    required: [worldUrl]
+    properties:
+      worldUrl: { $ref: './core.yaml#/$defs/WorldUrl' }
+  DoorService:
+    type: object
+    description: What a world sends to a service its owner runs, to have it decide. Signed.
+    required: [event, knockId, worldUrl, character, code]
+    properties:
+      event: { type: string, enum: [begin, answer, look] }
+      knockId: { $ref: './core.yaml#/$defs/Id' }
+      worldUrl: { type: string, format: uri, maxLength: 2000 }
+      character: { type: string, maxLength: 40 }
+      owner: { type: string, maxLength: 80, description: "Only what they say." }
+      code: { type: string, maxLength: 12, description: "The knock's `pageCode`, for a page of your own to show." }
+      fields: { type: object, additionalProperties: { type: string }, description: "With `answer`." }
+  DoorDecision:
+    type: object
+    description: What that service says.
+    required: [status]
+    properties:
+      status: { type: string, enum: [open, refused, wrong, waiting] }
+      subject: { type: string, minLength: 1, maxLength: 200, description: "With `open`: who it turned out to be, by an id that stays the same." }
+      name: { type: string, minLength: 1, maxLength: 80, description: "With `open`: what to call them. Only if you know it." }
+      message: { type: string, minLength: 1, maxLength: 200, description: "With `refused` and `wrong`: why." }
+      form: { type: string, enum: [fields, page, wait], description: "With `waiting`." }
+      text: { type: string, minLength: 1, maxLength: 400, description: "With `waiting`." }
+      fields: { type: array, minItems: 1, maxItems: 10, items: { $ref: '#/$defs/Field' } }
+      pageUrl: { type: string, format: uri, pattern: '^https?://', maxLength: 500, description: "With `page`: where to send them. HTTPS." }
+    if: { required: [status], properties: { status: { const: waiting } } }
+    then: { required: [form, text] }
