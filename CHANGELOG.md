@@ -36,6 +36,10 @@ Nothing breaks for anyone on draft 10.
   in a file it wrote itself, and deletes that when the visit ends. New rules AVATAR-1 to AVATAR-8, the call `getAvatar`, and the code `avatar_refused`. In the example host it is `avatars` on
   a game, and in a visitor file it is `avatars`, by name, with `wear` on the `arrive` tool. The Corridor has a fox, a robot, a cloud and a heron, in words and in 3D. **What it adds to
   attack:** files from strangers, up to 20 MB, and shapes that can be rude. For now everybody sees a file only in one plain color.
+- **The Corridor can be left to strangers.** On the website anybody can be hidden with a button, and what they said goes too. An owner puts up a door for their own world with
+  nobody to ask: the world has to take their home's word, be for everybody, and keep the rules when the testing tool looks. Doors and visitors can be
+  reported, which makes them plain at once, and `/home` has a page for whoever looks at reports. Reports and these doors are off until `SITE_KEEPERS` says who that is. In the example corridor it is the `report`
+  option. **What it adds to attack:** a false report makes a door plain until somebody looks. It still works, and keeps its name.
 - `within(host, publicUrl)` in `visit/http` answers a host's calls inside a server of your own.
 
 ## 1.0.0-draft.10 (2026-12-23)

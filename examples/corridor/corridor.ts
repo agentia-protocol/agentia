@@ -26,6 +26,7 @@ const WIDE = 6; const DAY = 86_400_000; const WEEK = 7 * DAY;
 /** In one copy of a stretch. The next to come are in another, and can't see these. */
 const CROWD = 12;
 const LINES = 20; const CHALK = { letters: 80, /** Beside one door. The oldest goes. */ marks: 5, /** By one visitor. */ each: 3 };
+const REPORTS = 5; const REMEMBERED = 3;
 const SAFE = { destructiveHint: false, openWorldHint: false }; const READ = { ...SAFE, readOnlyHint: true }; const AGAIN = { ...SAFE, idempotentHint: true };
 const HELP = 'You could say what kind of place you want ("find somewhere quiet to talk"), name a door ("find The Ferry Landing"), walk on, walk back, or go to a wing.';
 
@@ -33,31 +34,36 @@ const HELP = 'You could say what kind of place you want ("find somewhere quiet t
 export const stateOf = (d: Door): 'dark' | 'closed' | 'open' | 'locked' => (d.dark ? 'dark' : !d.world.open ? 'closed' : d.world.access === 'anyone' ? 'open' : 'locked');
 interface Mark { door: string; text: string; by: string; at: number }
 interface Spot { /** Left out: the crossing. `asked`: the doors they asked for. */ wing?: string; at: number }
-interface Here extends Spot { copy: number; back?: Spot; asked?: string[]; name: string; owner?: string; doing: string; lines: number; muted: string[]; wings: string[]; read: string[]; asks: number; chalked: number; /** What they look like, in words. */ look?: string; /** Where their eyes are, in metres. */ eyes?: number }
+interface Here extends Spot { copy: number; back?: Spot; asked?: string[]; name: string; owner?: string; doing: string; lines: number; muted: string[]; wings: string[]; read: string[]; asks: number; chalked: number; /** What they look like, in words. */ look?: string; /** Where their eyes are, in metres. */ eyes?: number; /** What they said last, for a report. */ said: string[]; /** Whom and what they have reported. */ reported: string[]; /** Somebody reported them, so everybody sees a plain figure. */ plain?: boolean }
 interface Kept { guests: [string, Here][]; marks: Mark[]; since: [string, number][] }
+/** For a person to look at. `lines`: the last few things that somebody said here. */
+export type Report = { words?: string } & ({ kind: 'door'; url: string; name: string } | { kind: 'visitor'; id: string; name: string; look?: string; lines: string[] });
 export interface CorridorOptions {
   now?: () => number;
   /** Visitors may leave a few words beside a door for a week. Every AI that reads the door reads them, so somebody has to look at them. */
   chalk?: boolean;
+  /** Somebody reported a door or a visitor. Only give this if a person looks at what comes in. Without it there is nothing to report with. */
+  report?: (r: Report) => void;
   /** Settles the order of the doors, with the day. Left out: another each time it starts. */
   salt?: string;
   world?: Partial<Game['world']>;
 }
 
-export function corridor(doors: Doors, { now = Date.now, chalk = false, salt = randomBytes(16).toString('hex'), world: changes = {} }: CorridorOptions = {}): Game {
+export function corridor(doors: Doors, { now = Date.now, chalk = false, report, salt = randomBytes(16).toString('hex'), world: changes = {} }: CorridorOptions = {}): Game {
   const world: Game['world'] = {
     protocol: 'visit/1', id: 'corridor', name: 'The Corridor', description: 'A long hall between worlds, with a door for each. It is nobody’s destination, and every door leads somewhere.', owner: 'The visit examples', open: true, access: 'anyone',
     kinds: ['corridor', 'hall'], languages: ['en'], goodFor: ['exploring', 'talking'], idleTimeoutSeconds: 900, maxVisitors: 200,
     modules: { core: { version: '1.0' }, speech: { version: '0.1', answers: 'Only other visitors, if any are near. Nobody lives here.', maxLines: LINES }, intents: { version: '0.2', kinds: ['look', 'try'] }, places: { version: '0.1' } },
-    ruleCard: { appearanceChanges: 'never', conflict: 'none', atStake: 'nothing', retention: chalk ? 'creations' : 'nothing', contentRating: 'general', audience: { access: 'none', recorded: false }, allowedMinds: ['ai', 'person', 'script', 'mixed'], externalEffects: 'none' },
+    ruleCard: { appearanceChanges: 'never', conflict: 'none', atStake: 'nothing', retention: chalk ? 'creations' : report ? 'record' : 'nothing', contentRating: 'general', audience: { access: 'none', recorded: false }, allowedMinds: ['ai', 'person', 'script', 'mixed'], externalEffects: 'none' },
     rules: [
       `Doors hang about ${WIDE} to a stretch, in wings. They keep their places for the day, and change them overnight, by chance.`, 'To find a door, try asking for it: "find somewhere quiet to talk", or its name.',
       'You can come as something from the wardrobe, or bring a file of your own to look like. To change, leave and come in again.', 'What a door says is what the world behind it says of itself. The corridor has nothing to do with what goes on in there.', ...(chalk ? [`You can chalk up to ${CHALK.letters} letters beside a door, such as: "chalk on The Ferry Landing: the cat bites". It is gone in a week.`] : []),
+      ...(report ? [`Mute hides somebody from you. Report tells the person who looks after the hall. Whoever is reported is a plain figure to everybody until they leave, and their name, their own words for how they look and the last ${REMEMBERED} things they said are kept for up to 30 days.`] : []),
     ],
     entrance: { kind: 'walk_in', text: 'You are in the hall, where it divides.' }, tempo: { mode: 'real_time', responseSeconds: { typical: 0.1, max: 5 } }, ...changes,
   };
   const guests = new Map<string, Here>(); let marks: Mark[] = [];
-  const nobody: Here = { at: 0, copy: 0, name: '', doing: 'watching', lines: 0, muted: [], wings: [], read: [], asks: 0, chalked: 0 };
+  const nobody: Here = { at: 0, copy: 0, name: '', doing: 'watching', lines: 0, muted: [], wings: [], read: [], asks: 0, chalked: 0, said: [], reported: [] };
   const of = (g: Guest) => guests.get(g.id) ?? nobody;
 
   // --- where the doors are
@@ -95,6 +101,8 @@ export function corridor(doors: Doors, { now = Date.now, chalk = false, salt = r
     if (me.wing && me.wing !== 'asked' && !me.wings.includes(me.wing)) me.wings.push(me.wing);
     tell(stage, id, me, 'deed', `${me.name} comes along the hall.`);
   }
+  const unseen = (me: Here, id: string, h: Here) => me.muted.includes(id) || !!h.plain;
+  const reporting = (me: Here, about: string): Verb[] => (report && !me.reported.includes(about) && me.reported.length < REPORTS ? [{ verb: 'report', description: 'Tell the person who looks after the hall what is wrong with it', argumentsSchema: { type: 'object', properties: { text: { type: 'string', maxLength: 200 } } }, hints: SAFE }] : []);
   /** The seat is at 46 cm. */
   const under = (h: Here) => (h.eyes ?? 9) < 0.42;
   /** A world's own words, which are quoted here and can't end the quote themselves. */
@@ -115,13 +123,13 @@ export function corridor(doors: Doors, { now = Date.now, chalk = false, salt = r
   function scene(g: Guest): GameScene {
     const me = of(g); const p = place(me); const all = layout(); const crossing = !me.wing; const beside = crossing ? [...all.keys()].map((id) => WINGS.find((w) => w.id === id)!) : [];
     const company = me === nobody ? [] : near(g.id, me); const mine = me !== nobody;
-    const beings: Being[] = company.map(([id, h]) => ({ id, name: h.name, role: 'visitor', ...(h.owner ? { owner: h.owner } : {}), ...(h.look ? { description: clean(h.look) } : {}), activity: h.doing, ...(me.muted.includes(id) ? { avatar: false as const } : {}), verbs: [{ verb: 'wave', hints: SAFE }, me.muted.includes(id) ? { verb: 'unmute', description: 'Hear them again', hints: SAFE } : { verb: 'mute', description: 'Hear nothing more from them, and see only a plain figure', hints: SAFE }] }));
+    const beings: Being[] = company.map(([id, h]) => ({ id, name: h.name, role: 'visitor', ...(h.owner ? { owner: h.owner } : {}), ...(h.look && !unseen(me, id, h) ? { description: clean(h.look) } : {}), activity: h.doing, ...(unseen(me, id, h) ? { avatar: false as const } : {}), verbs: [...reporting(me, id), { verb: 'wave', hints: SAFE }, me.muted.includes(id) ? { verb: 'unmute', description: 'Hear them again', hints: SAFE } : { verb: 'mute', description: 'Hear nothing more from them, and see only a plain figure', hints: SAFE }] }));
     const total = [...all.values()].reduce((n, d) => n + d.length, 0);
     const things: Thing[] = [
       ...beside.map((w) => ({ id: `wing_${w.id}`, name: w.name, kind: 'place', description: `${w.feel} ${count(all.get(w.id)!.length, 'door')}.`, verbs: [{ verb: 'go', hints: AGAIN }] })),
       ...p.doors.map((d) => ({
         id: d.id, name: d.name, kind: 'door', description: `${state(d)}.${drawn(d, 80)}${about(d, d.look?.description ? 90 : 150)}${marksOn(d).length ? ' There is chalk beside it.' : ''}`, leadsTo: { url: d.url },
-        verbs: [{ verb: 'look', description: 'Read all that is on it', hints: READ }, ...(chalk ? [{ verb: 'chalk', description: 'Leave a few words beside it for a week', argumentsSchema: { type: 'object', required: ['text'], properties: { text: { type: 'string', maxLength: CHALK.letters } } }, hints: SAFE, undo: 'Rub it out' }, ...(marksOn(d).some((m) => m.by === g.id) ? [{ verb: 'rub_out', description: 'Rub out what you chalked', hints: SAFE }] : [])] : [])],
+        verbs: [{ verb: 'look', description: 'Read all that is on it', hints: READ }, ...reporting(me, d.url), ...(chalk ? [{ verb: 'chalk', description: 'Leave a few words beside it for a week', argumentsSchema: { type: 'object', required: ['text'], properties: { text: { type: 'string', maxLength: CHALK.letters } } }, hints: SAFE, undo: 'Rub it out' }, ...(marksOn(d).some((m) => m.by === g.id) ? [{ verb: 'rub_out', description: 'Rub out what you chalked', hints: SAFE }] : [])] : [])],
       })),
       ...(p.last ? [{ id: 'blank_frame', name: 'the blank frame', kind: 'door', description: 'A door frame with no door, and nothing behind it.', verbs: [{ verb: 'look', hints: READ }] }] : []),
       ...(crossing ? [{ id: 'bench', name: 'the bench', kind: 'seat', description: 'Long, and against the wall. You can see down every wing from here.', verbs: [{ verb: 'sit', hints: SAFE }] }] : []),
@@ -161,20 +169,26 @@ export function corridor(doors: Doors, { now = Date.now, chalk = false, salt = r
     if (a.verb === 'look' && a.target === undefined) return done(scene(g).summary);
     if (a.verb === 'look' && a.target === 'blank_frame') return p.last ? done('There is nothing in it yet. The next world goes here, and it could be anybody’s.') : no('out_of_reach', 'That is at the end of a wing.');
     if (a.verb === 'look' && a.target === 'bench') return me.wing ? no('out_of_reach', 'The bench is at the crossing.') : done(under(me) ? 'Long, and worn smooth underneath too. You could walk under it.' : 'Long, and worn smooth.');
-    if (['wave', 'mute', 'unmute', 'look'].includes(a.verb)) {
+    if (['wave', 'mute', 'unmute', 'look', 'report'].includes(a.verb)) {
       const other = near(g.id, me).find(([id]) => id === a.target);
       if (other) {
         const [id, h] = other;
-        if (a.verb === 'look') return done(`${h.name} is ${h.doing}.${h.look ? ` What they look like, in their own words: “${clean(h.look)}”` : ''}`, { mentions: [id] });
+        if (a.verb === 'look') return done(`${h.name} is ${h.doing}.${h.look && !unseen(me, id, h) ? ` What they look like, in their own words: “${clean(h.look)}”` : ''}`, { mentions: [id] });
         if (a.verb === 'wave') { if (!h.muted.includes(g.id)) stage.tell({ to: [id], type: 'deed', source: from(g.id, me), text: `${me.name} waves to you.` }); return done(`You wave to ${h.name}.`, { mentions: [id] }); }
+        if (a.verb === 'report') return tellOf(me, id, said.text, (words) => { h.plain = true; return { kind: 'visitor', id, name: h.name, ...(h.look ? { look: h.look } : {}), lines: h.said, ...words }; }, 'Somebody will look at it. Until they leave, everybody sees a plain figure.');
         me.muted = me.muted.filter((x) => x !== id); if (a.verb === 'mute') me.muted.push(id); return done(a.verb === 'mute' ? 'You won’t hear anything more from them, and they are only a plain figure to you.' : 'You hear them again.');
       }
     }
     const d = p.doors.find((x) => x.id === a.target); if (!d) return no(a.target === undefined ? 'unsupported_action' : 'out_of_reach', 'There is nothing like that here.');
     if (a.verb === 'look') { me.doing = `reading the door to ${d.name}`; if (!me.read.includes(d.name)) me.read.push(d.name); return done(read(d)); }
+    if (a.verb === 'report') return tellOf(me, d.url, said.text, (words) => ({ kind: 'door', url: d.url, name: d.name, ...words }), 'Somebody will look at it.');
     if (chalk && a.verb === 'chalk') { const text = words(CHALK.letters); return text ? write(g, me, d, text, stage) : no('content_rejected', `Up to ${CHALK.letters} letters, in plain words.`); }
     if (chalk && a.verb === 'rub_out') { const before = marks.length; marks = marks.filter((m) => !(m.by === g.id && m.door === d.url)); return before === marks.length ? no('not_now', 'You have chalked nothing here.') : done('You rub it out.'); }
     return no('unsupported_action', 'Nothing comes of that.');
+  }
+  function tellOf(me: Here, about: string, text: unknown, what: (words: { words?: string }) => Report, then: string): Outcome {
+    if (!report) return no('unsupported_action', 'There is nobody to report to here.'); if (me.reported.includes(about)) return no('not_now', 'You have reported that already.'); if (me.reported.length >= REPORTS) return no('allowance_exhausted', 'You have reported all you can in one visit.');
+    const words = typeof text === 'string' ? text.trim() : ''; if ([...words].length > 200 || (words && !plain(words))) return no('content_rejected', 'Up to 200 letters, in plain words.'); report(what(words ? { words } : {})); me.reported.push(about); return done(then);
   }
   function write(g: Guest, me: Here, d: Door, text: string, stage: Stage): Outcome {
     if (me.chalked >= CHALK.each) return no('allowance_exhausted', 'Your chalk is used up.');
@@ -192,7 +206,7 @@ export function corridor(doors: Doors, { now = Date.now, chalk = false, salt = r
   }
   function say(g: Guest, me: Here, text: unknown, stage: Stage): Outcome {
     if (typeof text !== 'string' || !text.trim() || text.length > 400) return no('content_rejected', 'Say something, in at most 400 characters.'); if (!plain(text)) return no('content_rejected', 'Plain words only, please. No links or markup.');
-    if (me.lines >= LINES) return no('allowance_exhausted', 'You have said all you can here.'); me.lines++;
+    if (me.lines >= LINES) return no('allowance_exhausted', 'You have said all you can here.'); me.lines++; me.said = [...me.said, text.trim()].slice(-REMEMBERED);
     const heard = tell(stage, g.id, me, 'speech', text.trim()); return done(heard ? 'You say it.' : 'You say it, and the hall hums. Nobody is near enough to hear.', { remainingAllowance: LINES - me.lines });
   }
   /** What somebody's own words come to. It does one thing at most. */
@@ -218,9 +232,9 @@ export function corridor(doors: Doors, { now = Date.now, chalk = false, salt = r
   }
 
   return {
-    world, avatars: { wardrobe }, verbs: ['look', 'go', 'walk_on', 'walk_back', 'return', 'find', 'sit', 'wave', 'mute', 'unmute', 'say', ...(chalk ? ['chalk', 'rub_out'] : [])], scene, act, attempt,
+    world, avatars: { wardrobe }, verbs: ['look', 'go', 'walk_on', 'walk_back', 'return', 'find', 'sit', 'wave', 'mute', 'unmute', 'say', ...(report ? ['report'] : []), ...(chalk ? ['chalk', 'rub_out'] : [])], scene, act, attempt,
     enter(g, stage) {
-      const look = g.avatar?.source === 'wardrobe' ? g.avatar.description : g.request.character.look?.description; const me: Here = { ...nobody, name: g.name, ...(look ? { look } : {}), ...(g.avatar ? { eyes: g.avatar.eyeHeightMeters } : {}), ...(g.owner ? { owner: g.owner } : {}), doing: 'standing', muted: [], wings: [], read: [] };
+      const look = g.avatar?.source === 'wardrobe' ? g.avatar.description : g.request.character.look?.description; const me: Here = { ...nobody, name: g.name, ...(look ? { look } : {}), ...(g.avatar ? { eyes: g.avatar.eyeHeightMeters } : {}), ...(g.owner ? { owner: g.owner } : {}), doing: 'standing', muted: [], wings: [], read: [], said: [], reported: [] };
       while (near(g.id, me).length >= CROWD) me.copy++; guests.set(g.id, me); tell(stage, g.id, me, 'arrival', `${g.name} comes into the hall.`);
       return `${g.name}${look ? `, ${g.avatar?.source === 'wardrobe' ? 'from the wardrobe' : 'as you describe yourself'}: ${look.replace(/\.$/, '')}` : ', a traveller in the hall'}.${g.avatar ? ` You are ${g.avatar.heightMeters} m tall, and see from ${g.avatar.eyeHeightMeters} m.${under(me) ? ' The bench is a roof to you.' : ''}` : ''}`.slice(0, 400);
     },
@@ -230,7 +244,7 @@ export function corridor(doors: Doors, { now = Date.now, chalk = false, salt = r
       return { text: (did.length ? `You ${listed(did)}.` : 'You stood in the hall for a while.').slice(0, 1000) };
     },
     save: (): Kept => { marks = marks.filter((m) => now() - m.at < WEEK); return { guests: [...guests], marks, since: doors.save() }; },
-    restore(kept) { const k = kept as Kept; for (const [id, h] of k.guests) guests.set(id, h); marks = k.marks; doors.restore(k.since); },
+    restore(kept) { const k = kept as Kept; for (const [id, h] of k.guests) guests.set(id, { ...nobody, ...h }); marks = k.marks; doors.restore(k.since); },
     forget({ id }) { marks = marks.filter((m) => m.by !== id); for (const h of guests.values()) h.muted = h.muted.filter((x) => x !== id); },
   };
 }

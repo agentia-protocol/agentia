@@ -513,7 +513,12 @@ export class Hall3D {
                 : -PITCH * (1 + (n % Math.max(1, Math.ceil(place.bays.length / 2) || 1))) + ((n % 5) - 2) * 0.12,
             ];
       const g = new Group();
-      const cloth = new MeshStandardMaterial({ color: CLOTHES[n % CLOTHES.length]!, roughness: 0.9 });
+      const cloth = new MeshStandardMaterial(
+        // somebody is there, and that is all there is to see of them
+        f.hidden
+          ? { color: '#8b918d', roughness: 1, transparent: true, opacity: 0.35 }
+          : { color: CLOTHES[n % CLOTHES.length]!, roughness: 0.9 },
+      );
       const body = new Mesh(new CapsuleGeometry(0.19, 0.86, 6, 16), cloth);
       const head = new Mesh(new SphereGeometry(0.15, 20, 14), cloth);
       const neck = new Mesh(new CylinderGeometry(0.07, 0.09, 0.1, 12), cloth);
@@ -522,12 +527,15 @@ export class Hall3D {
       body.position.y = 0.62 - down;
       neck.position.y = 1.3 - down;
       head.position.y = 1.47 - down;
-      const label = new Sprite(
-        new SpriteMaterial({ map: tag(f.name), transparent: true, toneMapped: false, depthWrite: false }),
-      );
-      label.scale.set(0.96, 0.18, 1);
-      label.position.y = (f.avatar ? f.avatar.height + 0.2 : 1.86) - down;
-      g.add(body, neck, head, label);
+      g.add(body, neck, head);
+      if (!f.hidden) {
+        const label = new Sprite(
+          new SpriteMaterial({ map: tag(f.name), transparent: true, toneMapped: false, depthWrite: false }),
+        );
+        label.scale.set(0.96, 0.18, 1);
+        label.position.y = (f.avatar ? f.avatar.height + 0.2 : 1.86) - down;
+        g.add(label);
+      }
       if (f.avatar) {
         // until it is here, as big as they are
         const plain = [body, neck, head];

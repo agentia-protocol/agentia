@@ -20,6 +20,8 @@ export interface Hanging {
   settled?: boolean;
   /** In no search: you have to walk past it. For an owner who asks for that. */
   unmarked?: boolean;
+  /** Up only while the world says that it is for everybody, and not for adults. */
+  general?: boolean;
 }
 export interface Door extends Hanging { id: string; name: string; /** When it went up. */ since: number; world: World; /** When the world last answered. */ answeredAt: number; /** It didn't, the last time it was asked. */ dark: boolean; /** What the world says its door looks like. */ look?: DoorLook; /** Of the door's file, if it has a good one: the corridor's own copy, and nothing but its shape. */ shape?: Shape & { sha256: string } }
 export interface DoorsOptions {
@@ -37,42 +39,61 @@ export function checkHangings(v: unknown): Hanging[] {
   if (!Array.isArray(v)) throw new Error('The doors are a list, each with a url');
   const seen = new Set<string>();
   return v.map((x) => {
-    const { url, settled, unmarked, ...more } = (x ?? {}) as Hanging & Record<string, unknown>; const odd = Object.keys(more)[0]; if (odd) throw new Error(`A door has no ${odd}. It has: url, settled, unmarked`);
+    const { url, settled, unmarked, general, ...more } = (x ?? {}) as Hanging & Record<string, unknown>; const odd = Object.keys(more)[0]; if (odd) throw new Error(`A door has no ${odd}. It has: url, settled, unmarked, general`);
     if (typeof url !== 'string' || faults('core#WorldUrl', url).length || !readLink(url) || readLink(url)!.invitation) throw new Error(`${JSON.stringify(url)} isn't the full address of a world, with /worlds/ in it and no key`);
-    for (const [k, b] of Object.entries({ settled, unmarked })) if (b !== undefined && typeof b !== 'boolean') throw new Error(`${k} is true or false`);
+    for (const [k, b] of Object.entries({ settled, unmarked, general })) if (b !== undefined && typeof b !== 'boolean') throw new Error(`${k} is true or false`);
     if (seen.has(url)) throw new Error(`${url} is on the list twice`); seen.add(url);
-    return { url, ...(settled ? { settled } : {}), ...(unmarked ? { unmarked } : {}) };
+    return { url, ...(settled ? { settled } : {}), ...(unmarked ? { unmarked } : {}), ...(general ? { general } : {}) };
   });
 }
 
 export const readDoors = (file: string): Hanging[] => checkHangings(parse(readFileSync(file, 'utf8')));
 
+type Kept = Hanging & Partial<Pick<Door, 'world' | 'answeredAt' | 'look' | 'shape'>> & { since: number; dark: boolean; /** The file that was no good, so that it isn't read again each time. */ bad?: string };
 export class Doors {
-  readonly #all = new Map<string, Hanging & Partial<Pick<Door, 'world' | 'answeredAt' | 'look' | 'shape'>> & { since: number; dark: boolean; /** The file that was no good, so that it isn't read again each time. */ bad?: string }>();
+  readonly #all = new Map<string, Kept>(); readonly #plain = new Set<string>();
   readonly #now: () => number; readonly #get: ReturnType<typeof openFetch>;
   constructor(list: Hanging[], readonly options: DoorsOptions = {}) {
     this.#now = options.now ?? Date.now; this.#get = openFetch({ timeoutMs: 8000, ...options.reach });
     for (const h of checkHangings(list)) this.#all.set(h.url, { ...h, since: this.#now(), dark: false });
   }
   /** The ones that are up: a world that has said it may be listed, and has answered within a day. */
-  up(): Door[] {
-    return [...this.#all.values()].flatMap(({ world, answeredAt, ...d }) => {
-      if (!world || world.listed === false || this.#now() - answeredAt! >= DAY) return [];
-      return [{ ...d, world, answeredAt: answeredAt!, id: idOf(d.url), name: plain(world.name) && world.name.trim() ? world.name.trim() : `A door to ${new URL(d.url).host}` }];
+  up({ asTheySay = false }: { /** The plain ones too, as their worlds would have them. For whoever looks at reports. */ asTheySay?: boolean } = {}): Door[] {
+    return [...this.#all.values()].flatMap(({ world, answeredAt, look, shape, ...d }) => {
+      if (!world || world.listed === false || (d.general && world.ruleCard.contentRating !== 'general') || this.#now() - answeredAt! >= DAY) return [];
+      return [{ ...d, ...(this.#plain.has(d.url) && !asTheySay ? {} : { ...(look ? { look } : {}), ...(shape ? { shape } : {}) }), world, answeredAt: answeredAt!, id: idOf(d.url), name: plain(world.name) && world.name.trim() ? world.name.trim() : `A door to ${new URL(d.url).host}` }];
     });
   }
+  /** Asks one that isn't up yet. Says why it can't be, or nothing. */
+  async wrongWith(h: Hanging): Promise<string | undefined> { return this.#why(await this.#fresh(h)); }
+  async #fresh(h: Hanging): Promise<Kept> { const [one] = checkHangings([h]); const d: Kept = { ...one!, since: this.#now(), dark: false }; await this.#look(d); return d; }
+  #why({ world, general }: Kept) {
+    return !world ? 'It didn’t answer properly at that address.' : world.listed === false ? 'It says that it isn’t to be listed (`listed: false`).' : general && world.ruleCard.contentRating !== 'general' ? 'It says that it is for adults, and there are no doors for those yet.' : undefined;
+  }
+  /** Puts one more up, once its world has been asked. Says why not, or nothing if it is up. */
+  async put(h: Hanging): Promise<string | undefined> {
+    const d = await this.#fresh(h); const why = this.#why(d); if (!why && !this.#all.has(h.url)) this.#all.set(h.url, d); return why;
+  }
+  /** Puts one up that is asked with the others, the next time they are. */
+  add(h: Hanging) { const [one] = checkHangings([h]); if (!this.#all.has(h.url)) this.#all.set(h.url, { ...one!, since: this.#now(), dark: false }); }
+  /** A plain door, whatever its world says it looks like. */
+  plainly(url: string, yes: boolean) { if (yes) this.#plain.add(url); else this.#plain.delete(url); }
+  /** Changes when the world says that its door looks otherwise. */
+  markOf(url: string): string { const d = this.#all.get(url); return new Bun.CryptoHasher('sha256').update(JSON.stringify([d?.look ?? null, d?.shape?.sha256 ?? null])).digest('hex'); }
+  drop(url: string) { this.#all.delete(url); }
   /** Asks every world what it is now. One that doesn't answer goes dark, whatever the reason. */
   async look(): Promise<void> {
     const todo = [...this.#all.values()];
     await Promise.all(Array.from({ length: AT_ONCE }, async () => {
-      for (let d = todo.shift(); d; d = todo.shift()) {
-        const world = await this.#ask(d.url).catch(() => undefined);
-        if (!world) { d.dark = true; continue; }
-        const { look, model } = await this.#outside(d.url).catch(() => ({}) as { look?: DoorLook; model?: DoorModel }); let shape = model && d.shape?.sha256 === model.sha256 ? d.shape : undefined;
-        if (model && !shape && d.bad !== model.sha256) try { shape = await this.#copy(d.url, model); } catch (e) { d.bad = model.sha256; this.options.log?.(`${d.url}: ${(e as Error).message}`); }
-        Object.assign(d, { world, look, shape, answeredAt: this.#now(), dark: false });
-      }
+      for (let d = todo.shift(); d; d = todo.shift()) await this.#look(d);
     }));
+  }
+  async #look(d: Kept): Promise<void> {
+    const world = await this.#ask(d.url).catch(() => undefined);
+    if (!world) { d.dark = true; return; }
+    const { look, model } = await this.#outside(d.url).catch(() => ({}) as { look?: DoorLook; model?: DoorModel }); let shape = model && d.shape?.sha256 === model.sha256 ? d.shape : undefined;
+    if (model && !shape && d.bad !== model.sha256) try { shape = await this.#copy(d.url, model); } catch (e) { d.bad = model.sha256; this.options.log?.(`${d.url}: ${(e as Error).message}`); }
+    Object.assign(d, { world, look, shape, answeredAt: this.#now(), dark: false });
   }
   async #ask(url: string): Promise<World | undefined> {
     if (url === this.options.self) return undefined;

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { Act } from './app.tsx';
 import { ask, type Choice } from './ask.ts';
 import { ago, Button, Door, Given, lasting, Line, plural, Sure, Switch } from './parts.tsx';
-import type { Limits, MyWorld, Share, Site, Snapshot } from './snapshot.ts';
+import type { Hung, Limits, MyWorld, Share, Site, Snapshot } from './snapshot.ts';
 import { DoorSettings, FullCheck } from './ways.tsx';
 
 const USUAL: Limits = { atOnce: 2, visitMinutes: 120, visitsPerDay: null };
@@ -137,8 +137,44 @@ interface Mine {
   busy: boolean;
   /** Whether a door can ask for a Discord server. */
   discord: boolean;
+  /** Whether people can put up a door in the Corridor themselves. */
+  canHang: boolean;
 }
-function World({ world, me, act, busy, discord }: Mine & { world: MyWorld }) {
+const HUNG: Record<Hung['state'], string> = {
+  checking: 'Its rules are being checked. If it keeps them, its door goes up by itself.',
+  up: 'Its door is up. For the first week it hangs in the new wing.',
+  no: '',
+  away: 'Its door isn’t up now. The world hasn’t answered for a day, or says that it isn’t to be listed or is for adults. It comes back by itself.',
+  down: 'Whoever looks after the Corridor took its door down.',
+};
+function InCorridor({ world, act, busy }: { world: MyWorld; act: Act; busy: boolean }) {
+  const { hung } = world;
+  const put = !hung || hung.state === 'no';
+  return (
+    <div className="doorway">
+      <h4>A door in the Corridor</h4>
+      {hung && <p>{hung.why ?? HUNG[hung.state]}</p>}
+      {hung?.plain && <p>Somebody reported it, so it is a plain door until that has been looked at.</p>}
+      {hung?.state !== 'down' && (
+        <div className="row">
+          <Button
+            disabled={busy}
+            onClick={() => void act(() => ask(put ? 'corridor/hang' : 'corridor/take-back', { id: world.id }))}
+          >
+            {put ? 'Put up a door' : hung?.state === 'checking' ? 'Never mind' : 'Take it down'}
+          </Button>
+        </div>
+      )}
+      {put && (
+        <p className="hint">
+          <a href="/">The Corridor</a> is open to anybody, and everyone there sees its name and address. Who gets in is
+          still up to you. First its rules are checked, with about 70 visits.
+        </p>
+      )}
+    </div>
+  );
+}
+function World({ world, me, act, busy, discord, canHang }: Mine & { world: MyWorld }) {
   const [leaving, leave] = useState(false);
   return (
     <article className="world">
@@ -189,6 +225,7 @@ function World({ world, me, act, busy, discord }: Mine & { world: MyWorld }) {
         {!world.problem && (
           <>
             <DoorSettings world={world} act={act} busy={busy} discord={discord} />
+            {(canHang || world.hung) && <InCorridor world={world} act={act} busy={busy} />}
             <FullCheck world={world} act={act} busy={busy} />
           </>
         )}
@@ -212,7 +249,7 @@ function World({ world, me, act, busy, discord }: Mine & { world: MyWorld }) {
   );
 }
 
-export function Worlds({ me, act, busy, discord }: Mine) {
+export function Worlds({ me, act, busy, discord, canHang }: Mine) {
   const [adding, add] = useState(false);
   const [choices, choose] = useState<Choice[]>();
   const send = async (url: string) => {
@@ -229,7 +266,7 @@ export function Worlds({ me, act, busy, discord }: Mine) {
         {!adding && !!me.worlds.length && <Button onClick={() => add(true)}>Add a world</Button>}
       </header>
       {me.worlds.map((w) => (
-        <World key={w.id} world={w} me={me} act={act} busy={busy} discord={discord} />
+        <World key={w.id} world={w} me={me} act={act} busy={busy} discord={discord} canHang={canHang} />
       ))}
       {(adding || !me.worlds.length) && (
         <div className="panel">

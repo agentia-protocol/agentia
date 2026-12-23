@@ -25,6 +25,8 @@ export class Exams {
       get: Fetch;
       now: () => number;
       log: (line: string) => void;
+      /** What came of it can be read now. */
+      done: (world: string) => Promise<void>;
     },
   ) {}
 
@@ -56,6 +58,8 @@ export class Exams {
             'INSERT INTO exam (world, at, found) SELECT id, ?, ? FROM world WHERE id = ? ON CONFLICT (world) DO UPDATE SET at = excluded.at, found = excluded.found',
           )
           .run(this.o.now(), JSON.stringify(found), id);
+      if (!this.#stopped)
+        await this.o.done(id).catch((e: Error) => this.o.log(`after a check: ${e.stack ?? e.message}`));
     }
   }
   async #one(id: string): Promise<Exam['found'] | undefined> {

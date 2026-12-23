@@ -65,6 +65,32 @@ export interface Exam {
   at?: number;
   found?: { problem: string } | { passed: number; failed: Finding[]; notChecked: Finding[]; forAPerson: number };
 }
+/** A world's door in the Corridor, for its owner. `away`: it doesn't answer, or says it isn't to be listed now. `down`: somebody took it down. */
+export interface Hung {
+  state: 'checking' | 'up' | 'no' | 'away' | 'down';
+  why?: string;
+  /** It was reported, so it is a plain door. */
+  plain?: boolean;
+}
+export interface Reported {
+  /** A world's address, or a visit. */
+  about: string;
+  kind: 'door' | 'visitor';
+  name: string;
+  times: number;
+  at: number;
+  /** `words`: from whoever reported it. `lines`: the last things a visitor said. */
+  kept: { words: string[]; lines?: string[]; look?: string };
+  /** A visitor who is still in the hall. */
+  here?: boolean;
+}
+/** For whoever looks after the Corridor. */
+export interface Keeping {
+  reports: Reported[];
+  waiting: number;
+  /** Doors that are plain or down because of a report. */
+  set: { url: string; name: string; how: 'plain' | 'down' }[];
+}
 /** A friend's world that they can see, with a door. */
 export interface Opening {
   id: string;
@@ -89,6 +115,7 @@ export interface MyWorld {
   shares: Share[];
   door: DoorShown;
   exam?: Exam;
+  hung?: Hung;
 }
 export interface Person {
   id: string;
@@ -113,5 +140,10 @@ export interface SignIns {
 export interface Site {
   /** Whether signing in with Discord is set up. */
   discord: boolean;
-  me?: Snapshot & { signIns: SignIns };
+  me?: Snapshot & {
+    signIns: SignIns;
+    /** Whether people can put up a door in the Corridor themselves. */
+    canHang: boolean;
+    keeping?: Keeping;
+  };
 }

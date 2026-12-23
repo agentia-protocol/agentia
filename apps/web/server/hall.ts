@@ -1,8 +1,8 @@
 /** The Corridor, as the site has it: an ordinary world at `/v1/worlds/corridor`, for people in a browser and for anybody's AI. */
 import { createHmac } from 'node:crypto';
 import { wardrobe } from 'visit-examples/avatars/wardrobe';
-import { corridor, stateOf, WINGS } from 'visit-examples/corridor/corridor';
-import { Doors, type Hanging } from 'visit-examples/corridor/doors';
+import { corridor, stateOf, WINGS, type CorridorOptions } from 'visit-examples/corridor/corridor';
+import { Doors, type Door, type Hanging } from 'visit-examples/corridor/doors';
 import { AVATARS, fromWardrobe } from 'visit/avatar';
 import { Host, type Guest, type HostOptions } from 'visit/host';
 import { within } from 'visit/http';
@@ -12,6 +12,8 @@ export interface HallOptions {
   origin: string;
   secret: string;
   doors: Hanging[];
+  /** Somebody looks at these. Without it nothing can be reported. */
+  report?: CorridorOptions['report'];
   store?: HostOptions['store'];
   allowLocal: boolean;
   now: () => number;
@@ -27,7 +29,11 @@ export function openHall(o: HallOptions) {
     log: o.log,
     reach: { allowLocal: o.allowLocal },
   });
-  const game = corridor(doors, { now: o.now, salt: createHmac('sha256', o.secret).update('corridor').digest('hex') });
+  const game = corridor(doors, {
+    now: o.now,
+    salt: createHmac('sha256', o.secret).update('corridor').digest('hex'),
+    ...(o.report ? { report: o.report } : {}),
+  });
   const host = new Host([game], {
     now: o.now,
     log: o.log,
@@ -37,8 +43,37 @@ export function openHall(o: HallOptions) {
     ...(o.store ? { store: o.store } : {}),
   });
   const answer = within(host, o.origin);
+  const lookOf = (d: Door | undefined): Look | undefined => {
+    if (!d) return undefined;
+    const { colors, shape, description } = d.look ?? {};
+    return {
+      id: d.id,
+      name: d.name,
+      host: new URL(d.url).host,
+      url: d.url,
+      state: stateOf(d),
+      shape: [shape ?? []].flat(),
+      colors: colors ?? {},
+      ...(description ? { description } : {}),
+      ...(d.shape ? { model: { parts: d.shape.parts, ...(d.shape.sign ? { sign: d.shape.sign } : {}) } } : {}),
+    };
+  };
   return {
     fetch: answer,
+    doors,
+    isHere: (visit: string) =>
+      host
+        .owner('corridor')
+        .visits()
+        .some((v) => v.id === visit && v.status !== 'ended'),
+    /** Ends somebody's visit. They have no account, so they can come in again. */
+    showOut(visit: string): void {
+      try {
+        host.owner('corridor').showOut(visit);
+      } catch {
+        // they have gone already
+      }
+    },
     /** What can be seen from the front step. Doors aren't listed here: some of them are only for those who walk past. */
     front: (): Hall => ({
       wings: game.scene(NOBODY).things.flatMap((t) => {
@@ -59,22 +94,9 @@ export function openHall(o: HallOptions) {
     figure: (name: string): Uint8Array | undefined =>
       Object.hasOwn(wardrobe, name) ? fromWardrobe(name, wardrobe[name]!, {}).file : undefined,
     /** One door, for whoever has seen its id in the hall. */
-    look(id: string): Look | undefined {
-      const d = doors.up().find((x) => x.id === id);
-      if (!d) return undefined;
-      const { colors, shape, description } = d.look ?? {};
-      return {
-        id,
-        name: d.name,
-        host: new URL(d.url).host,
-        url: d.url,
-        state: stateOf(d),
-        shape: [shape ?? []].flat(),
-        colors: colors ?? {},
-        ...(description ? { description } : {}),
-        ...(d.shape ? { model: { parts: d.shape.parts, ...(d.shape.sign ? { sign: d.shape.sign } : {}) } } : {}),
-      };
-    },
+    look: (id: string): Look | undefined => lookOf(doors.up().find((d) => d.id === id)),
+    /** One that was reported, as its world would have it. */
+    lookAsItSays: (url: string): Look | undefined => lookOf(doors.up({ asTheySay: true }).find((d) => d.url === url)),
     lookAgain: () => doors.look(),
     start(): () => void {
       void doors.look().catch((e: unknown) => o.log(`the doors: ${String(e)}`));

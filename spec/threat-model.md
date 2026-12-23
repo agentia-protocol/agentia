@@ -91,6 +91,7 @@ protocol can't help, and the host has to see to it.
 | T62 | Arrives with a file made to harm whoever opens it, to follow whoever looks at it, or to carry orders to every AI that sees it | It is read once, by the host, with limits on its size, triangles, bones and what it unpacks to. A link refuses it. Everybody gets a file that the host wrote, with a shape in one color. **A shape can still be rude, or be letters** | AVATAR-3, AVATAR-4, AVATAR-5, AVATAR-7 |
 | T63 | Sends large files, again and again | Few at once from one address and in all, a minute for each, and the ordinary limit on arrivals. **Many addresses together can still keep others from sending theirs** | AVATAR-5, **the host** |
 | T64 | Follows a visitor from world to world by a rare avatar | The visitor's software sends a file only if its owner chose it, and tells them this | AVATAR-8 |
+| T65 | Reports a door or a visitor in a corridor that did nothing wrong, or buries a real report | A report only makes it plain until somebody has looked. It can still be used, and a door found to be fine stays so while it looks the same. A few to a visit, and one line for each thing. **With nobody to look, there should be nothing to report with** | **whoever runs the corridor** |
 
 ## What is not covered
 

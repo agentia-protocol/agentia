@@ -9,6 +9,7 @@ import { SiteDoors } from './doors.ts';
 import { Exams } from './exams.ts';
 import { openHall, type HallOptions } from './hall.ts';
 import { Homes, Refused } from './homes.ts';
+import { Keeping } from './keeping.ts';
 import { openFetch, openReach, type Reach } from 'visit/reach';
 import { SESSION_DAYS, SignIn, type DiscordApp } from './signin.ts';
 
@@ -30,6 +31,8 @@ export interface AppOptions {
   reach?: Reach;
   /** The worlds that have a door in the Corridor. */
   hanging?: HallOptions['doors'];
+  /** Whose accounts look at what is reported in the Corridor. Without any, nothing can be reported, and nobody can put up their own door. */
+  keepers?: string[] | 'everybody';
   /** Keeps who is in the Corridor, and since when each door is up, through a restart. */
   hallStore?: HallOptions['store'];
   now?: () => number;
@@ -118,7 +121,10 @@ export function openApp(o: AppOptions) {
   const homes: Homes = new Homes({
     db,
     vault,
-    onDrop: (w) => doors.dropped(w),
+    onDrop: (w) => {
+      doors.dropped(w);
+      keeping.dropped(w);
+    },
     origin,
     now,
     reach: o.reach ?? openReach({ allowLocal: o.allowLocal ?? false }),
@@ -146,17 +152,28 @@ export function openApp(o: AppOptions) {
     who: (req) => signIn.ownerOf(cookieOf(req, 'session')),
     ...(o.discord ? { discord: o.discord } : {}),
   });
-  const exams = new Exams({ db, homes, get, now, log, tidy: (world, since) => doors.tidy(world, since) });
+  const exams = new Exams({
+    db,
+    homes,
+    get,
+    now,
+    log,
+    tidy: (world, since) => doors.tidy(world, since),
+    done: (world) => keeping.examined(world),
+  });
+  const keeping = new Keeping({ db, homes, now, log, listed: o.hanging ?? [], keepers: o.keepers ?? [] });
 
   const hall = openHall({
     origin,
     secret: o.secret,
-    doors: o.hanging ?? [],
+    doors: keeping.doors(),
+    ...(keeping.on ? { report: (r) => keeping.report(r) } : {}),
     ...(o.hallStore ? { store: o.hallStore } : {}),
     allowLocal: o.allowLocal ?? false,
     now,
     log,
   });
+  keeping.begin(hall, exams);
 
   // --- cookies
   const prefix = secure ? '__Host-' : '';
@@ -176,9 +193,21 @@ export function openApp(o: AppOptions) {
     const mine = homes.snapshot(owner);
     const worlds = mine.worlds.map((w) => {
       const exam = exams.shown(w.id);
-      return { ...w, door: doors.shown(w.id), ...(exam ? { exam } : {}) };
+      const hung = keeping.shown(w.id);
+      return { ...w, door: doors.shown(w.id), ...(exam ? { exam } : {}), ...(hung ? { hung } : {}) };
     });
-    return { discord, me: { ...mine, worlds, openings: doors.openings(owner), signIns: signIn.signIns(owner) } };
+    const kept = keeping.forKeeper(owner);
+    return {
+      discord,
+      me: {
+        ...mine,
+        worlds,
+        openings: doors.openings(owner),
+        signIns: signIn.signIns(owner),
+        canHang: keeping.on,
+        ...(kept ? { keeping: kept } : {}),
+      },
+    };
   };
 
   // --- what the page may ask for. Each answers with what the page shows now, unless it says otherwise
@@ -209,6 +238,14 @@ export function openApp(o: AppOptions) {
       counter.count('exams', owner);
       exams.begin(owner, id(body));
     },
+    'corridor/hang': ({ owner, body }) => {
+      counter.count('exams', owner);
+      return keeping.hang(owner, id(body));
+    },
+    'corridor/take-back': ({ owner, body }) => keeping.takeBack(owner, id(body)),
+    'corridor/decide': ({ owner, body }) => keeping.decide(owner, text(body.about), text(body.what)),
+    'corridor/see': ({ owner, body }) => keeping.see(owner, text(body.url)),
+    'corridor/undo': ({ owner, body }) => keeping.undo(owner, text(body.url)),
     'doors/save': ({ owner, body }) => {
       counter.count('doors', owner);
       return doors.save(owner, text(body.world), body.shown, body.ways);
@@ -266,7 +303,7 @@ export function openApp(o: AppOptions) {
         const seen = hall.look(path.slice('corridor/doors/'.length));
         if (!seen) throw new Refused('There is no such door.', 404);
         const r = json(seen);
-        r.headers.set('Cache-Control', 'private, max-age=60');
+        r.headers.set('Cache-Control', 'private, max-age=10');
         return r;
       }
       if (path === 'discord/go') {
@@ -518,6 +555,7 @@ export function openApp(o: AppOptions) {
         going = true;
         try {
           doors.tick();
+          keeping.tick();
         } catch (e) {
           broke(e);
         }

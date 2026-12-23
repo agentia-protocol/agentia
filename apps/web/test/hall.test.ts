@@ -95,6 +95,46 @@ test('with no account: down a wing, through the door its world designed, and bac
   expect((await fetch(`${origin}/api/me`)).status).not.toBe(500);
 });
 
+test('somebody can be hidden, and then they are neither heard nor seen, and be shown again', async () => {
+  const { hall, get } = await open([]);
+  const me = await Stay.arrive(hall, 'Pebble');
+  const them = await Stay.arrive(hall, 'Moss', '', { wear: (await get<Hall>('corridor')).wardrobe.figures[0]!.name });
+  stops.push(
+    () => me.leave(),
+    () => them.leave(),
+  );
+  const heard: string[] = [];
+  void me.follow(
+    (e) => heard.push(e.text),
+    () => {},
+  );
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 100 && !ok(); i++) await Bun.sleep(20);
+    expect(ok()).toBe(true);
+  };
+  const figure = async () => {
+    await me.look();
+    return placeOf(me.scene).figures[0]!;
+  };
+  const moss = await figure();
+  expect(moss).toMatchObject({ name: 'Moss', hidden: false, reports: false, avatar: { sha256: expect.any(String) } });
+  await them.act('say', undefined, { text: 'one' });
+  await until(() => heard.includes('one'));
+
+  expect((await me.act('mute', moss.id)).ok).toBe(true);
+  expect(placeOf(me.scene).figures).toMatchObject([{ name: 'Moss', hidden: true }]);
+  expect((await figure()).avatar).toBeUndefined();
+  await expect(me.drawing(moss.id)).rejects.toThrow('They have gone');
+  await them.act('say', undefined, { text: 'two' });
+
+  expect((await me.act('unmute', moss.id)).ok).toBe(true);
+  expect(await figure()).toMatchObject({ hidden: false, avatar: { sha256: moss.avatar!.sha256 } });
+  await them.act('say', undefined, { text: 'three' });
+  await until(() => heard.includes('three'));
+  expect(heard).not.toContain('two');
+  // nobody looks at reports here, so there is no such thing
+  expect((await me.act('report', moss.id)).ok).toBe(false);
+});
 test('a locked door is knocked at from the hall, and says why not', async () => {
   const worlds = examples(0);
   stops.push(() => worlds.stop());

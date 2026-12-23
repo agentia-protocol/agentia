@@ -28,6 +28,11 @@ const app = openApp({
   allowLocal: local,
   hanging: examples?.doors ?? (env.CORRIDOR_DOORS ? readDoors(env.CORRIDOR_DOORS) : []),
   hallStore: hall,
+  // on your own computer everybody is you
+  keepers:
+    local && !env.SITE_KEEPERS
+      ? 'everybody'
+      : (env.SITE_KEEPERS ?? '').split(',').flatMap((k) => k.trim().split('/h/').at(-1) || []),
   pages: join(import.meta.dir, '../dist'),
   ...(env.SITE_NAME ? { siteName: env.SITE_NAME } : {}),
   ...(env.CLIENT_ADDRESS_HEADER ? { clientAddressHeader: env.CLIENT_ADDRESS_HEADER } : {}),

@@ -6,6 +6,7 @@ import { Friends, Waiting } from './people.tsx';
 import type { Site } from './snapshot.ts';
 import { Asking } from './ways.tsx';
 import { Welcome } from './welcome.tsx';
+import { Reports } from './reports.tsx';
 import { Open, Worlds } from './worlds.tsx';
 
 /** Does something, and shows what came of it. Says whether it worked. */
@@ -143,7 +144,8 @@ export function App() {
         <Waiting me={me} act={act} busy={busy} />
         <Asking worlds={me.worlds} act={act} busy={busy} />
         <Open me={me} act={act} busy={busy} />
-        <Worlds me={me} act={act} busy={busy} discord={site.discord} />
+        {me.keeping && <Reports keeping={me.keeping} act={act} busy={busy} />}
+        <Worlds me={me} act={act} busy={busy} discord={site.discord} canHang={me.canHang} />
         <Friends me={me} act={act} busy={busy} />
         <Character me={me} act={act} busy={busy} />
         <Account me={me} act={act} busy={busy} discord={site.discord} />

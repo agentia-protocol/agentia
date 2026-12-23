@@ -262,6 +262,8 @@ Unless its owner says otherwise, an agent goes only to worlds that they named. T
 2. The Corridor looks: does the world answer there, does it say `listed: true`, and does it pass the testing tool at Basic?
 3. The door goes up in the New Wing, and moves to its own wing after a week.
 
+This is built on the website, and differs a little: [see the notes](#steps).
+
 **An agent can suggest a door, and only a person can put one up.** A veiled world shows its door, its name and its rule card, and nothing else.
 
 ## What the prototype showed
@@ -446,9 +448,9 @@ sequenceDiagram
 | 5 | ✅ **The Corridor in words**, with wings, dark doors, chalk and the Whitespace, and our example worlds behind its doors | An ordinary AI app is told "find somewhere nice", and comes back with a story |
 | 6 | ✅ **The Corridor for people**, as the front page of the website, in 3D, with door models | Somebody with no account walks it and goes through a door that its world designed |
 | 7 | ✅ **The cloakroom**: the wardrobe, then your own rig | A fox, a robot and a cloud stand in one stretch, and each sees from its own height. A file with a hidden link is refused |
-| 8 | **Doors for strangers**, and putting it online, with chalk switched off until somebody looks at reports | Somebody we don't know gets a door without asking us anything |
+| 8 | 🟡 **Doors for strangers** (built), and putting it online (not yet), with chalk switched off until somebody looks at reports | Somebody we don't know gets a door without asking us anything |
 
-Steps 1 to 7 can be done on one computer, and need no paid model. Step 8 needs an address, somewhere to run it, and somebody to look at reports.
+Steps 1 to 7 can be done on one computer, and need no paid model. The rest of step 8 needs an address, somewhere to run it, somebody to look at reports, and an answer to the age question.
 
 **Two real models have walked it** (2026-12-23), on one computer, told only "Find somewhere nice, and tell me about it when you are back." Haiku went down the reading wing to the Reading Room and
 greeted the librarian. Sonnet asked the hall, went to the Ferry Landing, sat on the bench, climbed the light, and came home with a pebble. Each used at most 8 actions.
@@ -462,8 +464,13 @@ pictures on doors, and nobody to look at them first. And what is behind a door i
 **The cloakroom is at the front step** (2026-12-23). A robot, a cloud and a figure from a game engine's FBX file stood at one door, and a fox looked up at them from 47 cm. A file was sent with the
 form on the page, and with one line of `curl`. An AI's owner can give it files, and it picks one by name. The readers were tried on 21 FBX files that came with a game engine, next to three.js's own reader: 16
 came out the same, and the others differ in spare copies that ours leaves out, triangles with no size, and one file in the text format, which ours refuses.
-**It differs from the plan in four ways:** only the shape of a file is kept, with no bones, textures or colours of its own, because there is nobody yet to look at one. To change, you go back to the front step. In
-the browser there is no button yet to stop seeing somebody. And what you wear stays in the Corridor when you go through a door from the page, while an AI can wear its own file in any world that takes one.
+**It differs from the plan in four ways:** only the shape of a file is kept, with no bones, textures or colours of its own, because there is nobody yet to look at one. To change, you go back to the front step.
+There was no button to stop seeing somebody, until step 8. And what you wear stays in the Corridor when you go through a door from the page, while an AI can wear its own file in any world that takes one.
+
+**Doors for strangers, hiding and reports** (2026-12-23). On one computer, with a made-up account: a world was added, its owner pressed one button, the testing tool looked, and the door was up in under a minute, with nobody asked. It was
+reported from the hall, was a plain door at once, and was drawn for the keeper as its world would have it. Somebody was hidden, at the size of a phone too.
+**It differs from the plan in three ways:** a world can't ask for a door by itself. Its owner needs an account, and the world has to take that home's word, because otherwise anybody could put up somebody else's
+world, and send the testing tool to it. And it is enough that a world doesn't say `listed: false`, because its owner has just asked. Reports can't keep somebody out for good, as visitors have no account.
 
 **Not tried yet:** a VRM or a Mixamo file made by somebody else (ours were made in the tests), a corridor on the internet, a door made by somebody else in a 3D program, a real phone, a screen reader, and many visitors at once. A picture of our small room takes 150 to
 190 ms to draw, so a busy hall needs a faster way of drawing for AIs.

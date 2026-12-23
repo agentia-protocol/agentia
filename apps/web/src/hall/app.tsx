@@ -5,7 +5,7 @@ import { Button } from '../parts.tsx';
 import { Beyond, type Home } from './beyond.tsx';
 import { Cloakroom, keep, kept } from './cloakroom.tsx';
 import type { Hall3D } from './hall3d.ts';
-import { placeOf, type Bay, type Place } from './place.ts';
+import { placeOf, type Bay, type Figure, type Place } from './place.ts';
 import type { Hall, Look } from './seen.ts';
 import { Stay, Trouble, type Heard, type Outfit } from './stay.ts';
 import { Talk } from './talk.tsx';
@@ -267,6 +267,24 @@ export function HallApp() {
     setHome(h);
   };
 
+  const hide = async (f: Figure, yes: boolean) => {
+    await act(yes ? 'mute' : 'unmute', f.id);
+    // what they said goes too, and doesn't come back with them
+    if (yes && stay.current?.scene.beings.some((b) => b.id === f.id && b.verbs.some((v) => v.verb === 'unmute')))
+      setHeard((h) => h.filter((e) => e.who !== f.id));
+  };
+  const report = async (id: string, text: string): Promise<string> => {
+    const s = stay.current;
+    if (!s) return 'You aren’t in the hall any more.';
+    try {
+      const r = await s.act('report', id, text.trim() ? { text: text.trim() } : {});
+      show(placeOf(s.scene));
+      return r.message;
+    } catch (e) {
+      return why(e);
+    }
+  };
+
   const outside = !inside && !world;
   return (
     <div className={`hall${flat ? ' flat' : ''}`}>
@@ -371,7 +389,13 @@ export function HallApp() {
           <Talk
             heard={heard}
             said={said}
-            people={place.figures.map((f) => f.name)}
+            people={place.figures}
+            onHide={(f, yes) => void hide(f, yes)}
+            onReport={async (f, text) => {
+              const message = await report(f.id, text);
+              say(message);
+              return message;
+            }}
             onAsk={(text) => void act('find', undefined, { text })}
             onSay={async (text) => {
               const s = stay.current;
@@ -386,7 +410,13 @@ export function HallApp() {
         </main>
       )}
       {at && (
-        <Threshold look={at} name={name.trim() || 'A passer-by'} onIn={(s) => void enter(s, at)} onBack={stepBack} />
+        <Threshold
+          look={at}
+          name={name.trim() || 'A passer-by'}
+          onIn={(s) => void enter(s, at)}
+          onBack={stepBack}
+          onReport={place.bays.find((b) => b.id === at.id)?.reports ? (text) => report(at.id, text) : undefined}
+        />
       )}
       {world && <Beyond {...world} onHome={comeBack} />}
       {home && !world && (

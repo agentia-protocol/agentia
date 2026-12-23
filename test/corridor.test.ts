@@ -3,7 +3,7 @@ import { afterAll, expect, test } from 'bun:test';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { corridor, type CorridorOptions } from '../examples/corridor/corridor.ts';
+import { corridor, type CorridorOptions, type Report } from '../examples/corridor/corridor.ts';
 import { checkHangings, Doors, type Hanging } from '../examples/corridor/doors.ts';
 import { find } from '../examples/corridor/find.ts';
 import { examples, open } from '../examples/corridor/server.ts';
@@ -111,6 +111,13 @@ test('company: who is near hears you, a dozen to a copy, and mute', async () => 
   b.act('mute', 'visit_Moss'); h.heard.length = 0; a.act('say', undefined, { text: 'Hello?' }); a.act('wave', 'visit_Fern'); expect(h.heard).toEqual([]); b.act('unmute', 'visit_Moss'); a.act('wave', 'visit_Fern'); expect(h.heard).toHaveLength(1);
   b.act('go', 'wing_hearth'); h.heard.length = 0; expect(a.act('say', undefined, { text: 'Gone?' })).toMatchObject({ message: expect.stringContaining('Nobody is near enough') }); expect(h.heard).toEqual([]); expect(a.act('say', undefined, { text: 'see https://x.example' })).toMatchObject({ code: 'content_rejected' });
   const crowd = Array.from({ length: 13 }, (_, i) => h.enter(`v${i}`)); expect(a.see().beings).toHaveLength(11); expect(crowd.at(-1)!.see().beings).toHaveLength(1); for (let i = 0; i < 18; i++) a.act('say', undefined, { text: 'x' }); expect(a.act('say', undefined, { text: 'x' })).toMatchObject({ code: 'allowance_exhausted' });
+});
+test('reports: only where somebody looks at them, once from each, and the reported are a plain figure to everybody', async () => {
+  const w = worlds([{ name: 'Snug', kinds: ['inn'] }]); const none = await hall(w.hang()); none.enter('Moss'); const n = none.enter('Fern'); expect(JSON.stringify(n.see())).not.toContain('report'); expect(n.act('report', 'visit_Moss')).toMatchObject({ code: 'unsupported_action' }); expect(none.game.world.ruleCard.retention).toBe('nothing');
+  const got: Report[] = []; const h = await hall(w.hang(), { report: (r) => { got.push(r); } }); expect(h.game.world.ruleCard.retention).toBe('record'); expect(h.game.world.rules!.join(' ')).toContain('30 days'); const a = h.enter('Moss'); const b = h.enter('Fern'); const c = h.enter('Reed');
+  for (const text of ['one', 'two', 'three', 'four']) a.act('say', undefined, { text }); expect(b.act('report', 'visit_Moss', { text: '<b>' })).toMatchObject({ code: 'content_rejected' }); expect(b.act('report', 'visit_Moss', { text: 'rude' })).toMatchObject({ status: 'done' }); expect(got).toEqual([{ kind: 'visitor', id: 'visit_Moss', name: 'Moss', lines: ['two', 'three', 'four'], words: 'rude' }]);
+  expect(b.act('report', 'visit_Moss')).toMatchObject({ code: 'not_now' }); for (const x of [b, c]) expect(x.see().beings.find((y) => y.name === 'Moss')).toMatchObject({ avatar: false }); expect(JSON.stringify(a.see())).not.toContain('eported');
+  b.act('go', 'wing_hearth'); expect(b.act('report', b.id('Snug'))).toMatchObject({ status: 'done' }); expect(got.at(-1)).toMatchObject({ kind: 'door', name: 'Snug' }); expect(b.see().things[0]!.verbs!.map((v) => v.verb)).toEqual(['look']);
 });
 test('chalk: off unless somebody turns it on, checked, quoted, gone in a week, and taken back', async () => {
   const w = worlds([{ name: 'Snug', kinds: ['inn'] }]); const off = await hall(w.hang()); const o = off.enter('Moss'); o.act('go', 'wing_hearth'); expect(o.act('chalk', o.id('Snug'), { text: 'hi' })).toMatchObject({ code: 'unsupported_action' }); expect(off.game.world.ruleCard.retention).toBe('nothing'); expect(JSON.stringify(off.game.world)).not.toContain('chalk');

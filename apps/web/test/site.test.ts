@@ -9,6 +9,10 @@ import { Runner } from 'visit/runner';
 import { lampRoom } from 'visit-examples/smallest/world';
 import { openApp, type AppOptions } from '../server/app.ts';
 import type { Limits, Site } from '../src/snapshot.ts';
+import { placeOf } from '../src/hall/place.ts';
+import type { Look } from '../src/hall/seen.ts';
+import { Stay } from '../src/hall/stay.ts';
+import { landingDoor } from 'visit-examples/door-models/landing';
 import { Passkey } from './passkey.ts';
 
 const stops: (() => unknown)[] = [];
@@ -671,6 +675,163 @@ test('the full check says what a world does wrong, and only its owner can ask fo
   // its own knocks aren’t left for the owner
   expect((await door()).asking).toEqual([]);
 }, 60_000);
+
+/** A world of Josh's, with a door that looks like something. */
+async function withWorld(origin: string, who: Person, more: object = {}, port = 0) {
+  const { home } = await who.me();
+  const game = {
+    ...lampRoom,
+    world: {
+      ...lampRoom.world,
+      modules: { ...lampRoom.world.modules, home: { version: '0.1' } },
+      ...more,
+    },
+    door: landingDoor,
+  };
+  const s = serve(new Host([game], { homes: { [game.world.id]: home }, log: () => {} }), { tickMs: 20, port });
+  stops.push(() => s.stop());
+  const added = await who.ask('worlds/add', { url: s.url });
+  const w = added.me!.worlds.at(-1)!;
+  expect(w.problem).toBeUndefined();
+  return { s, id: w.id, url: w.url, hall: `${origin}/v1/worlds/corridor` };
+}
+test('somebody we don’t know gets a door without asking, and it comes down when they say', async () => {
+  const file = folder();
+  const first = open({ keepers: 'everybody', database: file });
+  const { origin } = first;
+  const [josh, moss] = [await join_(origin, 'Josh'), await join_(origin, 'Moss')];
+  const { id, url, hall } = await withWorld(origin, josh);
+  expect((await josh.me()).canHang).toBe(true);
+  expect((await moss.raw('corridor/hang', { id })).status).toBe(404);
+  const hung = async () => (await josh.me()).worlds[0]!.hung;
+  expect((await josh.ask('corridor/hang', { id })).me!.worlds[0]!.hung).toEqual({ state: 'checking' });
+  for (let n = 0; n < 500 && (await hung())?.state === 'checking'; n++) await Bun.sleep(100);
+  expect(await hung()).toEqual({ state: 'up' });
+
+  const me = await Stay.arrive(hall, 'Pebble');
+  await me.act('go', 'wing_new');
+  expect(placeOf(me.scene).bays).toMatchObject([{ name: lampRoom.world.name }]);
+  await me.leave();
+  // it is still there after a restart
+  await first.stop();
+  const again = open({ keepers: 'everybody', database: file }, first.port);
+  for (let n = 0; n < 100 && (await hung())?.state !== 'up'; n++) await Bun.sleep(20);
+  expect(await hung()).toEqual({ state: 'up' });
+  expect(again.app.hall.doors.up().map((d) => d.url)).toEqual([url]);
+
+  expect((await josh.ask('corridor/take-back', { id })).me!.worlds[0]!.hung).toBeUndefined();
+  expect(again.app.hall.doors.up()).toEqual([]);
+  // it was checked just now, so it goes up at once
+  expect((await josh.ask('corridor/hang', { id })).me!.worlds[0]!.hung).toEqual({ state: 'up' });
+  await josh.ask('worlds/remove', { id });
+  expect(again.app.hall.doors.up()).toEqual([]);
+  expect(first.said).toEqual([]);
+}, 60_000);
+test('no door for a world for adults, one that isn’t to be listed, or where nobody looks after the Corridor', async () => {
+  const { origin } = open({ keepers: 'everybody' });
+  const josh = await join_(origin, 'Josh');
+  const adults = await withWorld(origin, josh, {
+    id: 'adults',
+    ruleCard: { ...lampRoom.world.ruleCard, contentRating: 'mature' },
+  });
+  await expect(josh.ask('corridor/hang', { id: adults.id })).rejects.toThrow('for adults');
+  const secret = 'a'.repeat(30);
+  const { home } = await josh.me();
+  const w = world(home, 0, secret, { listed: false });
+  const { me } = await josh.ask('worlds/add', { url: w.at });
+  await expect(josh.ask('corridor/hang', { id: me!.worlds.at(-1)!.id })).rejects.toThrow('isn’t to be listed');
+
+  const none = open({ keepers: ['own_nobody'] });
+  expect(none.said).toEqual(['SITE_KEEPERS: there is no account own_nobody']);
+  const moss = await join_(none.origin, 'Moss');
+  const theirs = await withWorld(none.origin, moss);
+  expect(await moss.me()).toMatchObject({ canHang: false });
+  expect((await moss.me()).keeping).toBeUndefined();
+  await expect(moss.ask('corridor/hang', { id: theirs.id })).rejects.toThrow('Nobody looks after');
+});
+test('what is reported is plain at once, and only a keeper sees it and decides', async () => {
+  const file = folder();
+  const before = open({ database: file });
+  const keeper = await join_(before.origin, 'Josh');
+  const { home } = await keeper.me();
+  await before.stop();
+  const w = serve(
+    new Host(
+      [
+        {
+          ...lampRoom,
+          world: { ...lampRoom.world, modules: { ...lampRoom.world.modules } },
+          door: landingDoor,
+        },
+      ],
+      { log: () => {} },
+    ),
+  );
+  stops.push(() => w.stop());
+  const url = `${w.url}/v1/worlds/lamp-room`;
+  const { origin, app } = open(
+    { database: file, keepers: [home.split('/h/')[1]!], hanging: [{ url, settled: true }] },
+    before.port,
+  );
+  await app.hall.lookAgain();
+  const other = await join_(origin, 'Moss');
+  const hall = `${origin}/v1/worlds/corridor`;
+  const [a, b, c] = [
+    await Stay.arrive(hall, 'Pebble'),
+    await Stay.arrive(hall, 'Rude', '', { wear: 'fox' }),
+    await Stay.arrive(hall, 'Fern'),
+  ];
+  await b.act('say', undefined, { text: 'something rude' });
+  await a.look();
+  const rude = placeOf(a.scene).figures.find((f) => f.name === 'Rude')!;
+  expect(rude).toMatchObject({ reports: true, avatar: { sha256: expect.any(String) } });
+  expect((await a.act('report', rude.id, { text: 'It was rude' })).ok).toBe(true);
+  // to everybody, and once from each
+  await c.look();
+  expect(placeOf(c.scene).figures.find((f) => f.name === 'Rude')!.avatar).toBeUndefined();
+  expect((await a.act('report', rude.id)).ok).toBe(false);
+
+  await a.act('go', 'wing_long');
+  const door = placeOf(a.scene).bays[0]!;
+  const look = async () => (await other.ask(`corridor/doors/${door.id}`)) as unknown as Look;
+  expect((await look()).model).toBeDefined();
+  expect((await a.act('report', door.id, { text: 'see https://evil.example' })).ok).toBe(false);
+  expect((await a.act('report', door.id)).ok).toBe(true);
+  expect(await look()).toMatchObject({ name: lampRoom.world.name, shape: [], colors: {} });
+  expect((await look()).model).toBeUndefined();
+
+  expect((await other.me()).keeping).toBeUndefined();
+  expect((await other.raw('corridor/decide', { about: url, what: 'fine' })).status).toBe(403);
+  expect((await other.raw('corridor/undo', { url })).status).toBe(403);
+  expect((await other.raw('corridor/see', { url })).status).toBe(403);
+  // it is plain to everybody but whoever has to decide
+  expect((await keeper.ask('corridor/see', { url })).extra.look.model).toBeDefined();
+  expect((await look()).model).toBeUndefined();
+  const { keeping } = await keeper.me();
+  expect(keeping).toMatchObject({ waiting: 2, set: [] });
+  expect(keeping!.reports.find((r) => r.kind === 'visitor')).toMatchObject({
+    name: 'Rude',
+    here: true,
+    times: 1,
+    kept: { words: ['It was rude'], lines: ['something rude'] },
+  });
+
+  // found to be fine: another report changes nothing while it looks the same
+  await keeper.ask('corridor/decide', { about: url, what: 'fine' });
+  expect((await look()).model).toBeDefined();
+  await c.act('go', 'wing_long');
+  await c.act('report', door.id);
+  expect((await look()).model).toBeDefined();
+  await keeper.ask('corridor/decide', { about: url, what: 'down' });
+  expect((await other.raw(`corridor/doors/${door.id}`)).status).toBe(404);
+  expect((await keeper.ask('corridor/undo', { url })).me!.keeping!.set).toEqual([]);
+  for (let n = 0; n < 100 && !app.hall.doors.up().length; n++) await Bun.sleep(20);
+  expect((await look()).model).toBeDefined();
+
+  const { me } = await keeper.ask('corridor/decide', { about: rude.id, what: 'out' });
+  expect(me!.keeping!.reports).toEqual([]);
+  await expect(b.look()).rejects.toThrow();
+}, 20_000);
 
 test('the page may load only what is its own, and nothing outside its folder is served', async () => {
   const { origin } = open({ pages: join(import.meta.dir, '../src') });

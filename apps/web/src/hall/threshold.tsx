@@ -1,6 +1,7 @@
 /** In front of a door: what the world behind it says of itself, asked now and by this browser, and what it takes to get in. */
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '../parts.tsx';
+import { ReportForm } from './report.tsx';
 import type { Look } from './seen.ts';
 import { AtDoor, lookAt, Stay, Trouble, type Knock, type World } from './stay.ts';
 
@@ -11,11 +12,14 @@ export function Threshold({
   name,
   onIn,
   onBack,
+  onReport,
 }: {
   look: Look;
   name: string;
   onIn: (s: Stay) => void;
   onBack: () => void;
+  /** Only if somebody would look at it. Gives back what the hall says to it. */
+  onReport?: ((text: string) => Promise<string>) | undefined;
 }) {
   const box = useRef<HTMLDialogElement>(null);
   const door = useRef<AtDoor | undefined>(undefined);
@@ -24,6 +28,7 @@ export function Threshold({
   const [knock, setKnock] = useState<Knock>();
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
+  const [reported, setReported] = useState('');
   const [answers, setAnswers] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -150,6 +155,16 @@ export function Threshold({
       {knock?.status === 'refused' && <p role="alert">{knock.message || 'Not today.'}</p>}
       {problem && <p role="alert">{problem}</p>}
       {!world && !problem && <p>Looking.</p>}
+      {reported ? (
+        <output>{reported}</output>
+      ) : (
+        onReport && (
+          <details className="report">
+            <summary>Report this door</summary>
+            <ReportForm onSend={async (t) => setReported(await onReport(t))} />
+          </details>
+        )
+      )}
       <div className="row end">
         <Button onClick={back}>Step back</Button>
         {world && !world.open && <Button disabled>Closed now</Button>}
