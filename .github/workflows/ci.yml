@@ -1,0 +1,150 @@
+# The same checks as `bun run test`, side by side, and what would break for somebody on an earlier version.
+# `ci-ok` passes only if all of them do, so it is the one check for a branch rule to require.
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  # a newer push to a pull request stops the older run; every push to main is checked
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  static:
+    name: static
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      # each runs whether or not the one before passed, so that one push shows everything
+      - name: Known vulnerabilities
+        run: bun audit
+      - name: Schemas, examples, words and links
+        if: ${{ !cancelled() }}
+        run: bun run check
+      - name: README
+        if: ${{ !cancelled() }}
+        run: bun run readme
+      - name: API description
+        if: ${{ !cancelled() }}
+        run: bun run lint
+      - name: Types
+        if: ${{ !cancelled() }}
+        run: bun run types
+
+  test:
+    name: test (${{ matrix.shard }}/3)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Test
+        run: bun test "--shard=$SHARD/3" --reporter=junit --reporter-outfile=junit.xml
+        env:
+          SHARD: ${{ matrix.shard }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: test-results-${{ matrix.shard }}
+          path: junit.xml
+          retention-days: 7
+          if-no-files-found: ignore
+
+  production:
+    name: production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Hold the example to the Production level
+        run: bun run production
+
+  breaking:
+    name: breaking changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # everything, to have what was there before
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+      # against what was there before this push. A pull request is checked out merged, so its first parent is main without it
+      - name: Compare with what was there before
+        run: bun run breaking "$BEFORE"
+        env:
+          BEFORE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before || 'origin/main' }}
+
+  workflows:
+    name: workflows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install actionlint and zizmor, checked against their checksums
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -sSfL -o actionlint.tar.gz "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz"
+          curl -sSfL -o zizmor.tar.gz "https://github.com/zizmorcore/zizmor/releases/download/v1.33.1/zizmor-x86_64-unknown-linux-gnu.tar.gz"
+          sha256sum --check --strict <<'SUMS'
+          8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  actionlint.tar.gz
+          3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43  zizmor.tar.gz
+          SUMS
+          mkdir bin
+          tar -xzf actionlint.tar.gz -C bin actionlint
+          tar -xzf zizmor.tar.gz -C bin
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: actionlint
+        run: actionlint -color
+      - name: zizmor
+        run: zizmor --format plain .github
+        env:
+          # to look up whether an action has a known vulnerability, or its commit isn't its own
+          GH_TOKEN: ${{ github.token }}
+
+  ci-ok:
+    name: ci-ok
+    if: always()
+    needs: [static, test, production, breaking, workflows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Every job passed
+        run: |
+          echo "$RESULTS"
+          [ "$PASSED" = true ]
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+          PASSED: ${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}

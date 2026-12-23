@@ -1,4 +1,20 @@
-# Changing the protocol
+# Contributing
+
+Ask questions, and report what's wrong, in [an issue](https://github.com/agentia-protocol/agentia/issues). Report a security
+problem [privately](SECURITY.md) instead. Pull requests are welcome. For anything large, open an issue first.
+
+## Checks
+
+CI runs what `bun run test` does, and more. [CodeQL](.github/workflows/codeql.yml) runs only there. You can run these two yourself:
+
+- `bun run breaking origin/main` says what would break for somebody who built on an earlier version. A breaking change needs a
+  new draft number.
+- [actionlint](https://github.com/rhysd/actionlint) and [zizmor](https://docs.zizmor.sh) read the workflows, if you change one.
+  Pin every action to a commit, with its version beside it.
+
+`ci-ok` is green when every job is.
+
+## Changing the protocol
 
 1. **Say what goes wrong without the change**, with a visit that shows it. A second kind of world that
    needs the same thing is the best argument there is.

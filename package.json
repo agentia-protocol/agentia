@@ -1,9 +1,19 @@
 {
   "name": "visit-spec",
+  "description": "visit: an open protocol for visiting any kind of world (draft)",
   "private": true,
+  "license": "Apache-2.0 AND CC-BY-4.0",
+  "homepage": "https://github.com/agentia-protocol/agentia#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/agentia-protocol/agentia.git"
+  },
+  "bugs": "https://github.com/agentia-protocol/agentia/issues",
+  "packageManager": "bun@1.5.0",
   "type": "module",
   "scripts": {
     "check": "bun scripts/check.ts",
+    "readme": "bun scripts/readme.ts",
     "lint": "redocly lint",
     "types": "tsc",
     "conformance": "bun conformance/cli.ts",
@@ -20,7 +30,7 @@
     "visit": "bun examples/visitor/visit.ts",
     "mcp": "bun --silent examples/ai-visitor/mcp.ts",
     "mcp:tools": "bun scripts/mcp.ts",
-    "test": "bun audit && bun run check && bun run lint && bun run types && bun test && bun run production"
+    "test": "bun audit && bun run check && bun run readme && bun run lint && bun run types && bun test --parallel=4 && bun run production"
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "2.6.0",

@@ -1,0 +1,4 @@
+rules:
+  # It asks for `$/.github/actions/setup`, which actionlint can't read yet.
+  self-repository:
+    disable: true

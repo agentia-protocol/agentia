@@ -1,0 +1,35 @@
+name: Something is wrong
+description: The rules contradict each other, or the testing tool, an example or a page is wrong
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: If somebody could use this to attack a world or a visitor, [report it privately](https://github.com/agentia-protocol/agentia/blob/main/SECURITY.md) instead.
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      options: [The rules or schemas, A binding, A module, The testing tool, The example host or client, An example, A guide or page]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and what should
+      description: Name the rule if there is one, such as VISIT-5.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to see it
+      description: Commands, or the messages sent and received. Take out any tokens and keys first.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The draft, or the commit
+      placeholder: 1.0.0-draft.N
+    validations:
+      required: true

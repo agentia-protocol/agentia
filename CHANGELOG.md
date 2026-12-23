@@ -21,6 +21,9 @@ browser, a connection to a real model, and checks for live worlds. Nothing break
   even if the message is lost and has to be sent again.
 - **Three packages:** `werift` for WebRTC, `opusscript` for Opus and `three` for the page. Known vulnerabilities in anything
   we use are looked for on every push.
+- **The project's front door:** the [README](README.md) follows Standard Readme, and `bun run readme` holds it to that. There is a
+  [security policy](SECURITY.md), and forms for issues and pull requests.
+- **CI runs its checks side by side.** It also analyses the code and the workflows, and looks for known vulnerabilities every day.
 
 - **[The hostile set](conformance/hostile/README.md#live) goes live, both ways:** a world that misuses a live visit, with a
   script in place of the model, and a visitor that raids a live room.

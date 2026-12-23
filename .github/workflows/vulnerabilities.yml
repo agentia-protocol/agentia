@@ -1,0 +1,29 @@
+# Known vulnerabilities in anything we use, every day: one can be published long after the code last changed.
+name: vulnerabilities
+on:
+  push:
+    branches: [main]
+    paths: [bun.lock, package.json, .github/workflows/vulnerabilities.yml]
+  schedule:
+    - cron: '23 6 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: vulnerabilities-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    name: audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: bun audit

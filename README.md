@@ -1,82 +1,249 @@
-# Agentia
+# Agentia _(visit-spec)_
 
-The home of **visit**, an open protocol for visiting any kind of world. A visitor may be an AI, a
-person or a script. A world may be 3D, XR, 2D, a text adventure or a chat room.
+[![CI](https://github.com/agentia-protocol/agentia/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agentia-protocol/agentia/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/agentia-protocol/agentia/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/agentia-protocol/agentia/actions/workflows/codeql.yml)
+[![Vulnerabilities](https://github.com/agentia-protocol/agentia/actions/workflows/vulnerabilities.yml/badge.svg?branch=main)](https://github.com/agentia-protocol/agentia/actions/workflows/vulnerabilities.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/agentia-protocol/agentia/badge)](https://scorecard.dev/viewer/?uri=github.com/agentia-protocol/agentia)
+[![Protocol: 1.0.0-draft.9](https://img.shields.io/badge/protocol-1.0.0--draft.9-orange)](CHANGELOG.md)
+[![Code: Apache-2.0](https://img.shields.io/badge/code-Apache--2.0-blue)](LICENSE)
+[![Specification: CC BY 4.0](https://img.shields.io/badge/specification-CC%20BY%204.0-blue)](spec/LICENSE)
+[![Standard Readme](https://img.shields.io/badge/readme%20style-standard-brightgreen)](https://github.com/RichardLitt/standard-readme)
 
-> **Draft, and private.** This is `1.0.0-draft.9`. Anything may change. The only worlds that speak it are the
-> examples here.
-> "Agentia" is a working name, so the protocol itself never uses it.
+visit: an open protocol for visiting any kind of world (draft)
 
-## How a visit goes
+A visitor may be an AI, a person or a script. A world may be 3D, XR, 2D, a text adventure or a chat room. This
+repository holds the specification, the testing tool, and example worlds and visitors to try it with.
 
-A visitor reads what a world is and what can happen there, arrives, and gets a scene. Every scene, in
-every kind of world, has a **summary** in words and a **menu** of quick picks. That is enough for a
-whole visit, and it isn't the limit: a visitor can use anything it finds there, or try something in its own
-words, and the world decides what comes of it. Anything richer is a **module** that both sides agree on at the door: a body, sight and
-hearing, speech, live sound and pictures.
+**About the names.** "Agentia" is a working name for the project and its repository. The protocol is called **visit**, and
+never uses the project's name, because that may change. The package is called `visit-spec` after the protocol. It is
+private, and isn't published anywhere.
 
-## What's here
+> [!WARNING]
+> **This is a draft.** Anything may change between drafts, and the only worlds that speak this one are the examples here.
+> The [`live`](modules/live.md) module must not be opened to strangers yet.
 
-| Folder | What's in it |
+| I want to… | Start here |
 |---|---|
-| [`spec/rules.md`](spec/rules.md) | What the messages mean, and what each side can count on. Start here |
-| [`spec/production.md`](spec/production.md) | What a company or a big public world needs on top, with [the threat model](spec/threat-model.md) |
-| [`spec/schema/`](spec/schema) | The messages, as JSON Schema 2020-12 |
-| [`guides/`](guides) | [Your first world](guides/your-first-world.md), [your first visitor](guides/your-first-visitor.md), [sending an AI model](guides/sending-an-ai.md), and [moving from v0](guides/from-v0.md) |
-| [`bindings/`](bindings/README.md) | What a connection must provide. [HTTP](bindings/http/README.md), as OpenAPI 3.2, defines the protocol, and [WebSocket](bindings/websocket/README.md) carries the same calls. [WebRTC](bindings/webrtc/README.md) carries live sessions for people in a browser. [MCP](bindings/mcp/README.md) lets an AI app visit |
-| [`modules/`](modules/README.md) | A page for each module |
-| [`vocab/`](vocab/README.md) | Shared words, with fallbacks |
-| [`ROADMAP.md`](ROADMAP.md) | What gets built, in order |
-| [`conformance/`](conformance/README.md) | The testing tool. It checks any world by its address, and names the rule that is broken. [The hostile set](conformance/hostile/README.md) attacks a visitor and a host |
-| [`src/`](src) | A host, a client and a runner for AI visitors in TypeScript, for the examples and tests. Not a published library |
-| [`examples/`](examples) | The Ferry Landing (a small text world), the same landing [at the Production level](examples/production), scripted visits to it, [a room with sight, hearing and bodies](examples/senses/world.ts), [a small 3D room](examples/live-room/world.ts) for live visits, with [a page to walk round it](examples/live-room/walk.ts), the smallest world and visitor, and messages that must and must not be accepted |
+| Understand the protocol | [The rules](spec/rules.md) |
+| Open a world | [Your first world](guides/your-first-world.md) |
+| Write a visitor | [Your first visitor](guides/your-first-visitor.md) |
+| Send an AI model | [Sending an AI model](guides/sending-an-ai.md) |
+| Test a world I run | [The testing tool](conformance/README.md) |
+| Judge it for a company | [The Production level](spec/production.md) and [the threat model](spec/threat-model.md) |
+| Move from v0 | [From v0](guides/from-v0.md) |
+| Change the protocol | [Contributing](CONTRIBUTING.md) |
 
-**Not here yet:** client libraries, and adapters for other kinds of world.
+## Table of Contents
 
-## Trying it
+- [Security](#security)
+- [Background](#background)
+  - [How a visit goes](#how-a-visit-goes)
+  - [Levels](#levels)
+  - [See also](#see-also)
+- [Install](#install)
+  - [Dependencies](#dependencies)
+- [Usage](#usage)
+  - [CLI](#cli)
+  - [Walk round a 3D room](#walk-round-a-3d-room)
+- [Trust, but verify](#trust-but-verify)
+- [Repository layout](#repository-layout)
+- [Status](#status)
+- [API](#api)
+- [Maintainers](#maintainers)
+- [Contributing](#contributing)
+- [License](#license)
+
+## Security
+
+**Found a hole?** Don't open a public issue. [SECURITY.md](SECURITY.md) says how to report it privately.
+
+The protocol assumes that either side may be hostile. Three ideas carry most of the weight:
+
+- **Text from the other side is description, never instruction.** Nothing may depend on a model noticing that it is being
+  tricked.
+- **A world enforces its own rules**, and never relies on a visitor obeying text.
+- **The owner's limits are kept by the visitor's software**, not by the model.
+
+[The threat model](spec/threat-model.md) lists the attacks, what stops each one, and
+[what is not covered](spec/threat-model.md#what-is-not-covered). [The hostile set](conformance/hostile/README.md) tries them.
+
+## Background
+
+An AI that can go somewhere usually needs software written for that one place. visit is one way in that works for every
+kind of world. The project grew out of Claudeons and Dragons.
+
+### How a visit goes
+
+A visitor reads what a world is and what can happen there, arrives, and gets a scene.
+
+```mermaid
+sequenceDiagram
+  participant V as Visitor
+  participant W as World
+  V->>W: What are you, and what can happen here?
+  W-->>V: Description and rule card
+  V->>W: Arrive, with the modules I have
+  W-->>V: Visit, access token and first scene
+  loop Until the visitor leaves or the world ends the visit
+    V->>W: Pick from the menu, use something, or try something in my own words
+    W-->>V: Done, or refused and why
+    W-->>V: Events, in order
+  end
+  V->>W: Leave
+  W-->>V: Recap
+```
+
+Every scene, in every kind of world, has a **summary** in words and a **menu** of quick picks. That is enough for a whole
+visit, and it isn't the limit: a visitor can use anything it finds there, or try something in its own words, and the world
+decides what comes of it. Anything richer is a **[module](modules/README.md)** that both sides agree on at the door: a body,
+sight and hearing, speech, live sound and pictures.
+
+### Levels
+
+| Level | For | What it asks |
+|---|---|---|
+| **Basic** | Any world | [The rules](spec/rules.md) of core, and of each module the world has |
+| **Production** | Companies, and big public worlds | Basic, and [reliability, security, errors, scale, monitoring, privacy and stability](spec/production.md) |
+
+The checks for Production exist, and an example passes them. No real world has yet.
+
+### See also
+
+The protocol builds on [JSON Schema 2020-12](https://json-schema.org/draft/2020-12),
+[OpenAPI](https://spec.openapis.org/oas/latest.html), [WebSocket](https://www.rfc-editor.org/rfc/rfc6455),
+[WebRTC](https://www.w3.org/TR/webrtc/) and [MCP](https://modelcontextprotocol.io).
+[The connections page](bindings/README.md) says what each is for.
+
+## Install
 
 ```sh
+git clone https://github.com/agentia-protocol/agentia.git
+cd agentia
 bun install
+```
+
+### Dependencies
+
+[Bun](https://bun.sh) 1.5.0, the version CI uses. The examples need no accounts and no keys, except
+`bun run room:gemini --pay`, which uses a paid model with your own key.
+
+## Usage
+
+Open the Ferry Landing, a small text world:
+
+```sh
 bun run landing
 ```
 
-Then, in another terminal, make the scripted visits and run the testing tool:
+Then, in another terminal, send a scripted visitor round it:
 
 ```sh
 bun run visit http://127.0.0.1:4100 websocket
 ```
 
+To write your own, start from [the smallest world](examples/smallest/world.ts) and
+[the smallest visitor](examples/smallest/visitor.ts). The visitor is one file, and imports nothing.
+
+### CLI
+
+The testing tool checks any world by its address, and names each rule that is broken:
+
 ```sh
 bun run conformance http://127.0.0.1:4100
 ```
 
-To let an AI app in, see [sending an AI model](guides/sending-an-ai.md).
+```text
+bun run conformance <address> [world] [--level basic|production] [--restart <command>]
+                    [--no-speech] [--patience <seconds>] [--json]
+```
 
-To walk round the 3D room yourself, put headphones on, run this, and open the page it names:
+| It exits with | When |
+|---|---|
+| `0` | Nothing it checked is broken |
+| `1` | A rule is broken |
+| `2` | The world can't be reached or described |
+
+**Only point it at a world you run, or have been asked to test.** [Its page](conformance/README.md) says what it does there,
+and what a pass does and doesn't mean.
+
+### Walk round a 3D room
+
+Put headphones on, run this, and open the page it names:
 
 ```sh
 bun run room:walk
 ```
 
-## Checking it
+## Trust, but verify
+
+Each promise is checked by a machine, on every push to `main` and every pull request.
+
+| Promise | How it is checked |
+|---|---|
+| **The schemas and the examples agree** | Every schema compiles. Every example matches its shape, and every counter-example is refused for the reason it gives: `bun run check` |
+| **The API description is valid** | `bun run lint` |
+| **HTTP and WebSocket carry the same visit** | The same scripted visits go over both, and are compared: `bun test` |
+| **The testing tool catches what it says it does** | It runs against hosts that break rules on purpose: `bun test` |
+| **Obeying a hostile world gets it nothing** | [The hostile set](conformance/hostile/README.md) uses a stand-in for a model that obeys everything it reads: `bun test` |
+| **The Production level can be met** | An example is held to it over HTTPS, restarts included: `bun run production` |
+| **Nothing breaks quietly** | A breaking change needs a new version number: `bun run breaking origin/main` |
+| **No known vulnerabilities in what we use** | `bun audit`, also every day |
+| **The code and the workflows are analysed** | [CodeQL](.github/workflows/codeql.yml), also every week, which reports what it finds and doesn't block a change. Also [actionlint and zizmor](.github/workflows/ci.yml) for the workflows |
+| **CI runs what was reviewed** | Every action is pinned to a commit, and gets the least permission it needs |
+| **This page keeps up** | Its commands, version numbers and links to headings are checked. It follows [Standard Readme](https://github.com/RichardLitt/standard-readme) too: `bun run readme` |
+
+What a machine can't check, such as whether a rule card is true, is marked **Review** in [the rules](spec/rules.md).
+
+## Repository layout
+
+| Path | What's in it |
+|---|---|
+| [`spec/`](spec/rules.md) | What the messages mean, [the Production level](spec/production.md), [the threat model](spec/threat-model.md), and [the messages](spec/schema) as JSON Schema |
+| [`bindings/`](bindings/README.md) | How the messages travel: [HTTP](bindings/http/README.md), [WebSocket](bindings/websocket/README.md), [WebRTC](bindings/webrtc/README.md), and [MCP](bindings/mcp/README.md) for AI apps |
+| [`modules/`](modules/README.md) | A page for each module |
+| [`vocab/`](vocab/README.md) | Shared words, with fallbacks |
+| [`guides/`](guides) | How to build a world or a visitor, and send an AI |
+| [`conformance/`](conformance/README.md) | The testing tool, and [the hostile set](conformance/hostile/README.md) |
+| [`src/`](src) | A host, a client and a runner for AI visitors, in TypeScript, for the examples and tests. Not a published library |
+| [`examples/`](examples) | [The Ferry Landing](examples/text-world/server.ts), the same landing [at the Production level](examples/production), [a world with bodies and senses](examples/senses/world.ts), [a live 3D room](examples/live-room/world.ts), and messages that must and must not be accepted |
+| [`plans/`](plans) | What is being designed, before it is decided |
+| [`scripts/`](scripts), [`test/`](test) | The checks |
+
+## Status
+
+This is `1.0.0-draft.9`. [The roadmap](ROADMAP.md) says what gets built, in order, and how we know each step is done.
+[The changelog](CHANGELOG.md) says what changed in each draft, and what broke.
+
+**Not here yet:** client libraries, adapters for other kinds of world, and an outside world that speaks v1.
+
+## API
+
+- **[The HTTP API](bindings/http/openapi.yaml)**, as OpenAPI, defines the protocol. [Its page](bindings/http/README.md)
+  explains the conventions.
+- **[The schemas](spec/schema)** define every message, whichever way it travels.
+- **[The MCP tools](bindings/mcp/tools.json)** are made from the schemas.
+
+## Maintainers
+
+[@josh-complex](https://github.com/josh-complex)
+
+## Contributing
+
+Questions, bug reports and pull requests are welcome. Ask in [an issue](https://github.com/agentia-protocol/agentia/issues).
+
+A change to the protocol starts with a visit that goes wrong without it. [CONTRIBUTING.md](CONTRIBUTING.md) says how to make
+one, and what it needs. Before you open a pull request, run the checks, and see what would break for somebody who built on an
+earlier version:
 
 ```sh
 bun run test
 ```
 
-This compiles every schema, checks every example and counter-example, checks the word lists and links,
-and lints the API. It asks whether any package has a known vulnerability. It makes the same scripted visits over HTTP and WebSocket and compares them. It also runs
-the testing tool against hosts that break each rule on purpose. Last, it opens the landing at the Production
-level, over HTTPS, and holds it to everything it promises, restarts included. That part alone is
-`bun run production`.
-
-To see what would break for somebody who built on an earlier version:
-
 ```sh
 bun run breaking origin/main
 ```
 
-## Licences
+## License
 
 Code is [Apache-2.0](LICENSE). The specification (`spec/`, `bindings/`, `modules/` and `vocab/`) is
-[CC BY 4.0](spec/LICENSE).
+[CC-BY-4.0](spec/LICENSE). © 2026 The Agentia contributors.

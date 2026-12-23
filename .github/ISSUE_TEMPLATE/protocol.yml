@@ -1,0 +1,24 @@
+name: Change the protocol
+description: Something a world or a visitor needs, and can't do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: visit
+    attributes:
+      label: A visit that goes wrong without it
+      description: What the visitor and the world do, and where it goes wrong.
+    validations:
+      required: true
+  - type: textarea
+    id: second
+    attributes:
+      label: A second kind of world that needs the same thing
+      description: The best argument there is. If a text adventure or a chat room has no use for it, it belongs in a module.
+  - type: textarea
+    id: change
+    attributes:
+      label: What you would change
+  - type: textarea
+    id: attack
+    attributes:
+      label: What somebody hostile could do with it
