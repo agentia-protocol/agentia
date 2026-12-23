@@ -18,6 +18,7 @@ export interface Arrival { me: Me; visit: Visit; scene: Scene }
 type Body = Record<string, unknown>;
 
 const ANSWERS: Record<string, string> = { getWorld: 'core#World', createVisit: 'core#VisitCreated', getVisit: 'core#Visit', endVisit: 'core#Recap', getRecap: 'core#Recap', getScene: 'core#Scene', createAction: 'core#Action', getAction: 'core#Action', stopAction: 'core#Action',
+  createLiveTicket: 'live#LiveTicket', createLiveSession: 'live#LiveSession',
   getHost: 'service#Host', getVisitRecord: 'service#VisitRecord', createInvitation: 'core#InvitationCreated', getInvitation: 'core#Invitation', revokeInvitation: 'core#Invitation', createInvitationKey: 'service#InvitationKeyCreated',
 };
 const LISTS: Record<string, string> = { listWorlds: 'core#WorldSummary', listEvents: 'core#Event', listVisits: 'core#Visit', listActions: 'core#Action', listInvitations: 'core#Invitation', listAuditRecords: 'service#AuditRecord' };
@@ -29,6 +30,8 @@ export class Tester {
   readonly unlisted = new Set<string>();
   slowest = { seconds: 0, operation: '' };
   answers = 0;
+  /** How to hang up each live connection. */
+  readonly lines = new Set<() => void>();
   readonly #invited: string[] = [];
   readonly #tokens = new Map<string, string>();
   readonly #here: Me[] = [];
@@ -111,7 +114,8 @@ export class Tester {
     const some = async (n: number) => { for (let i = 0; i < n; i++) { const s = await this.scene(a.me); const item = this.harmless(s)[i]; if (item) await this.act(a.me, { menuId: s.menu.id, item: item.number }); } };
     const talk = async (text: string) => { if (this.world.modules.speech && this.options.speak !== false) await this.act(a.me, { verb: 'say', arguments: { text } }); };
     await talk('Hello.'); await some(1);
-    const before = await this.events(a.me, a.scene.lastEventId); const halfway = await this.scene(a.me);
+    // the scene first: whatever happens between the two is then in both, and not lost
+    const halfway = await this.scene(a.me); const before = await this.events(a.me, a.scene.lastEventId);
     await some(3); await talk('What is there to do here?');
     // somebody else's coming and going is an event too
     const other = await this.arrive({ character: { name: 'Second checker' } }).catch(() => undefined);
@@ -158,8 +162,9 @@ export class Tester {
     }
     return got;
   }
-  /** Leaves everything it arrived in, and takes back every invitation. */
+  /** Hangs up, leaves everything it arrived in, and takes back every invitation. */
   async tidy() {
+    for (const end of this.lines) end(); this.lines.clear();
     if (this.#invited.length) { const token = await this.token(['invitations:write']).catch(() => undefined); for (const invitation of this.#invited.splice(0)) await this.http.call({ operation: 'revokeInvitation', world: this.world.id, invitation, credential: token }).catch(() => {}); }
     for (const me of this.#here.splice(0)) await this.http.call({ operation: 'endVisit', world: this.world.id, ...me }).catch(() => {}); }
 }

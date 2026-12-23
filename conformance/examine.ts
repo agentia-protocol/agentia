@@ -2,12 +2,13 @@
 import { discover, HttpConnection } from '../src/client.ts';
 import type { Service, World } from '../src/types.ts';
 import { checks as basic } from './checks.ts';
+import { checks as live } from './live.ts';
 import { checks as production } from './production.ts';
 import { rules, type Rule } from './rules.ts';
 import { Broken, Skip, Tester, type Options } from './tester.ts';
 
 export interface Result { rule: Rule; outcome: 'passed' | 'failed' | 'not_checked'; note?: string }
-export const checks = { ...basic, ...production };
+export const checks = { ...basic, ...live, ...production };
 export interface Report { world: World; level: Rule['level']; results: Result[]; review: Rule[]; unknownModules: string[] }
 
 /** Nothing else can be checked without this one. */

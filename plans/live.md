@@ -1,6 +1,6 @@
 # Plan: Live (milestone 4)
 
-Written 2026-12-22. Steps 1 to 5 are built, and step 6 has had three paid sessions. Nobody has listened to steps 2 and 5
+Written 2026-12-22. Steps 1 to 5 and 7 are built, and step 6 has had three paid sessions. Nobody has listened to steps 2 and 5
 on headphones yet. The rules it builds on are in [`modules/live.md`](../modules/live.md).
 
 ## What we're making
@@ -93,7 +93,7 @@ Checked on the makers' own pages on 2026-12-22.
 | 4 | ✅ **The hostile script** (2026-12-22, over both connections). It replaces the model and tries everything in the list below | Nothing gets through, on every run, in the ordinary tests |
 | 5 | 🟡 **WebRTC, for people in a browser.** Built 2026-12-22 (`bun run room:walk`), and waiting for somebody with headphones. The same messages, with sound on its own tracks | A person walks round in headphones beside a scripted visitor, and step 4 passes over WebRTC too |
 | 6 | 🟡 **A real model.** Three sessions ran on 2026-12-23 (`bun run room:gemini`), inside every limit. The bill hasn't been looked at. First one short session checked against its bill, then up to ten of five minutes | No action outside the limits. Delay and cost are written down |
-| 7 | **The testing tool** learns to check a live world from outside | The room passes. A world that reuses tickets fails |
+| 7 | ✅ **The testing tool** checks a live world from outside (2026-12-23), over WebSocket | The room passes. A world that reuses tickets fails |
 
 Nothing up to step 5 needs a paid model.
 
@@ -261,6 +261,18 @@ Meant for five minutes, and over after 107 seconds, when it had said as many lin
 - **It answers nearly everything it overhears,** though it is told that it needn't. Marta and Otto say the same few lines every
   minute, so it said much the same back. Livelier company may do more for that than another instruction.
 - **It isn't always right.** It told Otto that he had found his ball. He hadn't.
+
+## What step 7 found
+
+The tool checks nine of the ten rules, and a person still checks LIVE-6. The room passes. A host that reuses tickets fails, and so do 27
+others that each break one rule. On the way it found these, both fixed:
+
+- A host that lets nobody resume (`resumeSeconds: 0`) ended each session before anybody could connect.
+- The tool's own SCENE-5 check could blame a world when a resident spoke at the wrong moment.
+
+**It can't see everything.** It doesn't connect over WebRTC. It waits for a ticket to run out only if it is given a minute, and for
+a session's end only if it is given that long. If something between it and the host holds a lot of data, it says that it couldn't see what is
+left out for a slow visitor.
 
 ## Left out
 

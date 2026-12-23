@@ -18,7 +18,7 @@ bun run conformance <address> [world] [--level basic|production] [--restart <com
 
 It exits with 1 if a rule is broken, and with 2 if the world can't be reached or described.
 
-**Only point it at a world you run, or have been asked to test.** It makes up to 40 short visits, called
+**Only point it at a world you run, or have been asked to test.** It makes up to 60 short visits, called
 "Checker". It says about a dozen short things, and does a few things from the menu that the world itself calls
 harmless.
 
@@ -35,6 +35,17 @@ sent to `VISIT_ISSUER`, whatever issuer the host names. On top of what it does a
 
 `bun run production` does all of this to the example, on this machine.
 
+## Live sessions
+
+At a world with [`live`](../modules/live.md), it also starts about 20 live sessions over WebSocket, in about 30 more visits. In them it:
+
+- uses tickets and secrets twice, and tries somebody else's;
+- breaks its connection and comes back, and stops reading for 10 seconds;
+- **floods one session of its own**, with up to 10,000 small messages in 5 seconds.
+
+With `--patience 61` it also waits to see that a ticket runs out. It doesn't connect over WebRTC. A world that is only live
+that way is reported as not checked.
+
 ## What a pass means
 
 It passes what can be checked of that level from outside. The report also lists:
@@ -43,7 +54,7 @@ It passes what can be checked of that level from outside. The report also lists:
 - **Passed, but:** the part of a rule it couldn't see.
 - **For a person:** rules nobody can check from outside, such as whether the rule card is true.
 
-It checks `core`, `speech`, `intents`, `sight`, `hearing` and `body`. It says so when a world has a module it has no checks for.
+It checks `core`, `speech`, `intents`, `sight`, `hearing`, `body`, `positions` and `live`. It says so when a world has a module it has no checks for.
 
 ## How the tool is tested
 

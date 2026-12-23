@@ -2,9 +2,11 @@
 
 ## Unreleased
 
-The fourth, fifth and first half of the sixth step of [Live](plans/live.md): the hostile script, WebRTC for people in a browser,
-and a connection to a real model. Nothing breaks for anyone on draft 9.
+The fourth, fifth and seventh steps of [Live](plans/live.md), and half of the sixth: the hostile script, WebRTC for people in a
+browser, a connection to a real model, and checks for live worlds. Nothing breaks for anyone on draft 9.
 
+- **[The testing tool](conformance/README.md#live-sessions) checks live sessions**, over WebSocket: every LIVE rule but LIVE-6.
+- **The example host** gives a visitor its 30 seconds to connect even where sessions can't be resumed.
 - **[Gemini Live 1](src/gemini.ts) can visit live.** `bun run room:gemini --pretend` tries it for nothing, and `--pay` does it with
   your own key, under a cap. The real one has made three short visits, inside every limit.
 - **The Radio Room** allows 60 lines a visit, and its residents don't tell somebody the same thing twice in a minute.

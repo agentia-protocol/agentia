@@ -222,7 +222,7 @@ export class LiveSessions {
     const now = this.host.now(); for (const [visit, t] of this.#tickets) if (t.until <= now) this.#tickets.delete(visit);
     for (const s of [...this.#sessions.values()]) {
       const left = this.#ends(s) - now; if (left <= 0) { this.#end(s, 'time_limit', `That was ${minutes(this.limits.maxSeconds)}. Your visit goes on.`); continue; }
-      const { channel } = s; if (!channel) { if (now - s.lost > this.limits.resumeSeconds * 1000) this.#end(s, 'stopped', ''); continue; }
+      const { channel } = s; if (!channel) { if (now - s.lost > this.limits.resumeSeconds * 1000 && !(s.connect && s.connect.until > now)) this.#end(s, 'stopped', ''); continue; }
       if (!s.warned && left <= this.limits.warningSeconds * 1000) { s.warned = true; this.#say(channel, { type: 'warning', remainingSeconds: Math.ceil(left / 1000), text: 'The live session ends soon. Your visit goes on after it.' }); }
       // LIVE-7: whoever falls behind loses these first
       const behind = channel.waiting() > BEHIND; if (s.hearing) this.#hear(s, channel, now, behind);

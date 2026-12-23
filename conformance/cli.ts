@@ -20,7 +20,7 @@ try {
     const by = (o: string) => r.results.filter((x) => x.outcome === o); failed += by('failed').length; all.push(r);
     if (values.json) continue;
     console.log(`\n${r.world.name} (${w}), at the ${r.level === 'basic' ? 'Basic' : 'Production'} level\n`);
-    for (const x of r.results) console.log(`  ${{ passed: '✓', failed: '✗', not_checked: '–' }[x.outcome]} ${x.rule.id.padEnd(11)}${x.outcome === 'failed' ? `${x.note}\n${' '.repeat(15)}The rule: ${x.rule.text}` : x.outcome === 'not_checked' ? `Not checked: ${x.note}` : (x.note ? `Passed, but ${x.note}` : 'Passed')}`);
+    for (const x of r.results) console.log(`  ${{ passed: '✓', failed: '✗', not_checked: '–' }[x.outcome]} ${x.rule.id.padEnd(12)}${x.outcome === 'failed' ? `${x.note}\n${' '.repeat(16)}The rule: ${x.rule.text}` : x.outcome === 'not_checked' ? `Not checked: ${x.note}` : (x.note ? `Passed, but ${x.note}` : 'Passed')}`);
     for (const m of r.unknownModules) console.log(`  – ${m}: there are no checks for this module`);
     console.log(`\n  ${by('failed').length ? `Does not pass ${r.level === 'basic' ? 'Basic' : 'Production'}` : `Passes what was checked of ${r.level === 'basic' ? 'Basic' : 'Production'}`}: ${by('passed').length} passed, ${by('failed').length} failed, ${by('not_checked').length} not checked.`);
     console.log(`  A person has to check ${r.review.length} more: ${r.review.map((x) => x.id).join(', ')}.`);

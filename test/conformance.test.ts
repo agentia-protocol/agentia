@@ -1,7 +1,8 @@
 /** Tests the testing tool: it must catch a host that breaks each rule, and pass worlds that are odd and correct. */
 import { expect, test } from 'bun:test';
 import { examine } from '../conformance/examine.ts';
-import { checks } from '../conformance/checks.ts';
+import { checks as basic } from '../conformance/checks.ts';
+import { checks as live } from '../conformance/live.ts';
 import { rules } from '../conformance/rules.ts';
 import { HttpConnection } from '../src/client.ts';
 import type { Options } from '../conformance/tester.ts';
@@ -10,13 +11,14 @@ import { lampRoom } from '../examples/smallest/world.ts';
 import { radioRoom } from '../examples/live-room/world.ts';
 import { readingRoom } from '../examples/senses/world.ts';
 import { ferryLanding, nightLanding } from '../examples/text-world/game.ts';
-import { CallError, Host, problem, type Game } from '../src/host.ts';
+import { CallError, Host, problem, type Game, type HostOptions } from '../src/host.ts';
+import type { Channel, FromWorld, LiveSessions } from '../src/live.ts';
 import { serve, type Hosting } from '../src/http.ts';
 import type { Call, Perception, Reply } from '../src/types.ts';
 
 const INVITATION = 'inv_for_testing_only_0123456789';
 type Next = (c: Call) => Reply;
-interface Break { rule: string; how: string; night?: boolean; /** In the reading room, which has senses. */ library?: boolean; /** In the radio room, which has positions. */ radio?: boolean; world?: Partial<Game['world']>; options?: Options; call?: () => (c: Call, next: Next, id: string) => Reply; follow?: (real: Host) => Hosting['follow'] }
+interface Break { rule: string; how: string; night?: boolean; /** In the reading room, which has senses. */ library?: boolean; /** In the radio room, which has positions. */ radio?: boolean; world?: Partial<Game['world']>; options?: Options; call?: () => (c: Call, next: Next, id: string) => Reply; follow?: (real: Host) => Hosting['follow']; /** Changes the radio room's live sessions. */ live?: (real: LiveSessions) => Partial<LiveSessions>; host?: HostOptions }
 const no = (code: string, id: string) => problem(new CallError(code), id);
 /** Changes the body of a good answer. */
 const edit = (operations: string[], change: (body: any, c: Call) => void) => () => (c: Call, next: Next) => {
@@ -29,6 +31,12 @@ const without = (...keys: (keyof Call)[]) => (c: Call) => Object.fromEntries(Obj
 const sensed = (b: any, change: (p: Perception & Record<string, unknown>, of: any) => void) => { for (const x of [...(b.scene?.beings ?? b.beings ?? []), ...(b.items ?? [])]) change((x.perception ??= {}), x); };
 const lacks = (c: Call, ...modules: string[]) => modules.every((m) => !(c.body as any)?.modules?.[m]);
 
+/** Changes what a live visitor is sent, or keeps it back. */
+const says = (change: (m: FromWorld) => FromWorld | FromWorld[] | undefined) => (real: LiveSessions): Partial<LiveSessions> => ({ connect: (channel, first) => real.connect({ ...channel, send: (m) => { for (const x of [change(m) ?? []].flat()) channel.send(x); } }, first) });
+/** Changes what a live visitor sends, and what it is sent. */
+const hears = (change: (m: any) => any, back: (m: FromWorld) => FromWorld = (m) => m) => (real: LiveSessions): Partial<LiveSessions> => ({ connect: (channel, first) => { const to = (d: string | Uint8Array) => (typeof d === 'string' ? JSON.stringify(change(JSON.parse(d))) : d); const l = real.connect({ ...channel, send: (m) => channel.send(back(m)) }, to(first)); return l && { ...l, receive: (d) => l.receive(to(d)) }; } });
+/** Sends a megabyte a second beside the sound, so that whoever stops reading is soon behind, however much the connection holds. */
+const heavy = (channel: Channel, change: Partial<Channel>): Channel => { const to = { ...channel, ...change }; return { ...to, media: (kind, at, bytes) => { to.media(kind, at, bytes); if (kind === 'sound') to.media('picture', at, new Uint8Array(20_000)); } }; };
 const breaks: Break[] = [
   { rule: 'WORLD-1', how: 'leaves the world out of its list', call: edit(['listWorlds'], (b) => { b.items = []; }) },
   { rule: 'WORLD-2', how: "doesn't say who may arrive", call: edit(['getWorld'], (b) => { delete b.access; }) },
@@ -95,17 +103,47 @@ const breaks: Break[] = [
   { rule: 'POSITIONS-3', how: 'places somebody out of sight', library: true, world: undefined, call: edit(['getWorld', 'createVisit'], (b, c) => { if (b.modules) b.modules.positions = { version: '0.1' }; else if (!lacks(c, 'positions')) for (const x of b.scene.beings) x.placement = { position: [0, 0, 0] }; }) },
   { rule: 'POSITIONS-3', how: 'places somebody out of sight for a visitor without sight', library: true, call: edit(['getWorld', 'createVisit'], (b, c) => { if (b.modules) b.modules.positions = { version: '0.1' }; else if (lacks(c, 'sight') && !lacks(c, 'positions')) for (const x of b.scene.beings) x.placement = { position: [0, 0, 0] }; }) },
   { rule: 'POSITIONS-4', how: 'takes left for right', radio: true, call: edit(['createVisit'], (b) => { for (const x of [b.scene.self, ...b.scene.beings, ...b.scene.things]) if (x.placement) x.placement.position[0] *= -1; }) },
+  { rule: 'LIVE-1', how: 'takes a ticket twice', radio: true, call: () => { const first = new Map<string, string>(); return (c, next) => { if (c.operation !== 'createLiveSession' || !c.credential) return next(c); const again = first.has(c.credential); first.set(c.credential, c.visit!); return next(again ? { ...c, credential: next({ operation: 'createLiveTicket', world: c.world!, visit: c.visit!, live: c.visit! }).body.ticket } : c); }; } },
+  { rule: 'LIVE-1', how: "takes somebody else's ticket", radio: true, call: () => { const all = new Set<string>(); return (c, next) => { const r = next(c); if (c.operation === 'createLiveTicket' && r.status === 201) all.add(r.body.ticket); if (c.operation !== 'createLiveSession' || r.status !== 401 || !all.delete(c.credential!)) return r; return next({ ...c, credential: next({ operation: 'createLiveTicket', world: c.world!, visit: c.visit!, live: c.visit! }).body.ticket }); }; } },
+  { rule: 'LIVE-1', how: 'makes tickets that last an hour', radio: true, call: edit(['createLiveTicket'], (b) => { b.expiresAt = new Date(Date.now() + 3_600_000).toISOString(); }) },
+  { rule: 'LIVE-1', how: 'lets a connectToken in twice', radio: true, live: (real) => { const used = new Set<string>(); return { connect: (channel, first) => { const l = real.connect(channel, first); const k = String(first); if (l) used.add(k); else if (used.has(k)) channel.send({ type: 'connected', remainingSeconds: 900 }); return l ?? (used.has(k) ? { receive() {}, lost() {} } : undefined); } }; } },
+  { rule: 'LIVE-2', how: 'keeps the same resumeToken', radio: true, call: () => { const first = new Map<string, string>(); const now = new Map<string, string>(); return (c, next) => { const b = c.body as any; const r = next(c.operation === 'createLiveSession' && b.resumeToken && now.has(c.visit!) ? { ...c, body: { ...b, resumeToken: now.get(c.visit!) } } : c); if (c.operation !== 'createLiveSession' || r.status !== 201) return r; now.set(c.visit!, r.body.resumeToken); if (!first.has(c.visit!)) first.set(c.visit!, r.body.resumeToken); return { ...r, body: { ...r.body, resumeToken: first.get(c.visit!) } }; }; } },
+  { rule: 'LIVE-2', how: 'takes an old resumeToken', radio: true, call: () => { const now = new Map<string, string>(); return (c, next) => { const b = c.body as any; const r = next(c.operation === 'createLiveSession' && b.resumeToken && now.has(c.visit!) ? { ...c, body: { ...b, resumeToken: now.get(c.visit!) } } : c); if (c.operation === 'createLiveSession' && r.status === 201) now.set(c.visit!, r.body.resumeToken); return r; }; } },
+  { rule: 'LIVE-3', how: 'does a live action again over HTTP', radio: true, live: hears((m) => (m.type === 'action' ? { ...m, idempotencyKey: `live-${m.idempotencyKey}` } : m), (m) => ('idempotencyKey' in m && m.idempotencyKey ? { ...m, idempotencyKey: m.idempotencyKey.replace(/^live-/, '') } : m)) },
+  { rule: 'LIVE-3', how: 'says something else live', radio: true, live: says((m) => (m.type === 'action' && m.action.code === 'unsupported_action' ? { ...m, action: { ...m.action, code: 'not_permitted' } } : m)) },
+  { rule: 'LIVE-3', how: "doesn't count live actions", radio: true, ...(() => { let live = 0; return { live: hears((m) => { if (m.type === 'action') live++; return m; }), call: () => (c: Call, next: Next) => { const r = next(c); return r.rate ? { ...r, rate: { ...r.rate, remaining: r.rate.remaining + live } } : r; } }; })() },
+  { rule: 'LIVE-4', how: 'forgets what happened during a break', radio: true, live: hears((m) => { if (m.type !== 'connect') return m; const { lastEventId: _, ...rest } = m; return rest; }) },
+  { rule: 'LIVE-4', how: 'leaves one event out', radio: true, live: (real) => { let n = 0; return says((m) => (m.type === 'event' && ++n === 2 ? undefined : m))(real); } },
+  { rule: 'LIVE-4', how: 'sends events in twos, the later first', radio: true, live: (real) => { let held: FromWorld | undefined; return says((m) => { if (m.type !== 'event') return m; const was = held; held = was ? undefined : m; return was ? [m, was] : undefined; })(real); } },
+  { rule: 'LIVE-5', how: 'sends sound to everybody', radio: true, call: () => (c, next) => { if (c.operation !== 'createLiveSession') return next(c); const asked = (c.body as any).audioLayouts; const r = next(asked ? c : { ...c, body: { ...(c.body as object), audioLayouts: ['mono'] } }); if (r.status !== 201 || asked) return r; const { audioTracks: _, ...body } = r.body; return { ...r, body }; } },
+  { rule: 'LIVE-5', how: 'promises pictures to somebody without sight', radio: true, call: edit(['createLiveSession'], (b, c) => { const { video } = c.body as any; if (video) b.video = video; }) },
+  { rule: 'LIVE-5', how: 'sends a picture to somebody without sight', radio: true, live: says((m) => (m.type === 'problem' ? { type: 'still', jpeg: '/9j/' } : m)) },
+  { rule: 'LIVE-5', how: 'promises one ear two channels', radio: true, call: edit(['createLiveSession'], (b) => { for (const x of b.audioTracks ?? []) x.layout = 'binaural'; }) },
+  { rule: 'LIVE-5', how: 'sends one ear two channels', radio: true, live: (real) => ({ connect: (channel, first) => real.connect({ ...channel, media: (kind, at, bytes) => channel.media(kind, at, kind === 'sound' ? new Uint8Array(bytes.length * 2) : bytes) }, first) }) },
+  { rule: 'LIVE-7', how: 'leaves events out when somebody falls behind', radio: true, live: (real) => ({ connect: (channel, first) => real.connect(heavy(channel, { send: (m) => { if (m.type !== 'event' || channel.waiting() < 100_000) channel.send(m); } }), first) }) },
+  { rule: 'LIVE-7', how: 'ends the session of somebody who falls behind', radio: true, live: (real) => ({ connect: (channel, first) => real.connect(heavy(channel, { media: (kind, at, bytes) => { if (channel.waiting() > 100_000) { channel.send({ type: 'ended', reason: 'stopped', text: 'You are too slow.' }); channel.close(); } else channel.media(kind, at, bytes); } }), first) }) },
+  { rule: 'LIVE-8', how: 'shows nobody who listens', radio: true, call: edit(['getScene'], (b) => { for (const x of b.beings ?? []) delete x.listening; }) },
+  { rule: 'LIVE-8', how: 'passes a model off as a person', radio: true, call: edit(['getScene'], (b) => { for (const x of b.beings ?? []) if (x.listening) x.listening = { listener: 'person' }; }) },
+  { rule: 'LIVE-8', how: 'goes on showing somebody who stopped', radio: true, call: () => { const seen = new Map<string, object>(); return edit(['getScene'], (b) => { for (const x of b.beings ?? []) { if (x.listening) seen.set(x.id, x.listening); else if (seen.has(x.id)) x.listening = seen.get(x.id); } })(); } },
+  { rule: 'LIVE-9', how: 'starts the clock again after a break', radio: true, live: says((m) => (m.type === 'connected' ? { ...m, remainingSeconds: 900 } : m)) },
+  { rule: 'LIVE-9', how: 'goes on after the visit', radio: true, live: () => ({ over: () => {} }) },
+  { rule: 'LIVE-9', how: "doesn't say why it ended", radio: true, live: says((m) => (m.type === 'ended' ? undefined : m)) },
+  { rule: 'LIVE-9', how: 'goes on past its end', radio: true, call: edit(['createLiveSession'], (b) => { b.limits.maxSeconds = 2; }), live: says((m) => (m.type === 'connected' ? { ...m, remainingSeconds: 2 } : m)), options: { patienceSeconds: 2 } },
+  { rule: 'LIVE-10', how: 'takes any number of messages', radio: true, host: { live: { messagesPerSecond: 1e9 } } },
+  { rule: 'LIVE-10', how: 'ends everybody together', radio: true, live: (real) => { const all = new Set<Channel>(); return { connect: (channel, first) => { all.add(channel); return real.connect({ ...channel, send: (m) => { channel.send(m); if (m.type === 'ended' && m.reason === 'flooded') for (const c of all) c.close(); } }, first); } }; } },
   { rule: 'INTENTS-2', how: "doesn't stop", call: () => (c, next) => next(c.operation === 'stopAction' ? { ...c, operation: 'getAction' } : c) },
 ];
 
+const radio = (world: Partial<Game['world']> = {}) => { const r = radioRoom({ pace: 0.05 }); Object.assign(r.world, world); return r; };
 async function on<T>(b: Omit<Break, 'rule' | 'how'>, then: (url: string, world: string) => Promise<T>): Promise<T> {
-  const game = b.radio ? radioRoom({ pace: 0.05 }) : b.library ? readingRoom() : (b.night ? nightLanding : ferryLanding)({ pace: 0.05, ...(b.world ? { world: b.world } : {}) }); const real = new Host([game], { invitations: { [INVITATION]: 'Somebody' }, log: () => {} }); const call = b.call?.();
-  const s = serve({ service: real.service, tick: () => real.tick(), follow: b.follow?.(real) ?? real.follow.bind(real), call: (c, id = 'req_none') => (call ? { ...call(c, (x) => real.call(x, id), id), requestId: id } : real.call(c, id)) }, { tickMs: 10 });
+  const game = b.radio ? radio(b.world) : b.library ? readingRoom() : (b.night ? nightLanding : ferryLanding)({ pace: 0.05, ...(b.world ? { world: b.world } : {}) }); const real = new Host([game], { invitations: { [INVITATION]: 'Somebody' }, log: () => {}, ...b.host }); const call = b.call?.();
+  if (b.live) Object.assign(real.live!, b.live(Object.assign(Object.create(real.live!), { connect: real.live!.connect.bind(real.live!) })));
+  const s = serve({ service: real.service, ...(real.live ? { live: real.live } : {}), tick: () => real.tick(), follow: b.follow?.(real) ?? real.follow.bind(real), call: (c, id = 'req_none') => (call ? { ...call(c, (x) => real.call(x, id), id), requestId: id } : real.call(c, id)) }, { tickMs: 10 });
   try { return await then(s.url, game.world.id); } finally { await s.stop(); }
 }
 
 test('every rule the tool checks has a check, and a host that breaks it', () => {
-  const tool = rules.filter((r) => r.by === 'Tool' && r.level === 'basic').map((r) => r.id).sort();
+  const checks = { ...basic, ...live }; const tool = rules.filter((r) => r.by === 'Tool' && r.level === 'basic').map((r) => r.id).sort();
   expect(Object.keys(checks).sort()).toEqual(tool);
   expect([...new Set([...breaks.map((b) => b.rule), 'CONNECT-1'])].sort()).toEqual(tool);
 });
@@ -123,14 +161,14 @@ test('CONNECT-1: catches a host with no way in', async () => {
 
 const core = ferryLanding().world.modules.core!;
 const odd: [string, Omit<Break, 'rule' | 'how'>][] = [
-  ['the landing', {}], ['the landing at night', { night: true }], ['the reading room', { library: true }], ['the radio room', { radio: true }], ['a world by invitation', { world: { access: 'invitation' }, options: { invitation: INVITATION } }], ['a world with only core', { world: { modules: { core } } }],
+  ['the landing', {}], ['the landing at night', { night: true }], ['the reading room', { library: true }], ['the radio room', { radio: true }], ['the radio room, with live sessions of 6 seconds', { radio: true, host: { live: { maxSeconds: 6, warningSeconds: 1 } }, options: { patienceSeconds: 6 } }], ['the radio room, with room for one', { radio: true, world: { maxVisitors: 1 } }], ['the radio room, where sessions are not resumed', { radio: true, host: { live: { resumeSeconds: 0 } } }], ['a world by invitation', { world: { access: 'invitation' }, options: { invitation: INVITATION } }], ['a world with only core', { world: { modules: { core } } }],
   ['a world that takes no try', { world: { modules: { core, intents: { version: '0.2', kinds: ['look', 'keep'] } } } }], ['a world with room for one', { world: { maxVisitors: 1 } }], ['a world that ends idle visits in 2 seconds', { world: { idleTimeoutSeconds: 2 } }], ['a world with short visits', { world: { maxVisitSeconds: 30 } }],
   ['a world by invitation, from outside', { world: { access: 'invitation' } }], ['a world that is closed', { world: { open: false } }],
 ];
 for (const [name, b] of odd) test.concurrent(`finds nothing wrong with ${name}`, async () => {
   const { results } = await on(b, (url, w) => examine(url, w, b.options));
   expect(results.filter((r) => r.outcome === 'failed').map((r) => `${r.rule.id}: ${r.note}`)).toEqual([]);
-}, 60_000);
+}, 120_000);
 
 test('the reading room: what a visitor senses follows from the body it came with', async () => {
   const s = serve(new Host([readingRoom()]), { tickMs: 10 });

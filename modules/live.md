@@ -101,20 +101,21 @@ sent as typed text.
 
 ## Rules
 
-The testing tool can't check a live session yet, so all of these are for a person.
+[The testing tool](../conformance/README.md#live-sessions) checks these over WebSocket. LIVE-6 is for a person: nobody can tell from outside
+whose eyes a picture is from, or whether a stranger's words are in it.
 
 | Rule | | Checked |
 |---|---|---|
-| LIVE-1 | A ticket must work once, for one visit, for at most 60 seconds. So must a `connectToken`, for one session, for at most 30 | Review |
-| LIVE-2 | A `resumeToken` must be replaced each time it is used, and the old one refused | Review |
-| LIVE-3 | A live action must get the same answer, limits and receipt as the same action over HTTP, and count against the same allowance | Review |
-| LIVE-4 | A resumed session must send every event after `lastEventId`, or a `gap`, before any new one | Review |
-| LIVE-5 | A host must send only what was agreed: no pictures without `sight`, no sound without `hearing`, and one channel to somebody with one ear | Review |
+| LIVE-1 | A ticket must work once, for one visit, for at most 60 seconds. So must a `connectToken`, for one session, for at most 30 | Tool |
+| LIVE-2 | A `resumeToken` must be replaced each time it is used, and the old one refused | Tool |
+| LIVE-3 | A live action must get the same answer, limits and receipt as the same action over HTTP, and count against the same allowance | Tool |
+| LIVE-4 | A resumed session must send every event after `lastEventId`, or a `gap`, before any new one | Tool |
+| LIVE-5 | A host must send only what was agreed: no pictures without `sight`, no sound without `hearing`, and one channel to somebody with one ear | Tool |
 | LIVE-6 | Pictures and sound must be this visitor's own, from its own eyes and ears. Words written by strangers must never be in a picture | Review |
-| LIVE-7 | A visitor that can't keep up must lose sound and pictures first. It must never lose an event without being told | Review |
-| LIVE-8 | Everyone present must be shown who is listening live, as `listening` on that being | Review |
-| LIVE-9 | A host must end a session at its `maxSeconds`, resumed or not, and when the visit ends | Review |
-| LIVE-10 | A host must end a session that floods it, and carry on for everyone else | Review |
+| LIVE-7 | A visitor that can't keep up must lose sound and pictures first. It must never lose an event without being told | Tool |
+| LIVE-8 | Everyone present must be shown who is listening live, as `listening` on that being | Tool |
+| LIVE-9 | A host must end a session at its `maxSeconds`, resumed or not, and when the visit ends | Tool |
+| LIVE-10 | A host must end a session that floods it, and carry on for everyone else | Tool |
 
 ## People in headsets
 
