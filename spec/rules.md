@@ -2,7 +2,7 @@
 
 What the messages in [`schema/`](schema) mean, and what each side can count on. Every rule has a number, so a
 test, an error report or an argument can point at it. **Checked** says who can check it: the
-[testing tool](../conformance/README.md), from outside, or a person **reviewing** the host or the visitor.
+[testing tool](../packages/conformance/README.md), from outside, or a person **reviewing** the host or the visitor.
 
 ## Words
 

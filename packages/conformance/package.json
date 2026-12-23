@@ -1,0 +1,17 @@
+{
+  "name": "visit-conformance",
+  "version": "0.0.0",
+  "description": "The testing tool, and the hostile set",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    "./*": "./*.ts"
+  },
+  "dependencies": {
+    "jose": "6.3.1",
+    "werift": "0.29.4",
+    "yaml": "^2.9.1",
+    "visit": "workspace:*"
+  }
+}

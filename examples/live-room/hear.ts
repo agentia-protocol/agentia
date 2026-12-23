@@ -5,8 +5,8 @@
  */
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { Host } from '../../src/host.ts';
-import type { Point } from '../../src/types.ts';
+import { Host } from 'visit/host';
+import type { Point } from 'visit/types';
 import { TALK } from './room.ts';
 import { BLOCK, earsOf, Mixer, RATE, wav, type Layout, type Listener } from './sound.ts';
 import { voice } from './voices.ts';

@@ -1,15 +1,15 @@
 /** Live sessions: what gets in, what gets out, and what happens when a connection breaks. No model, and mostly no waiting. */
 import { afterAll, describe, expect, test } from 'bun:test';
-import { discover, HttpConnection } from '../src/client.ts';
+import { discover, HttpConnection } from 'visit/client';
 import { tour } from '../examples/live-room/visitor.ts';
 import { readingRoom } from '../examples/senses/world.ts';
 import { radioRoom } from '../examples/live-room/world.ts';
-import { Host, type HostOptions } from '../src/host.ts';
-import { serve } from '../src/http.ts';
-import { LiveVisit } from '../src/live-client.ts';
-import { BLOCK, pack, RATE, Thinner, unpack, type FromWorld, type LiveSession, type Media } from '../src/live.ts';
-import { faults } from '../src/schemas.ts';
-import type { Body, Event, Reply, Scene, Visit } from '../src/types.ts';
+import { Host, type HostOptions } from 'visit/host';
+import { serve } from 'visit/http';
+import { LiveVisit } from 'visit/live-client';
+import { BLOCK, pack, RATE, Thinner, unpack, type FromWorld, type LiveSession, type Media } from 'visit/live';
+import { faults } from 'visit/schemas';
+import type { Body, Event, Reply, Scene, Visit } from 'visit/types';
 
 const TWO: Body = { heightMeters: 1.7, anchors: { 'ear.l': { position: [0.09, 1.6, 0] }, 'ear.r': { position: [-0.09, 1.6, 0] } } }; const ONE: Body = { heightMeters: 1.7, anchors: { 'ear.1': { position: [0, 1.6, 0] } } };
 const PERSON = { transport: 'websocket', listening: { listener: 'person' } }; const ALL = { ...PERSON, video: { framesPerSecond: 1, size: { width: 160, height: 90 } }, audioLayouts: ['binaural'], controls: ['target'] };

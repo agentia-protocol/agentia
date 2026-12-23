@@ -1,9 +1,9 @@
 /** The checks for live sessions, over WebSocket. LIVE-6 is for a person: nobody can tell from outside whose eyes a picture is from. */
 import { connect as plain, type Socket } from 'node:net';
 import { connect as secure } from 'node:tls';
-import { faults } from '../src/schemas.ts';
-import { unpack, type FromWorld, type LiveSession, type LiveSessionRequest, type Media } from '../src/live.ts';
-import type { Event, Reply } from '../src/types.ts';
+import { faults } from 'visit/schemas';
+import { unpack, type FromWorld, type LiveSession, type LiveSessionRequest, type Media } from 'visit/live';
+import type { Event, Reply } from 'visit/types';
 import type { Check } from './checks.ts';
 import { letters, longKey, say, Skip, type Arrival, type Me, type Tester } from './tester.ts';
 

@@ -1,6 +1,6 @@
 /** The checks for the `home` module. The tool is the world's home while it looks, so it can sign what no real home would. */
 import { exportJWK, generateKeyPair, SignJWT, type CryptoKey } from 'jose';
-import type { Reply, World } from '../src/types.ts';
+import type { Reply, World } from 'visit/types';
 import type { Check } from './checks.ts';
 import { longKey, say, type Tester } from './tester.ts';
 

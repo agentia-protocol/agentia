@@ -3,8 +3,8 @@
  * It opens the room on this computer, serves the page beside it, and sends in a scripted visitor for company.
  */
 import { join } from 'node:path';
-import { Host } from '../../src/host.ts';
-import { serve } from '../../src/http.ts';
+import { Host } from 'visit/host';
+import { serve } from 'visit/http';
 import { tour } from './visitor.ts';
 import { radioRoom } from './world.ts';
 

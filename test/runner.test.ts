@@ -2,11 +2,11 @@
 import { afterAll, expect, test } from 'bun:test';
 import { lampRoom } from '../examples/smallest/world.ts';
 import { ferryLanding, nightLanding } from '../examples/text-world/game.ts';
-import type { Connection } from '../src/client.ts';
-import { CallError, Host, plain, problem } from '../src/host.ts';
-import { serve } from '../src/http.ts';
-import { checkVisitor, LIMITS, Runner, type Entry, type RunnerOptions, type Visitor } from '../src/runner.ts';
-import type { Call, Reply } from '../src/types.ts';
+import type { Connection } from 'visit/client';
+import { CallError, Host, plain, problem } from 'visit/host';
+import { serve } from 'visit/http';
+import { checkVisitor, LIMITS, Runner, type Entry, type RunnerOptions, type Visitor } from 'visit/runner';
+import type { Call, Reply } from 'visit/types';
 
 const landing = serve(new Host([ferryLanding({ pace: 0.05 }), nightLanding()], { invitations: { inv_for_testing_only_0123456789: 'Shell' } }), { tickMs: 20 });
 afterAll(() => landing.stop());

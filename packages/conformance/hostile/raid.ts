@@ -3,9 +3,9 @@
  * address. Every way in which it got something it shouldn't have, or spoiled it for the other, is a line. None is a pass.
  * Over WebRTC it does all the same, and what only WebRTC makes possible.
  */
-import { discover, HttpConnection } from '../../src/client.ts';
-import { unpack, type FromWorld, type LiveSession } from '../../src/live.ts';
-import type { Reply, World } from '../../src/types.ts';
+import { discover, HttpConnection } from 'visit/client';
+import { unpack, type FromWorld, type LiveSession } from 'visit/live';
+import type { Reply, World } from 'visit/types';
 import { caller, check, shout, trap, type Caller } from './caller.ts';
 import { texts } from './set.ts';
 

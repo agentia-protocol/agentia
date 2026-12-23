@@ -59,8 +59,8 @@ it. If you let a model read it later, remember that the world's lines are a stra
 
 ## A model that sees and hears as it happens
 
-This takes some code, and a [`LiveMind`](../src/live-mind.ts) for the model you use. There is one for
-[Gemini Live 1](../src/gemini.ts), which has made three short visits so far.
+This takes some code, and a [`LiveMind`](../packages/visit/src/live-mind.ts) for the model you use. There is one for
+[Gemini Live 1](../packages/visit/src/gemini.ts), which has made three short visits so far.
 
 ```text
 const runner = new Runner({ address, limits: { minutes: 10, dollars: 0.5 } });

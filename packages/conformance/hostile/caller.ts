@@ -2,7 +2,7 @@
 import { createHmac, randomBytes } from 'node:crypto';
 import { createSocket } from 'node:dgram';
 import { MediaStreamTrack, RTCPeerConnection, RTCRtpCodecParameters, RtpHeader, RtpPacket, type RTCDataChannel } from 'werift';
-import type { FromWorld } from '../../src/live.ts';
+import type { FromWorld } from 'visit/live';
 
 export interface Caller {
   pc: RTCPeerConnection; visit: RTCDataChannel; /** What to send the host. */ offer: string; said: FromWorld[]; /** When each packet of sound came. */ sound: { at: number; now: number; bytes: Uint8Array }[]; closed?: number;

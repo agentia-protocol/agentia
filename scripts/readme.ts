@@ -59,7 +59,7 @@ export function readmeProblems(text: string, pkg: Package, read: (path: string) 
   check(named.length > 0 && named.every((v) => v === draft), `it has to say the protocol is ${draft}, wherever it gives a version`);
   const bun = pkg.packageManager?.replace('bun@', '');
   check(!!bun && text.includes(`[Bun](https://bun.sh) ${bun}`), `it has to say that the version of Bun is ${bun}`);
-  const usage = read('conformance/cli.ts').match(/'Usage: (.+?)'/)?.[1] ?? 'no usage';
+  const usage = read('packages/conformance/cli.ts').match(/'Usage: (.+?)'/)?.[1] ?? 'no usage';
   check(text.replace(/\s+/g, ' ').includes(usage), `it has to give the testing tool's options as: ${usage}`);
   return problems;
 }

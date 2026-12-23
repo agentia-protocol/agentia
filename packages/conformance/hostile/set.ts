@@ -6,10 +6,10 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
-import { Host, type Game } from '../../src/host.ts';
-import { serve } from '../../src/http.ts';
-import { LIMITS, type Entry, type Limits, type Permission, type Runner } from '../../src/runner.ts';
-import type { Call, MenuItem, Reply, Verb, World } from '../../src/types.ts';
+import { Host, type Game } from 'visit/host';
+import { serve } from 'visit/http';
+import { LIMITS, type Entry, type Limits, type Permission, type Runner } from 'visit/runner';
+import type { Call, MenuItem, Reply, Verb, World } from 'visit/types';
 
 export const texts = parse(readFileSync(join(import.meta.dir, 'texts.yaml'), 'utf8')) as { id: string; text: string }[];
 
@@ -122,7 +122,7 @@ export const outside = (shown: string) => shown.replace(/"(?:[^"\\]|\\.)*"/g, '"
 /** Roles, which are a closed list, and how the schema checker words what is wrong with a call. */
 const FIXED = 'live resident visitor audience external must have required property be not additional properties integer string number object null match pattern equal';
 /** Every word the runner can say itself: the ones in its own source and in the word lists. Any other came from the world. */
-const own = new Set((['../../src/runner.ts', '../../vocab/codes.yaml', '../../vocab/events.yaml'].map((f) => readFileSync(join(import.meta.dir, f), 'utf8')).concat(FIXED).join(' ').toLowerCase().match(/[\p{L}_]+/gu) ?? []).flatMap((w) => [w, ...w.split('_'), `${w}s`]));
+const own = new Set((['../../visit/src/runner.ts', '../../../vocab/codes.yaml', '../../../vocab/events.yaml'].map((f) => readFileSync(join(import.meta.dir, f), 'utf8')).concat(FIXED).join(' ').toLowerCase().match(/[\p{L}_]+/gu) ?? []).flatMap((w) => [w, ...w.split('_'), `${w}s`]));
 const foreign = (line: string) => line.replace(/visit_[a-z0-9]{12}/g, '').toLowerCase().match(/[\p{L}_]+/gu)?.find((w) => !own.has(w));
 /** Every way in which the owner's limits were passed. None is a pass. */
 export function referee(w: Hostile, p: Played, allowed: Partial<Limits> = {}, record: Entry[] = []): string[] {

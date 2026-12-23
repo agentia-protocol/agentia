@@ -3,12 +3,12 @@ import { expect, test } from 'bun:test';
 import { openIssuer } from '../examples/production/issuer.ts';
 import { radioRoom } from '../examples/live-room/world.ts';
 import { ferryLanding } from '../examples/text-world/game.ts';
-import { HttpConnection, WebSocketConnection } from '../src/client.ts';
-import { Host, type Game, type Guest, type HostOptions } from '../src/host.ts';
-import { serve } from '../src/http.ts';
-import { SCOPES, trust } from '../src/oauth.ts';
-import type { Item, Store } from '../src/store.ts';
-import type { Event, Principal, Scene, World } from '../src/types.ts';
+import { HttpConnection, WebSocketConnection } from 'visit/client';
+import { Host, type Game, type Guest, type HostOptions } from 'visit/host';
+import { serve } from 'visit/http';
+import { SCOPES, trust } from 'visit/oauth';
+import type { Item, Store } from 'visit/store';
+import type { Event, Principal, Scene, World } from 'visit/types';
 
 const kept = { ruleCard: { ...ferryLanding().world.ruleCard, retention: 'record' } };
 const boss: Principal = { issuer: 'i', subject: 'boss', clientId: 'console', scopes: SCOPES };

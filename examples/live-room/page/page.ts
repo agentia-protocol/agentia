@@ -1,6 +1,6 @@
 /** The Radio Room in a browser: look round, walk to things, talk, and hear the room from where you stand. */
-import type { FromWorld } from '../../../src/live.ts';
-import type { Event, Scene } from '../../../src/types.ts';
+import type { FromWorld } from 'visit/live';
+import type { Event, Scene } from 'visit/types';
 import { Drawn } from './drawn.ts';
 import { Person } from './visit.ts';
 

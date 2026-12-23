@@ -5,12 +5,12 @@ menu of what can be done, and a way out.
 
 ## The quick way
 
-The host in [`src/host.ts`](../src/host.ts) takes care of visits, menus, retries, events and errors. You write
+The host in [`src/host.ts`](../packages/visit/src/host.ts) takes care of visits, menus, retries, events and errors. You write
 the game. This is all of [one room with one lamp](../examples/smallest/world.ts):
 
 ```ts
-import { Host, type Game } from '../../src/host.ts';
-import { serve } from '../../src/http.ts';
+import { Host, type Game } from 'visit/host';
+import { serve } from 'visit/http';
 
 let lit = false;
 const SAFE = { destructiveHint: false, openWorldHint: false };

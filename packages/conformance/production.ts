@@ -1,8 +1,8 @@
 /** The checks for the Production level. */
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { isDeepStrictEqual } from 'node:util';
-import { operations } from '../src/schemas.ts';
-import type { AuditRecord, Reply } from '../src/types.ts';
+import { operations } from 'visit/schemas';
+import type { AuditRecord, Reply } from 'visit/types';
 import type { Check } from './checks.ts';
 import { letters, longKey, NoToken, say, type Me, type Tester } from './tester.ts';
 

@@ -1,5 +1,5 @@
 /** Makes the scripted visits and prints them: bun run visit [address] [http|websocket] */
-import { discover, HttpConnection, WebSocketConnection } from '../../src/client.ts';
+import { discover, HttpConnection, WebSocketConnection } from 'visit/client';
 import { record, visits } from './visits.ts';
 
 const [root = 'http://127.0.0.1:4100', kind = 'http'] = process.argv.slice(2);

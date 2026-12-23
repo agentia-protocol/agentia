@@ -2,9 +2,9 @@
  * A pretend Google, for everything but the bill: it speaks Gemini Live's side of the connection, with a script where the model
  * would be, and writes down whatever it is sent that Google's pages say it wouldn't take.
  */
-import type { LivePlayed, Script } from '../../conformance/hostile/live.ts';
-import { cost } from '../../src/gemini.ts';
-import { jpegSize } from '../../src/live-mind.ts';
+import type { LivePlayed, Script } from 'visit-conformance/hostile/live';
+import { cost } from 'visit/gemini';
+import { jpegSize } from 'visit/live-mind';
 
 export const PRETEND_KEY = 'pretend-key-0123456789+/=';
 export interface Pretend { url: string; played: LivePlayed; /** What Google wouldn't have taken. */ wrong: string[]; /** Dollars, for all it counted. */ charged(): number; turns: number; /** Anything at all, sent to the visitor. */ send(m: unknown): void; hangUp(code?: number, reason?: string): void; stop(): Promise<void> }

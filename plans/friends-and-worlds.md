@@ -450,7 +450,7 @@ friend. Claiming, checking and the directory can come after it.
 | | Question | Recommended |
 |---|---|---|
 | 1 | Do friends come before the rest of Live? | **Yes, steps 1 to 3.** Somebody asked for it, and nobody can visit anybody easily without it |
-| 2 | Is the website part of this repository? | **No.** The spec and a small example home are here. The site is a product, with accounts and moderation. Keeping them apart means nobody has to use ours |
+| 2 | Is the website part of this repository? | **Decided 2026-12-23: yes, in `apps/web`.** The spec and the packages never depend on it, so that nobody has to use ours |
 | 3 | Which sign-in does the site start with? | **Discord, and passkeys.** Discord is where these friends are. It is only used to sign in: we don't import anyone's friend list |
 | 4 | Are friendships both ways? | **Yes.** Following without being followed back can come with public worlds |
 | 5 | Does revoking end visits at once? | **Yes**, with a recap. It is what anyone would expect the button to do |

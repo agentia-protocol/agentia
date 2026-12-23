@@ -3,7 +3,7 @@
 For companies, and for big public worlds. It is everything in [the rules](rules.md), and everything here. A
 visitor can't tell the difference in how a visit goes: the messages are the same.
 
-A host says what it promises at `GET /host`, and the [testing tool](../conformance/README.md) holds it to that.
+A host says what it promises at `GET /host`, and the [testing tool](../packages/conformance/README.md) holds it to that.
 Each host picks its own numbers. What it can't do is keep them to itself.
 
 ## Reliability

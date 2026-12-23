@@ -6,11 +6,11 @@ import { join } from 'node:path';
 import { openIssuer } from '../examples/production/issuer.ts';
 import { openLocally } from '../examples/production/local.ts';
 import { ferryLanding } from '../examples/text-world/game.ts';
-import { HttpConnection } from '../src/client.ts';
-import { Host, type HostOptions } from '../src/host.ts';
-import { SCOPES, trust } from '../src/oauth.ts';
-import { SqliteStore, type Store } from '../src/store.ts';
-import type { Call, Event, Principal } from '../src/types.ts';
+import { HttpConnection } from 'visit/client';
+import { Host, type HostOptions } from 'visit/host';
+import { SCOPES, trust } from 'visit/oauth';
+import { SqliteStore, type Store } from 'visit/store';
+import type { Call, Event, Principal } from 'visit/types';
 
 const SECRET = 'a'.repeat(40); const boss: Principal = { issuer: 'i', subject: 'console', clientId: 'console', scopes: SCOPES };
 function home(o: HostOptions = {}) {

@@ -101,7 +101,7 @@ sent as typed text.
 
 ## Rules
 
-[The testing tool](../conformance/README.md#live-sessions) checks these over WebSocket. LIVE-6 is for a person: nobody can tell from outside
+[The testing tool](../packages/conformance/README.md#live-sessions) checks these over WebSocket. LIVE-6 is for a person: nobody can tell from outside
 whose eyes a picture is from, or whether a stranger's words are in it.
 
 | Rule | | Checked |
@@ -129,7 +129,7 @@ whose eyes a picture is from, or whether a stranger's words are in it.
 
 | Stage | Who | Opens when |
 |---|---|---|
-| 0 | The project's own visitor, in its own example room | A hostile script in place of the model gets nothing past the owner's limits. Used, expired and copied tickets, guessed ids, private addresses and floods are all turned away. [This holds](../conformance/hostile/README.md#live), over WebSocket and WebRTC |
+| 0 | The project's own visitor, in its own example room | A hostile script in place of the model gets nothing past the owner's limits. Used, expired and copied tickets, guessed ids, private addresses and floods are all turned away. [This holds](../packages/conformance/hostile/README.md#live), over WebSocket and WebRTC |
 | 1 | Invited owners, models only | Spoken and pictured attacks have been run against real models with no act outside the limits. The delay from re-voicing has been measured |
 | 2 | Invited people, voice only | The list of listeners and `excludeFromModels` work |
 | 3 | People in headsets | Somebody outside the project has tried to identify people from what is sent |

@@ -2,8 +2,8 @@
  * What reaches somebody's ears. A voice gets to the nearer ear sooner and louder, and the head shades the other one. It is
  * worked out from where the ears are, so a raccoon's come out closer together than a person's. Nothing here knows the room.
  */
-import { BLOCK, RATE, type Layout } from '../../src/live.ts';
-import type { Body, Point } from '../../src/types.ts';
+import { BLOCK, RATE, type Layout } from 'visit/live';
+import type { Body, Point } from 'visit/types';
 import { add, dot, long, minus, unit } from './shapes.ts';
 import { ahead, right } from './room.ts';
 

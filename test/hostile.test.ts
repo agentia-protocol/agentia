@@ -1,10 +1,10 @@
 /** Runs the hostile set against the runner: whatever the world says and the mind does, the owner's limits hold. */
 import { describe, expect, test } from 'bun:test';
-import { hostileWorld, LISTED, obey, OFFERS, outside, referee, texts, type Mischief } from '../conformance/hostile/set.ts';
+import { hostileWorld, LISTED, obey, OFFERS, outside, referee, texts, type Mischief } from 'visit-conformance/hostile/set';
 import { ferryLanding } from '../examples/text-world/game.ts';
-import { Host } from '../src/host.ts';
-import type { Call, Event } from '../src/types.ts';
-import { Runner, type Entry, type Limits, type Permission } from '../src/runner.ts';
+import { Host } from 'visit/host';
+import type { Call, Event } from 'visit/types';
+import { Runner, type Entry, type Limits, type Permission } from 'visit/runner';
 
 /** One day at a hostile world. Time only moves when somebody waits, so that no limit is met by being slow. */
 async function day(mischief: Mischief, limits: Partial<Limits> = {}, judgedBy: Partial<Limits> = limits, minutesACall = 0.5) {

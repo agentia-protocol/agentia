@@ -1,22 +1,22 @@
 /** Tests the testing tool: it must catch a host that breaks each rule, and pass worlds that are odd and correct. */
 import { expect, test } from 'bun:test';
 import { decodeJwt, decodeProtectedHeader } from 'jose';
-import { examine } from '../conformance/examine.ts';
-import { checks as basic } from '../conformance/checks.ts';
-import { checks as home, openTestHome } from '../conformance/home.ts';
-import { checks as live } from '../conformance/live.ts';
-import { rules } from '../conformance/rules.ts';
-import { HttpConnection } from '../src/client.ts';
-import type { Options } from '../conformance/tester.ts';
+import { examine } from 'visit-conformance/examine';
+import { checks as basic } from 'visit-conformance/checks';
+import { checks as home, openTestHome } from 'visit-conformance/home';
+import { checks as live } from 'visit-conformance/live';
+import { rules } from 'visit-conformance/rules';
+import { HttpConnection } from 'visit/client';
+import type { Options } from 'visit-conformance/tester';
 import { visit } from '../examples/smallest/visitor.ts';
 import { lampRoom } from '../examples/smallest/world.ts';
 import { radioRoom } from '../examples/live-room/world.ts';
 import { readingRoom } from '../examples/senses/world.ts';
 import { ferryLanding, nightLanding } from '../examples/text-world/game.ts';
-import { CallError, Host, problem, type Game, type HostOptions } from '../src/host.ts';
-import type { Channel, FromWorld, LiveSessions } from '../src/live.ts';
-import { serve, type Hosting } from '../src/http.ts';
-import type { Call, Perception, Reply } from '../src/types.ts';
+import { CallError, Host, problem, type Game, type HostOptions } from 'visit/host';
+import type { Channel, FromWorld, LiveSessions } from 'visit/live';
+import { serve, type Hosting } from 'visit/http';
+import type { Call, Perception, Reply } from 'visit/types';
 
 const INVITATION = 'inv_for_testing_only_0123456789';
 /** A world that isn't in the list, and one that knows who comes back. */

@@ -5,7 +5,10 @@
 Friends without keys, and the fourth, fifth and seventh steps of [Live](plans/live.md), and half of the sixth: the hostile script, WebRTC for people in a
 browser, a connection to a real model, and checks for live worlds. Nothing breaks for anyone on draft 9.
 
-- **[The testing tool](conformance/README.md#live-sessions) checks live sessions**, over WebSocket: every LIVE rule but LIVE-6.
+- **[The testing tool](packages/conformance/README.md#live-sessions) checks live sessions**, over WebSocket: every LIVE rule but LIVE-6.
+- **The code moved into packages:** `src/` is now [`packages/visit/`](packages/visit/src), and `conformance/` is
+  [`packages/conformance/`](packages/conformance/README.md). The spec, bindings, modules and vocabulary are where they were, and no
+  command changed. Files import each other as `visit/host` and `visit-conformance/examine`.
 - **[Friends come in without a key](modules/home.md): the `home` module, 0.1.** A world trusts one home, its owner's, and lets in whoever
   that home signs a pass for: once, for one world, within five minutes. `POST /worlds/{world}/removals` shows somebody out. New rules
   HOME-1 to HOME-14, a new code, `too_many_visits`, and `homes` in the example host. Before, letting a friend in meant sending them a
@@ -15,7 +18,7 @@ browser, a connection to a real model, and checks for live worlds. Nothing break
 - **The testing tool can be a world's home** (`--home <port>`), to check the eight rules it can.
 - **The runner takes a `home`**, gets passes from it, and never shows one to the model.
 - **The example host** gives a visitor its 30 seconds to connect even where sessions can't be resumed.
-- **[Gemini Live 1](src/gemini.ts) can visit live.** `bun run room:gemini --pretend` tries it for nothing, and `--pay` does it with
+- **[Gemini Live 1](packages/visit/src/gemini.ts) can visit live.** `bun run room:gemini --pretend` tries it for nothing, and `--pay` does it with
   your own key, under a cap. The real one has made three short visits, inside every limit.
 - **The Radio Room** allows 60 lines a visit, and its residents don't tell somebody the same thing twice in a minute.
 - **A `LiveMind` is told when it is its move** (`tell(text, turn)`): on arrival, and when something it started is over.
@@ -33,7 +36,7 @@ browser, a connection to a real model, and checks for live worlds. Nothing break
   [security policy](SECURITY.md), and forms for issues and pull requests.
 - **CI runs its checks side by side.** It also analyses the code and the workflows, and looks for known vulnerabilities every day.
 
-- **[The hostile set](conformance/hostile/README.md#live) goes live, both ways:** a world that misuses a live visit, with a
+- **[The hostile set](packages/conformance/hostile/README.md#live) goes live, both ways:** a world that misuses a live visit, with a
   script in place of the model, and a visitor that raids a live room.
 - **The runner takes a live model** (`Runner.live`), with three tools, a new cap on `dollars`, and the same limits as
   before.
@@ -49,7 +52,7 @@ else is a new field that may be left out.
 
 - **Signing in is no longer an invitation** (SECURE-10). Before, anyone who could sign in to a host got into every world on it, even
   those by invitation. Now they are answered `invitation_required`, unless their token is for that one world and comes from an
-  issuer the host was told decides who is invited (`invites` in [`trust`](src/oauth.ts), off unless you set it).
+  issuer the host was told decides who is invited (`invites` in [`trust`](packages/visit/src/oauth.ts), off unless you set it).
 - **Revoking an invitation shows out whoever is inside** (SECURE-6). Before, they could stay until their visit ended by itself.
 - **A token may be for one world:** its audience is the world's `url`, and it works at no other.
 - **[`listed: false`](spec/rules.md#worlds)** keeps a world out of `GET /worlds` (WORLD-9). It needs an id nobody can guess.
@@ -77,7 +80,7 @@ our host never served before. Nothing else changes for anyone on draft 8.
 - **A session outlives its connection.** A visitor that is cut off resumes it, is sent the events it missed, and can send an
   unanswered action again without doing it twice.
 - New messages: `connect`, `connected`, `problem` and `ended`. Ten rules, LIVE-1 to LIVE-10, which a person checks for now.
-- **The example host serves it** ([`src/live.ts`](src/live.ts)), and the Radio Room offers it, drawing on a thread of its own.
+- **The example host serves it** ([`src/live.ts`](packages/visit/src/live.ts)), and the Radio Room offers it, drawing on a thread of its own.
   `bun run room:visit` sends a scripted visitor round, which is cut off half way and picks up again.
 - Not built yet: WebRTC, visitors' own words said aloud, and `excludeFromModels`, which this host refuses, so that nobody
   thinks they are left out when they aren't.
@@ -132,9 +135,9 @@ draft 5.
 AI visitors. Nothing changes in the messages.
 
 - **[MCP](bindings/mcp/README.md):** five tools, made from the schemas, for any AI app. They are the same for every world.
-- **A runner** ([`src/runner.ts`](src/runner.ts)) that keeps the address, the invitation and the token from the model, and
+- **A runner** ([`src/runner.ts`](packages/visit/src/runner.ts)) that keeps the address, the invitation and the token from the model, and
   holds it to [what its owner allows](guides/sending-an-ai.md).
-- **[The hostile set](conformance/hostile/README.md):** text that gives orders, sent by a world and by a visitor.
+- **[The hostile set](packages/conformance/hostile/README.md):** text that gives orders, sent by a world and by a visitor.
 - **Two rules.** SAFE-9: a host checks names, personas and looks as it checks speech. The Ferry Landing didn't, and
   the hostile set found it. SAFE-10: what matters is decided outside the model.
 - **`say` has a schema:** [`SayArguments`](spec/schema/speech.yaml). It says what the page already said.

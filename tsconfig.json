@@ -3,5 +3,5 @@
     "target": "ESNext", "module": "ESNext", "moduleResolution": "bundler", "lib": ["ESNext", "DOM", "DOM.Iterable"], "types": ["bun"],
     "strict": true, "noEmit": true, "noUnusedLocals": true, "allowImportingTsExtensions": true, "skipLibCheck": true
   },
-  "include": ["src", "examples", "conformance", "scripts", "test"]
+  "include": ["packages", "examples", "scripts", "test"]
 }

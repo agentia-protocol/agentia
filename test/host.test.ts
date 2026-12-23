@@ -1,8 +1,8 @@
 /** What the testing tool can't see from outside: time passing, and what a host does when things go wrong. */
 import { expect, test } from 'bun:test';
 import { ferryLanding } from '../examples/text-world/game.ts';
-import { Host, type Game, type HostOptions } from '../src/host.ts';
-import type { Event, World } from '../src/types.ts';
+import { Host, type Game, type HostOptions } from 'visit/host';
+import type { Event, World } from 'visit/types';
 
 function open(o: HostOptions = {}, world: Partial<World> = {}, change: (g: Game) => Game = (g) => g) {
   let now = Date.parse('2026-12-22T09:00:00Z'); const host = new Host([change(ferryLanding({ world }))], { now: () => now, ...o });

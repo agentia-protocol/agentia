@@ -3,8 +3,8 @@ import { describe, expect, test } from 'bun:test';
 import { draw, jpeg } from '../examples/live-room/picture.ts';
 import { canStand, FIXED, figure, headingTo, placed, resident, RESIDENTS, THINGS, turned, way, wayTo, type Spot } from '../examples/live-room/room.ts';
 import { radioRoom } from '../examples/live-room/world.ts';
-import { Host } from '../src/host.ts';
-import type { Body, Scene, Visit } from '../src/types.ts';
+import { Host } from 'visit/host';
+import type { Body, Scene, Visit } from 'visit/types';
 
 /** A host whose time moves only when it is told to. */
 function open() {

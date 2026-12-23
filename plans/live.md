@@ -162,7 +162,7 @@ connected in about a fifth of a second. The packets were dummies, so no real sou
 
 ## What step 4 found
 
-The [hostile set](../conformance/hostile/README.md#live) now has a live half, and the runner takes a live model. Nothing gets
+The [hostile set](../packages/conformance/hostile/README.md#live) now has a live half, and the runner takes a live model. Nothing gets
 through on any run. On the way it found these, all fixed:
 
 - One address could hold open any number of connections that never said who they were. Now it is 20.
@@ -179,7 +179,7 @@ the other, and a broken connection is back in about as long. Step 4's raid passe
 WebRTC makes possible.
 
 - **`opusscript` writes sound to the wrong place in memory.** With several people in a room, one person's sound landed in
-  another's encoder, and in the end it crashed. The codec in it is sound, so [`src/opus.ts`](../src/opus.ts) calls that
+  another's encoder, and in the end it crashed. The codec in it is sound, so [`src/opus.ts`](../packages/visit/src/opus.ts) calls that
   directly, and gives each visitor a memory of its own. Checks for known vulnerabilities don't show this.
 - **A first message could be lost.** The library reports a channel a moment before it can be used. A message that can't be
   sent now ends the connection, so the visitor finds out and resumes.
@@ -190,7 +190,7 @@ WebRTC makes possible.
 
 ## What step 6 has ready
 
-[`src/gemini.ts`](../src/gemini.ts) connects Gemini Live 1 to the runner, and `bun run room:gemini` sends it to the room.
+[`src/gemini.ts`](../packages/visit/src/gemini.ts) connects Gemini Live 1 to the runner, and `bun run room:gemini` sends it to the room.
 
 - **Nothing is spent by accident.** It needs `--pay` and a key in `GEMINI_API_KEY`. One session may cost $1.50 and all of them $15,
   written down before each starts, so that a crash counts as the most it could have cost.

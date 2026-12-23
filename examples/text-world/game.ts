@@ -2,8 +2,8 @@
  * The Ferry Landing: a small text adventure. Three places, a ferrykeeper, a cat and a bell. There is no
  * AI model in it, and nothing here knows how a visitor is connected.
  */
-import { plain, type Attempt, type Game, type GameScene, type Guest, type Offer, type Outcome, type Stage } from '../../src/host.ts';
-import type { Being, Thing, VerbAction } from '../../src/types.ts';
+import { plain, type Attempt, type Game, type GameScene, type Guest, type Offer, type Outcome, type Stage } from 'visit/host';
+import type { Being, Thing, VerbAction } from 'visit/types';
 
 type Place = 'landing' | 'boathouse' | 'light';
 const PLACES: Record<Place, { name: string; to: Place[]; about: string }> = {

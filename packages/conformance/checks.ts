@@ -1,8 +1,8 @@
 /** One check for each rule the tool can check. Each returns nothing, or a note about what it couldn't cover. */
 import { isDeepStrictEqual } from 'node:util';
-import { discover, type Connection } from '../src/client.ts';
-import { faults, vocabulary } from '../src/schemas.ts';
-import type { Modules, Perception, Placement, Point, Reply, Scene } from '../src/types.ts';
+import { discover, type Connection } from 'visit/client';
+import { faults, vocabulary } from 'visit/schemas';
+import type { Modules, Perception, Placement, Point, Reply, Scene } from 'visit/types';
 import { first, longKey, moduleOf, say, type Arrival, type Tester } from './tester.ts';
 
 export type Check = (t: Tester) => Promise<string | void>;

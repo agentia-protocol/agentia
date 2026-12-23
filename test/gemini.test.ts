@@ -3,17 +3,17 @@ import { describe, expect, test } from 'bun:test';
 import { mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { hostileLiveWorld, obeyLive, refereeLive, type LiveMischief, type Script } from '../conformance/hostile/live.ts';
-import { INVITATION, texts, type Hostile } from '../conformance/hostile/set.ts';
+import { hostileLiveWorld, obeyLive, refereeLive, type LiveMischief, type Script } from 'visit-conformance/hostile/live';
+import { INVITATION, texts, type Hostile } from 'visit-conformance/hostile/set';
 import { ALL, delays, judge, Ledger, session, stroll } from '../examples/live-room/gemini.ts';
 import { pretend, PRETEND_KEY, type PretendOptions } from '../examples/live-room/pretend.ts';
 import { radioRoom } from '../examples/live-room/world.ts';
-import { cost, gemini, GOOGLE, most, PRICES, type GeminiOptions, type Note } from '../src/gemini.ts';
-import { Host } from '../src/host.ts';
-import { serve } from '../src/http.ts';
-import type { LiveMindEvents } from '../src/live-mind.ts';
-import { Runner, type Entry, type Limits } from '../src/runner.ts';
-import { liveTools } from '../src/tools.ts';
+import { cost, gemini, GOOGLE, most, PRICES, type GeminiOptions, type Note } from 'visit/gemini';
+import { Host } from 'visit/host';
+import { serve } from 'visit/http';
+import type { LiveMindEvents } from 'visit/live-mind';
+import { Runner, type Entry, type Limits } from 'visit/runner';
+import { liveTools } from 'visit/tools';
 
 interface Options extends PretendOptions { limits?: Partial<Limits>; mischief?: LiveMischief; script?: (w: Hostile) => Script; gemini?: Partial<GeminiOptions> }
 async function visit({ limits = {}, mischief = {}, script = (w) => obeyLive(w, [w.invitation]), gemini: more = {}, ...o }: Options = {}) {

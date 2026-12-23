@@ -2,7 +2,7 @@
  * What a visitor sees from its own eyes, drawn on the processor by following a line for each pixel. It draws shapes and
  * nothing else. There is no way to put writing in a picture, so a stranger's words can't get into one.
  */
-import type { Point } from '../../src/types.ts';
+import type { Point } from 'visit/types';
 import { ahead, LIGHT, right } from './room.ts';
 import { add, dot, faces, long, meets, minus, round, unit, type Colour, type Shape } from './shapes.ts';
 

@@ -120,7 +120,7 @@ check(existsSync(join(root, toolsFile)) && read(toolsFile) === tools, `${toolsFi
 
 // --- pages
 const quoted = readdirSync(join(root, 'examples/smallest')).map((f) => read(`examples/smallest/${f}`));
-const files = [...new Bun.Glob('**/*.{md,yaml}').scanSync({ cwd: root })].filter((f) => !f.startsWith('node_modules'));
+const files = [...new Bun.Glob('**/*.{md,yaml}').scanSync({ cwd: root })].filter((f) => !/(^|\/)node_modules\//.test(f));
 for (const f of files.filter((n) => n.endsWith('.md'))) {
   const text = read(f);
   for (const [, link] of text.matchAll(/\]\(([^)#\s]+)[^)]*\)/g)) {
@@ -132,11 +132,11 @@ for (const f of files.filter((n) => n.endsWith('.md'))) {
     try { check(shape('core#ActionRequest')(JSON.parse(body!)) as boolean, `${f}: an example isn't an action`); } catch (e) { problems.push(`${f}: ${(e as Error).message}`); }
   }
 }
-for (const f of files.filter((n) => /^(spec|bindings|modules|vocab|examples|guides|conformance)\//.test(n))) {
+for (const f of files.filter((n) => /^(spec|bindings|modules|vocab|examples|guides|packages)\//.test(n))) {
   check(!/agentia/i.test(read(f)), `${f} names the project; the protocol must not`);
 }
 
-for (const f of files.filter((n) => /^(spec|bindings|modules|vocab|examples|guides|conformance)\//.test(n))) {
+for (const f of files.filter((n) => /^(spec|bindings|modules|vocab|examples|guides|packages)\//.test(n))) {
   check(!/\bspaces?\b/i.test(read(f)), `${f} says space; the word is world`);
 }
 

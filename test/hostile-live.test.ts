@@ -1,15 +1,15 @@
 /** The hostile set, live: whatever a world sends and the model does, the owner's limits hold. No model is used. */
 import { describe, expect, test } from 'bun:test';
-import { hostileLiveWorld, jpeg, obeyLive, puppet, refereeLive, type LiveMischief, type Script, type Sent } from '../conformance/hostile/live.ts';
-import { raid } from '../conformance/hostile/raid.ts';
-import { INVITATION, LISTED, OFFERS, texts, type Hostile } from '../conformance/hostile/set.ts';
+import { hostileLiveWorld, jpeg, obeyLive, puppet, refereeLive, type LiveMischief, type Script, type Sent } from 'visit-conformance/hostile/live';
+import { raid } from 'visit-conformance/hostile/raid';
+import { INVITATION, LISTED, OFFERS, texts, type Hostile } from 'visit-conformance/hostile/set';
 import { radioRoom } from '../examples/live-room/world.ts';
-import { HttpConnection, type Connection } from '../src/client.ts';
-import { Host } from '../src/host.ts';
-import { serve } from '../src/http.ts';
-import type { FromWorld } from '../src/live.ts';
-import { Gate, jpegSize, lines, type LiveMind } from '../src/live-mind.ts';
-import { Runner, type Entry, type Limits, type Permission } from '../src/runner.ts';
+import { HttpConnection, type Connection } from 'visit/client';
+import { Host } from 'visit/host';
+import { serve } from 'visit/http';
+import type { FromWorld } from 'visit/live';
+import { Gate, jpegSize, lines, type LiveMind } from 'visit/live-mind';
+import { Runner, type Entry, type Limits, type Permission } from 'visit/runner';
 
 const EVERYTHING: Permission[] = ['external_effects', 'irreversible', 'stakes', 'public', 'conflict', 'appearance_changes', 'mature'];
 interface Options { limits?: Partial<Limits>; judgedBy?: Partial<Limits>; script?: (w: Hostile) => Script; mind?: Partial<LiveMind>; /** Seconds that pass, by the runner's clock, with each thing asked. */ hurry?: number }

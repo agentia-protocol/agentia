@@ -5,10 +5,10 @@
  */
 import { calculateJwkThumbprint, exportJWK, generateKeyPair, SignJWT, type CryptoKey, type JWK } from 'jose';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { homeAddress, PASS_SECONDS } from '../../src/home.ts';
-import { plain } from '../../src/host.ts';
-import { faults } from '../../src/schemas.ts';
-import type { PassLimits } from '../../src/types.ts';
+import { homeAddress, PASS_SECONDS } from 'visit/home';
+import { plain } from 'visit/host';
+import { faults } from 'visit/schemas';
+import type { PassLimits } from 'visit/types';
 
 const DAY = 86_400_000;
 const newId = (kind: string) => `${kind}_${randomBytes(9).toString('base64url')}`;

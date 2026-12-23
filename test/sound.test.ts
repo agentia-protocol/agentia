@@ -5,8 +5,8 @@ import { BLOCK, earsOf, Mixer, RATE, unwav, wav, type Clip, type Layout, type Li
 import { ANSWERS, headingTo, RESIDENTS, TALK, turned } from '../examples/live-room/room.ts';
 import { radio, recording, voice } from '../examples/live-room/voices.ts';
 import { radioRoom } from '../examples/live-room/world.ts';
-import { Host } from '../src/host.ts';
-import type { Body, Point, Scene, Visit } from '../src/types.ts';
+import { Host } from 'visit/host';
+import type { Body, Point, Scene, Visit } from 'visit/types';
 
 const ears = (apart: number, up = 1.6): Body => ({ heightMeters: up / 0.92, anchors: { 'ear.l': { position: [apart / 2, up, 0] }, 'ear.r': { position: [-apart / 2, up, 0] } } });
 const PERSON = ears(0.18); const RACCOON = ears(0.08, 0.3); const ONE: Body = { heightMeters: 1.7, anchors: { 'ear.1': { position: [0, 1.6, 0] } } };

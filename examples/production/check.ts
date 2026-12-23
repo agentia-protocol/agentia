@@ -2,7 +2,7 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { examine } from '../../conformance/examine.ts';
+import { examine } from 'visit-conformance/examine';
 import { openLocally } from './local.ts';
 
 if (!process.env.TLS_CERT_FILE) {

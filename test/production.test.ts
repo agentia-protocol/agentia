@@ -4,17 +4,17 @@ import { decodeJwt } from 'jose';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { examine } from '../conformance/examine.ts';
-import { checks } from '../conformance/production.ts';
-import { rules } from '../conformance/rules.ts';
-import type { Options } from '../conformance/tester.ts';
+import { examine } from 'visit-conformance/examine';
+import { checks } from 'visit-conformance/production';
+import { rules } from 'visit-conformance/rules';
+import type { Options } from 'visit-conformance/tester';
 import { openIssuer } from '../examples/production/issuer.ts';
 import { ferryLanding } from '../examples/text-world/game.ts';
-import { CallError, Host, problem, type Game, type HostOptions } from '../src/host.ts';
-import { serve, type Hosting, type ServeOptions } from '../src/http.ts';
-import { SCOPES, trust, type Authorizer } from '../src/oauth.ts';
-import { SqliteStore } from '../src/store.ts';
-import type { Call, Reply, Service, World } from '../src/types.ts';
+import { CallError, Host, problem, type Game, type HostOptions } from 'visit/host';
+import { serve, type Hosting, type ServeOptions } from 'visit/http';
+import { SCOPES, trust, type Authorizer } from 'visit/oauth';
+import { SqliteStore } from 'visit/store';
+import type { Call, Reply, Service, World } from 'visit/types';
 
 type Next = (c: Call) => Reply;
 interface Setup {

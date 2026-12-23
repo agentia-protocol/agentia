@@ -2,9 +2,9 @@
 import { expect, test } from 'bun:test';
 import { ferryLanding, nightLanding } from '../examples/text-world/game.ts';
 import { record, visits } from '../examples/visitor/visits.ts';
-import { discover, HttpConnection, WebSocketConnection } from '../src/client.ts';
-import { Host } from '../src/host.ts';
-import { serve } from '../src/http.ts';
+import { discover, HttpConnection, WebSocketConnection } from 'visit/client';
+import { Host } from 'visit/host';
+import { serve } from 'visit/http';
 
 async function both(name: string) {
   return Promise.all((['http', 'websocket'] as const).map(async (kind) => {

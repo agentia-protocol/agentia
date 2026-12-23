@@ -10,8 +10,8 @@ import { appendFileSync, readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { parseArgs } from 'node:util';
 import { parse } from 'yaml';
-import { mcp } from '../../src/mcp.ts';
-import { checkVisitor, Runner } from '../../src/runner.ts';
+import { mcp } from 'visit/mcp';
+import { checkVisitor, Runner } from 'visit/runner';
 
 // standard output is for the protocol alone
 const stop = (why: string): never => { console.error(why); process.exit(2); };

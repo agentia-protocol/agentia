@@ -1,5 +1,5 @@
 /** Boxes, balls and rods, and where a line meets them. Metres, +Y up, as in modules/positions.md. */
-import type { Point } from '../../src/types.ts';
+import type { Point } from 'visit/types';
 
 export type Colour = [r: number, g: number, b: number];
 type Form =

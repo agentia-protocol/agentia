@@ -1,7 +1,7 @@
 /** A room drawn from above, for the `sight`, `hearing` and `body` modules: what a visitor gets depends on where they face and on the body they came with. */
-import { Host, type BodyFit, type Game, type Guest, type Stage } from '../../src/host.ts';
-import { serve } from '../../src/http.ts';
-import type { Being, Body, Perception, Thing } from '../../src/types.ts';
+import { Host, type BodyFit, type Game, type Guest, type Stage } from 'visit/host';
+import { serve } from 'visit/http';
+import type { Being, Body, Perception, Thing } from 'visit/types';
 
 const SAFE = { destructiveHint: false, openWorldHint: false }; const READ = { ...SAFE, readOnlyHint: true };
 type Point = [x: number, z: number];

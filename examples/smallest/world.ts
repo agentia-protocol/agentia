@@ -1,5 +1,5 @@
-import { Host, type Game } from '../../src/host.ts';
-import { serve } from '../../src/http.ts';
+import { Host, type Game } from 'visit/host';
+import { serve } from 'visit/http';
 
 let lit = false;
 const SAFE = { destructiveHint: false, openWorldHint: false };

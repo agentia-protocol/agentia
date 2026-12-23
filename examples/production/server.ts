@@ -3,10 +3,10 @@
  * from the environment. For HTTPS, set
  * TLS_CERT_FILE and TLS_KEY_FILE, or put something that does it in front, and its address in PUBLIC_URL.
  */
-import { Host } from '../../src/host.ts';
-import { serve } from '../../src/http.ts';
-import { trust } from '../../src/oauth.ts';
-import { SqliteStore } from '../../src/store.ts';
+import { Host } from 'visit/host';
+import { serve } from 'visit/http';
+import { trust } from 'visit/oauth';
+import { SqliteStore } from 'visit/store';
 import { ferryLanding, nightLanding } from '../text-world/game.ts';
 
 const need = (name: string) => process.env[name] ?? (() => { throw new Error(`${name} isn't set`); })();

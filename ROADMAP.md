@@ -52,7 +52,7 @@ with no AI model.
 - **[What any connection must provide](bindings/README.md)**, and WebSocket with the same messages as HTTP.
 - **Speech, finished** (from C11): a sign that somebody is thinking about an answer.
 - **Two rules** (from C11): a visitor travels light (SAFE-6), and residents hold no secrets (SAFE-7).
-- **[Numbered rules](spec/rules.md)**, and **[the testing tool](conformance/README.md)** at Basic.
+- **[Numbered rules](spec/rules.md)**, and **[the testing tool](packages/conformance/README.md)** at Basic.
 - **Two guides:** [your first world](guides/your-first-world.md), and
   [your first visitor](guides/your-first-visitor.md).
 
@@ -95,9 +95,9 @@ maker trips over is fixed in the spec, not explained in a message.
 
 - ✅ **[The MCP version](bindings/mcp/README.md)**, made from the same messages. Tools that never change. The
   first plan had one for each line on a menu, which would have let a world write in the model's tool list.
-- ✅ **[A runner](src/runner.ts)** that keeps secrets from the model, and holds it to
+- ✅ **[A runner](packages/visit/src/runner.ts)** that keeps secrets from the model, and holds it to
   [what its owner allows](guides/sending-an-ai.md).
-- ✅ **[The hostile set](conformance/hostile/README.md)** (from C11): attacks in speech, names, menus and
+- ✅ **[The hostile set](packages/conformance/hostile/README.md)** (from C11): attacks in speech, names, menus and
   descriptions, in both directions, played by a script. Eighteen of the runner's
   protections were taken out, one at a time, and a test failed each time.
 - ✅ **The menu is a set of quick picks, not the limit** (Josh, 2026-12-22). A model also sees what is there and what each

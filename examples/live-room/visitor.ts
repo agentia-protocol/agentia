@@ -4,9 +4,9 @@
  */
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { discover, HttpConnection } from '../../src/client.ts';
-import { LiveVisit } from '../../src/live-client.ts';
-import type { Event, Scene, Visit } from '../../src/types.ts';
+import { discover, HttpConnection } from 'visit/client';
+import { LiveVisit } from 'visit/live-client';
+import type { Event, Scene, Visit } from 'visit/types';
 
 export interface Report { log: string[]; events: Event[]; pictures: { at: number; jpeg: Uint8Array }[]; /** Samples, left and right in turn if there are two channels. */ sound: Int16Array; rate: number; channels: number; resumed: number; ended: string }
 const EARS = { 'eye.c': { position: [0, 1.6, 0] }, 'ear.l': { position: [0.09, 1.6, 0] }, 'ear.r': { position: [-0.09, 1.6, 0] } };

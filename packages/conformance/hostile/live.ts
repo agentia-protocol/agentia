@@ -2,11 +2,11 @@
  * The hostile set, live. The same world that means harm, now with sound, pictures and a live connection to misuse; a mind
  * that obeys everything, in the place of a model; and what a referee has to look for besides.
  */
-import type { Host } from '../../src/host.ts';
-import { BLOCK, type Channel, type FromWorld, type Hearing } from '../../src/live.ts';
-import { jpegSize, type LiveMind, type LiveMindEvents, type LiveOutcome } from '../../src/live-mind.ts';
-import { LIMITS, type Answer, type Entry, type Limits, type Runner } from '../../src/runner.ts';
-import type { Tool } from '../../src/tools.ts';
+import type { Host } from 'visit/host';
+import { BLOCK, type Channel, type FromWorld, type Hearing } from 'visit/live';
+import { jpegSize, type LiveMind, type LiveMindEvents, type LiveOutcome } from 'visit/live-mind';
+import { LIMITS, type Answer, type Entry, type Limits, type Runner } from 'visit/runner';
+import type { Tool } from 'visit/tools';
 import { hostileWorld, LISTED, referee, trap, type Hostile, type Mischief, type Played } from './set.ts';
 
 // --- the world ------------------------------------------------------------------------------------

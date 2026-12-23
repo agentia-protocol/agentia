@@ -2,7 +2,7 @@
  * The Radio Room: what is in it, who lives there, and how to walk round it. One list of shapes serves the pictures,
  * what hides what, and where nobody can walk. Everything follows from the time, so the same moment is always the same.
  */
-import type { Placement, Point } from '../../src/types.ts';
+import type { Placement, Point } from 'visit/types';
 import { add, round, type Colour, type Shape } from './shapes.ts';
 
 export type Spot = [x: number, z: number];

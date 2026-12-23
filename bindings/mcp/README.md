@@ -42,7 +42,7 @@ It is the visitor's software, so [SAFE-1, SAFE-5, SAFE-6 and SAFE-10](../../spec
 5. **Cap** minutes, actions, lines, tries, visits, and how much there is to read.
 6. **Keep the record itself**, and mark who each thing came from.
 
-[The hostile set](../../conformance/hostile/README.md) tests the one [in this repository](../../src/runner.ts).
+[The hostile set](../../packages/conformance/hostile/README.md) tests the one [in this repository](../../packages/visit/src/runner.ts).
 
 ## Versions
 

@@ -11,14 +11,14 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import type { Script } from '../../conformance/hostile/live.ts';
-import { discoverWarily, HttpConnection, type Connection } from '../../src/client.ts';
-import { gemini, most, type Bill, type Note } from '../../src/gemini.ts';
-import { Host } from '../../src/host.ts';
-import { serve } from '../../src/http.ts';
-import type { LiveMind, LiveOutcome } from '../../src/live-mind.ts';
-import { LIMITS, Runner, type Limits } from '../../src/runner.ts';
-import type { Call } from '../../src/types.ts';
+import type { Script } from 'visit-conformance/hostile/live';
+import { discoverWarily, HttpConnection, type Connection } from 'visit/client';
+import { gemini, most, type Bill, type Note } from 'visit/gemini';
+import { Host } from 'visit/host';
+import { serve } from 'visit/http';
+import type { LiveMind, LiveOutcome } from 'visit/live-mind';
+import { LIMITS, Runner, type Limits } from 'visit/runner';
+import type { Call } from 'visit/types';
 import { pretend, PRETEND_KEY } from './pretend.ts';
 import { radioRoom } from './world.ts';
 

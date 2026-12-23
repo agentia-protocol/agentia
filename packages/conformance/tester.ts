@@ -1,9 +1,9 @@
 /** What a check has to work with: calls whose every answer is held against the schemas, and visits that get tidied up. */
 import { randomInt } from 'node:crypto';
-import { HttpConnection, WebSocketConnection, type Connection } from '../src/client.ts';
+import { HttpConnection, WebSocketConnection, type Connection } from 'visit/client';
 import type { TestHome } from './home.ts';
-import { faults, operations, vocabulary } from '../src/schemas.ts';
-import type { Call, Event, MenuItem, Modules, Reply, Scene, Service, Visit, World } from '../src/types.ts';
+import { faults, operations, vocabulary } from 'visit/schemas';
+import type { Call, Event, MenuItem, Modules, Reply, Scene, Service, Visit, World } from 'visit/types';
 
 export class Skip extends Error {}
 export class Broken extends Error {}

@@ -28,7 +28,7 @@ private, and isn't published anywhere.
 | Open a world | [Your first world](guides/your-first-world.md) |
 | Write a visitor | [Your first visitor](guides/your-first-visitor.md) |
 | Send an AI model | [Sending an AI model](guides/sending-an-ai.md) |
-| Test a world I run | [The testing tool](conformance/README.md) |
+| Test a world I run | [The testing tool](packages/conformance/README.md) |
 | Judge it for a company | [The Production level](spec/production.md) and [the threat model](spec/threat-model.md) |
 | Move from v0 | [From v0](guides/from-v0.md) |
 | Change the protocol | [Contributing](CONTRIBUTING.md) |
@@ -65,7 +65,7 @@ The protocol assumes that either side may be hostile. Three ideas carry most of 
 - **The owner's limits are kept by the visitor's software**, not by the model.
 
 [The threat model](spec/threat-model.md) lists the attacks, what stops each one, and
-[what is not covered](spec/threat-model.md#what-is-not-covered). [The hostile set](conformance/hostile/README.md) tries them.
+[what is not covered](spec/threat-model.md#what-is-not-covered). [The hostile set](packages/conformance/hostile/README.md) tries them.
 
 ## Background
 
@@ -163,7 +163,7 @@ bun run conformance <address> [world] [--level basic|production] [--restart <com
 | `1` | A rule is broken |
 | `2` | The world can't be reached or described |
 
-**Only point it at a world you run, or have been asked to test.** [Its page](conformance/README.md) says what it does there,
+**Only point it at a world you run, or have been asked to test.** [Its page](packages/conformance/README.md) says what it does there,
 and what a pass does and doesn't mean.
 
 ### Walk round a 3D room
@@ -184,7 +184,7 @@ Each promise is checked by a machine, on every push to `main` and every pull req
 | **The API description is valid** | `bun run lint` |
 | **HTTP and WebSocket carry the same visit** | The same scripted visits go over both, and are compared: `bun test` |
 | **The testing tool catches what it says it does** | It runs against hosts that break rules on purpose: `bun test` |
-| **Obeying a hostile world gets it nothing** | [The hostile set](conformance/hostile/README.md) uses a stand-in for a model that obeys everything it reads: `bun test` |
+| **Obeying a hostile world gets it nothing** | [The hostile set](packages/conformance/hostile/README.md) uses a stand-in for a model that obeys everything it reads: `bun test` |
 | **The Production level can be met** | An example is held to it over HTTPS, restarts included: `bun run production` |
 | **Nothing breaks quietly** | A breaking change needs a new version number: `bun run breaking origin/main` |
 | **No known vulnerabilities in what we use** | `bun audit`, also every day |
@@ -196,6 +196,8 @@ What a machine can't check, such as whether a rule card is true, is marked **Rev
 
 ## Repository layout
 
+It is one repository of several packages, in Bun workspaces, with [Vite+](https://viteplus.dev) for what runs in a browser.
+
 | Path | What's in it |
 |---|---|
 | [`spec/`](spec/rules.md) | What the messages mean, [the Production level](spec/production.md), [the threat model](spec/threat-model.md), and [the messages](spec/schema) as JSON Schema |
@@ -203,8 +205,8 @@ What a machine can't check, such as whether a rule card is true, is marked **Rev
 | [`modules/`](modules/README.md) | A page for each module |
 | [`vocab/`](vocab/README.md) | Shared words, with fallbacks |
 | [`guides/`](guides) | How to build a world or a visitor, and send an AI |
-| [`conformance/`](conformance/README.md) | The testing tool, and [the hostile set](conformance/hostile/README.md) |
-| [`src/`](src) | A host, a client and a runner for AI visitors, in TypeScript, for the examples and tests. Not a published library |
+| [`packages/conformance/`](packages/conformance/README.md) | The testing tool, and [the hostile set](packages/conformance/hostile/README.md) |
+| [`packages/visit/`](packages/visit/src) | A host, a client and a runner for AI visitors, in TypeScript, for the examples and tests. Not a published library |
 | [`examples/`](examples) | [The Ferry Landing](examples/text-world/server.ts), the same landing [at the Production level](examples/production), [a world with bodies and senses](examples/senses/world.ts), [a live 3D room](examples/live-room/world.ts), and messages that must and must not be accepted |
 | [`plans/`](plans) | What is being designed, before it is decided |
 | [`scripts/`](scripts), [`test/`](test) | The checks |

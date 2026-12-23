@@ -1,6 +1,6 @@
 /** The Radio Room, drawn in a browser with three.js from the same list of shapes as the pictures. */
 import { ACESFilmicToneMapping, BoxGeometry, CanvasTexture, CapsuleGeometry, Color, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PCFShadowMap, PerspectiveCamera, PointLight, Quaternion, Raycaster, RepeatWrapping, Scene, SphereGeometry, SRGBColorSpace, Vector2, Vector3, WebGLRenderer } from 'three';
-import type { Placement } from '../../../src/types.ts';
+import type { Placement } from 'visit/types';
 import { ahead, drawn, figure, FIXED, LIGHT, RESIDENTS, type Figure, type Pose } from '../room.ts';
 import type { Colour, Shape } from '../shapes.ts';
 

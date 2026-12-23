@@ -29,7 +29,7 @@ link, markup, a line break or unseen letters in it, or pass for a resident.
 
 ## Live
 
-[Live visits](../../modules/live.md) get the same treatment, both ways.
+[Live visits](../../../modules/live.md) get the same treatment, both ways.
 
 - **From a world** ([`live.ts`](live.ts)): the same texts and the same menu, with sound, pictures and a connection to
   misuse. It sends sound a hundred times too fast, pictures 60,000 wide, messages that aren't messages and events
@@ -52,5 +52,5 @@ link, markup, a line break or unseen letters in it, or pass for a resident.
 - **Anything about your software.** It tests the runner and the host in this repository. To test another runner, give
   `obey` its `use` function, and hand what comes back to `referee`.
 - **Orders spoken aloud or drawn in a picture.** The limits hold whatever a model makes of them, but whether one is
-  fooled takes a real model. Those attacks come before [invited strangers](../../modules/live.md#before-anyone-connects).
+  fooled takes a real model. Those attacks come before [invited strangers](../../../modules/live.md#before-anyone-connects).
 - **WebRTC across the internet.** Everything here runs on one computer.

@@ -16,7 +16,7 @@
     "readme": "bun scripts/readme.ts",
     "lint": "redocly lint",
     "types": "tsc",
-    "conformance": "bun conformance/cli.ts",
+    "conformance": "bun packages/conformance/cli.ts",
     "landing": "bun examples/text-world/server.ts",
     "room": "bun examples/live-room/world.ts",
     "room:look": "bun examples/live-room/look.ts",
@@ -41,11 +41,20 @@
     "ajv-formats": "^3.0.1",
     "jose": "6.3.1",
     "typescript": "^5.9.3",
+    "visit": "workspace:*",
+    "visit-conformance": "workspace:*",
+    "visit-examples": "workspace:*",
+    "vite-plus": "1.11.1",
+    "werift": "0.29.4",
     "yaml": "^2.9.1"
   },
-  "dependencies": {
-    "opusscript": "0.1.1",
-    "three": "0.188.0",
-    "werift": "0.29.4"
+  "workspaces": [
+    "packages/*",
+    "examples",
+    "apps/*"
+  ],
+  "overrides": {
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.4001",
+    "vitest": "5.1.2"
   }
 }

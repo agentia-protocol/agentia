@@ -2,8 +2,8 @@
  * A person's side of a live session, over WebRTC. It runs in a browser and needs nothing but this file: the visit is plain HTTP, and
  * the session is what every browser has. When the connection breaks, it picks up where it was.
  */
-import type { FromVisitor, FromWorld, LiveSession, LiveSessionRequest } from '../../../src/live.ts';
-import type { Action, Scene, Visit } from '../../../src/types.ts';
+import type { FromVisitor, FromWorld, LiveSession, LiveSessionRequest } from 'visit/live';
+import type { Action, Scene, Visit } from 'visit/types';
 
 export interface PersonHandlers {
   message(m: FromWorld): void;

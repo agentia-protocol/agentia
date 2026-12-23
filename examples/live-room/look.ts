@@ -1,7 +1,7 @@
 /** Saves what visitors of a few heights see from the door, to look at: bun run room:look [folder] [seconds after opening] */
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { Host } from '../../src/host.ts';
+import { Host } from 'visit/host';
 import { jpeg } from './picture.ts';
 import { radioRoom } from './world.ts';
 

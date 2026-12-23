@@ -1,6 +1,6 @@
 /** Holds one world against the rules. */
-import { discover, HttpConnection } from '../src/client.ts';
-import type { Service, World } from '../src/types.ts';
+import { discover, HttpConnection } from 'visit/client';
+import type { Service, World } from 'visit/types';
 import { checks as basic } from './checks.ts';
 import { checks as home } from './home.ts';
 import { checks as live } from './live.ts';

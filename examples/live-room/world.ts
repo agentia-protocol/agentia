@@ -2,11 +2,11 @@
  * The Radio Room, as a world: a small 3D room with two residents on a timetable and no AI in it. A visitor sees from its own
  * eye height, walks round the furniture, and is told where things are in metres. `picture` is what its eyes see.
  */
-import { Host, plain, type Game, type GameScene, type Guest, type Offer, type Outcome, type Stage } from '../../src/host.ts';
-import { serve } from '../../src/http.ts';
-import type { Being, Perception, Placement, Point, Source as Who, Thing, VerbAction } from '../../src/types.ts';
+import { Host, plain, type Game, type GameScene, type Guest, type Offer, type Outcome, type Stage } from 'visit/host';
+import { serve } from 'visit/http';
+import type { Being, Perception, Placement, Point, Source as Who, Thing, VerbAction } from 'visit/types';
 import { fit, type Rig } from '../senses/world.ts';
-import type { Hearing, LiveWorld } from '../../src/live.ts';
+import type { Hearing, LiveWorld } from 'visit/live';
 import { drawApart } from './drawing.ts';
 import { draw, WIDEST, type Camera, type Picture } from './picture.ts';
 import { along, ANSWERS, apart, BOUNDS, canStand, DOOR, drawn, figure, FIXED, headingTo, length, marks, placed, resident, RESIDENTS, shapesOf, TALK, THINGS, tidy, turned, way, wayTo, type Figure, type Pose, type Resident, type Spot } from './room.ts';

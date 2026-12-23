@@ -2,9 +2,9 @@
  * Two owners become friends, one of them visits the other's lamp room, and is shown out: bun run home.
  * Nobody sends anybody a key, and none is printed.
  */
-import { Host } from '../../src/host.ts';
-import { serve } from '../../src/http.ts';
-import { Runner } from '../../src/runner.ts';
+import { Host } from 'visit/host';
+import { serve } from 'visit/http';
+import { Runner } from 'visit/runner';
 import { lampRoom } from '../smallest/world.ts';
 import { openHomes } from './home.ts';
 

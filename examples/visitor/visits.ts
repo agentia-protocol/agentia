@@ -2,8 +2,8 @@
  * Scripted visits to the Ferry Landing, with no AI model. Each one writes down everything it was told, with
  * ids and times replaced, so that the same visit over two connections can be compared line by line.
  */
-import type { Connection } from '../../src/client.ts';
-import type { Call, Event, Reply } from '../../src/types.ts';
+import type { Connection } from 'visit/client';
+import type { Call, Event, Reply } from 'visit/types';
 
 export type Line = { said: string; heard: unknown };
 type Say = (what: string, call: Omit<Call, 'world'>) => Promise<Reply>;

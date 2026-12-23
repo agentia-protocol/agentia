@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { SCOPES } from '../../src/oauth.ts';
+import { SCOPES } from 'visit/oauth';
 import { openIssuer } from './issuer.ts';
 
 const secret = () => randomBytes(32).toString('base64url');

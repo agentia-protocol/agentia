@@ -6,11 +6,11 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { ferryLanding } from '../examples/text-world/game.ts';
-import { Host } from '../src/host.ts';
-import { serve } from '../src/http.ts';
-import { mcp, type Message } from '../src/mcp.ts';
-import { Runner } from '../src/runner.ts';
-import { tools } from '../src/tools.ts';
+import { Host } from 'visit/host';
+import { serve } from 'visit/http';
+import { mcp, type Message } from 'visit/mcp';
+import { Runner } from 'visit/runner';
+import { tools } from 'visit/tools';
 
 const KEY = 'inv_for_testing_only_0123456789';
 const landing = serve(new Host([ferryLanding({ pace: 0.05, world: { access: 'invitation' } })], { invitations: { [KEY]: 'Shell' } })); const dir = mkdtempSync(join(tmpdir(), 'visit-mcp-'));

@@ -5,7 +5,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parse } from 'yaml';
 
-const root = resolve(import.meta.dir, '..');
+const root = resolve(import.meta.dir, '../../..');
 const yaml = (path: string) => parse(readFileSync(join(root, path), 'utf8'));
 
 const ajv = new Ajv2020({ strict: true, strictRequired: false, strictTypes: false, allErrors: true });
