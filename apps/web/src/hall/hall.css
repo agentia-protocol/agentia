@@ -1,0 +1,440 @@
+/* The hall is always indoors, so it is always dark. What is on the screen besides it stays small, and lies on one plain dark sheet. */
+:root:has(.hall) {
+  color-scheme: dark;
+  background: #101613;
+}
+.hall {
+  --sheet: rgb(16 22 19 / 0.86);
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  color: #e9eee9;
+}
+.hall canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+.hall canvas:active {
+  cursor: grabbing;
+}
+.hall canvas.away {
+  visibility: hidden;
+  /* once the other side has come in over it */
+  transition: visibility 0s 600ms;
+}
+.hall.flat canvas {
+  display: none;
+}
+.hall main {
+  width: auto;
+  margin: 0;
+  padding: 0;
+}
+.hall h1 {
+  font-size: 1.5rem;
+}
+.hall .line {
+  display: flex;
+  gap: 0.5rem;
+}
+.hall .line input {
+  flex: 1;
+}
+
+/* --- on the front step */
+.hall .step {
+  position: absolute;
+  inset: auto auto clamp(1rem, 7vh, 4.5rem) clamp(1rem, 6vw, 5rem);
+  display: grid;
+  gap: 1rem;
+  width: min(100% - 2rem, 27rem);
+  padding: clamp(1.25rem, 3vw, 2rem);
+  border-radius: 14px;
+  background: var(--sheet);
+}
+.hall .step h1 {
+  font-size: clamp(2.25rem, 1.6rem + 3vw, 3.5rem);
+  line-height: 1;
+}
+.hall .step form {
+  display: grid;
+  gap: 0.375rem;
+  margin-top: 0.5rem;
+}
+.hall .step form > div {
+  display: flex;
+  gap: 0.5rem;
+}
+.hall label {
+  font-size: 0.9375rem;
+  font-weight: 550;
+}
+.hall .aside {
+  color: var(--soft);
+  font-size: 0.9375rem;
+}
+.hall .error:empty {
+  display: none;
+}
+.hall a {
+  color: var(--leaf);
+}
+
+/* --- in the hall. The middle is left to walk in */
+.hall .within {
+  position: absolute;
+  inset: 0;
+  display: block;
+  pointer-events: none;
+}
+.hall .within.going > * {
+  opacity: 0;
+  transition: opacity 300ms;
+}
+.hall .within > * {
+  position: absolute;
+  pointer-events: auto;
+}
+.hall .within > header {
+  top: 1rem;
+  left: 1rem;
+  max-width: min(22rem, 100% - 2rem);
+  padding: 0.625rem 1.25rem 0.75rem;
+  border-radius: 14px;
+  background: var(--sheet);
+  pointer-events: none;
+}
+.hall .within nav {
+  top: 1rem;
+  right: 1rem;
+  display: grid;
+  gap: 0.5rem;
+  width: min(17rem, 45vw);
+  padding: 0.5rem;
+  border-radius: 14px;
+  background: var(--sheet);
+}
+.hall nav li button {
+  display: grid;
+  width: 100%;
+  min-height: 2.75rem;
+  align-content: center;
+  padding: 0.375rem 0.75rem;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 550;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.hall nav li button:hover,
+.hall nav li button.here {
+  background: rgb(255 255 255 / 0.09);
+}
+.hall nav li span {
+  color: var(--soft);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+.hall nav .row:empty {
+  display: none;
+}
+.hall nav .button {
+  flex: 1;
+}
+.hall .before {
+  bottom: 1rem;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.25rem;
+  width: max-content;
+  max-width: min(30rem, 100% - 2rem);
+  padding: 1rem 1rem 1rem 1.25rem;
+  border-radius: 14px;
+  background: var(--sheet);
+  translate: -50% 0;
+}
+.hall .before h2 {
+  font-size: 1.25rem;
+}
+.hall .before p {
+  color: var(--soft);
+  font-size: 0.9375rem;
+}
+.hall .talk {
+  bottom: 1rem;
+  left: 1rem;
+  display: grid;
+  gap: 0.5rem;
+  width: min(20rem, 100% - 2rem);
+  padding: 0.75rem;
+  border-radius: 14px;
+  background: var(--sheet);
+  font-size: 0.9375rem;
+}
+.hall .came:empty {
+  display: none;
+}
+.hall .company {
+  color: var(--soft);
+}
+.hall .log {
+  display: grid;
+  align-content: start;
+  gap: 0.375rem;
+  max-height: 9rem;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+.hall .which {
+  display: flex;
+  gap: 0.25rem;
+  margin-bottom: 0.375rem;
+}
+.hall .which button {
+  min-height: 2rem;
+  padding: 0 0.625rem;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--soft);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.hall .which button[aria-pressed='true'] {
+  background: rgb(255 255 255 / 0.12);
+  color: inherit;
+}
+.hall .home {
+  position: absolute;
+  top: 6.5rem;
+  left: 1rem;
+  display: grid;
+  gap: 0.5rem;
+  width: min(22rem, 100% - 2rem);
+  padding: 1rem 1.25rem;
+  border-radius: 14px;
+  background: var(--sheet);
+}
+.hall .home h2 {
+  font-size: 1.125rem;
+}
+.hall .home .button {
+  justify-self: start;
+  margin-left: -0.75rem;
+}
+
+/* --- in front of a door */
+.hall .threshold {
+  width: min(100% - 2rem, 30rem);
+}
+.threshold::backdrop {
+  background: rgb(8 14 11 / 0.35);
+}
+.threshold .notes {
+  display: grid;
+  gap: 0.25rem;
+  font-weight: 550;
+}
+.threshold .about {
+  color: inherit;
+}
+.threshold .body {
+  margin-block: 0.75rem;
+}
+.threshold .asked {
+  display: grid;
+  gap: 0.75rem;
+  margin-block: 1rem;
+}
+.threshold .asked label {
+  display: grid;
+  gap: 0.25rem;
+}
+.threshold .asked .button {
+  justify-self: start;
+}
+.threshold .row.end {
+  margin-top: 1.5rem;
+}
+
+/* --- on the other side. The colour is the door's own */
+.hall .beyond {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: start;
+  gap: 1.5rem;
+  padding: clamp(1rem, 4vw, 3rem) max(1rem, (100% - 62rem) / 2);
+  overflow-y: auto;
+  background: linear-gradient(color-mix(in oklab, var(--door) 45%, #0c110f), #0c110f 26rem);
+  animation: through 500ms ease-out;
+}
+@keyframes through {
+  from {
+    opacity: 0;
+  }
+}
+.beyond > header {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.hall .beyond h1 {
+  font-size: clamp(1.75rem, 1.3rem + 2vw, 2.75rem);
+  outline: none;
+}
+.beyond .scene {
+  font-size: 1.1875rem;
+}
+.beyond .around {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 2.5rem;
+}
+.beyond .around > ul {
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+}
+.beyond .around li {
+  display: grid;
+  gap: 0.125rem;
+}
+.beyond .around li > span:not(.verbs) {
+  color: var(--soft);
+}
+.verbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin-top: 0.25rem;
+}
+.verbs button {
+  min-height: 2rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.verbs button:hover:not(:disabled) {
+  border-color: var(--leaf);
+}
+.beyond .happens {
+  display: grid;
+  align-content: start;
+  gap: 0.75rem;
+}
+.hall .beyond .log {
+  min-height: 9rem;
+  max-height: 20rem;
+  padding: 1rem;
+  border-radius: 14px;
+  background: rgb(255 255 255 / 0.05);
+}
+.beyond .log .told {
+  color: var(--soft);
+}
+.beyond .log .no {
+  color: var(--grave);
+}
+.beyond .picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.beyond .picks .button {
+  white-space: normal;
+  text-align: left;
+}
+
+/* --- no 3D: the list is the hall */
+.hall.flat {
+  overflow-y: auto;
+}
+.hall.flat .within {
+  position: static;
+  display: grid;
+  gap: 1rem;
+  max-width: 34rem;
+  margin-inline: auto;
+  padding: 1.5rem 1rem;
+}
+.hall.flat .within > * {
+  position: static;
+  width: auto;
+}
+
+@media (max-width: 44rem) {
+  .hall .within {
+    display: flex;
+    flex-direction: column;
+    justify-content: end;
+    gap: 0.5rem;
+    padding: 0.5rem;
+  }
+  .hall .within > :not(header) {
+    position: relative;
+    inset: auto;
+    width: auto;
+    max-width: none;
+    translate: none;
+  }
+  .hall .within .before {
+    order: -1;
+  }
+  .hall .within nav {
+    padding: 0;
+    background: none;
+    pointer-events: none;
+  }
+  /* a phone shows the hall, and taps on it. The list is for whoever uses the keys or a reader */
+  .hall:not(.flat) .within nav ul:not(:focus-within) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .hall .within nav ul:focus-within {
+    border-radius: 14px;
+    background: var(--sheet);
+  }
+  .hall .within nav .row {
+    justify-content: end;
+  }
+  .hall .within nav .button {
+    flex: none;
+    pointer-events: auto;
+  }
+  .hall .talk .log {
+    max-height: 5rem;
+  }
+  .hall.flat .within nav,
+  .hall.flat .talk {
+    pointer-events: auto;
+  }
+  .beyond .around {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hall .beyond {
+    animation: none;
+  }
+}

@@ -87,6 +87,7 @@ protocol can't help, and the host has to see to it.
 | T58 | Runs a world, has something lead to a door of theirs, and sends the visitor's owner to its page to sign in | At a world that nobody named, the software takes only what a character may answer. It gives its owner no link | **the visitor's software** |
 | T59 | Leaves words beside a door in a corridor, for every AI that reads it | Short, checked as speech is, shown in quotes as a visitor's words, five to a door, gone in a week, and off unless whoever runs it turns it on. **It can still be a lie or an insult, so somebody has to look** | SPEECH-3, **whoever runs the corridor** |
 | T60 | Gives its world the name or the words of another, to get its visitors from a corridor | The corridor writes the host beside every name, and asks each world at its own address. The order of the doors is by chance. **A name proves nothing** | WORLD-8, PLACES-2 |
+| T61 | Gives a corridor a door file made to harm whoever opens it, or a door drawn to look like another | It comes only from the world's own address, once, and has to match its `sha256`. Links to other files are refused, and only its shape is used until somebody has looked at it. The corridor draws the name, the host and the state over it. **A shape can still be rude** | KNOCK-7, PLACES-6 |
 
 ## What is not covered
 

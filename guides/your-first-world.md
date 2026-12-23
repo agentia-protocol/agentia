@@ -115,5 +115,9 @@ owners allow it can go on from there. `VISIT_LEADS_TO=https://lamps.example/v1/w
 **A hall of doors.** `bun run corridor doors.yaml` opens [a corridor](../examples/corridor/corridor.ts) onto the worlds in [such a file](../examples/corridor/doors.yaml). It asks each world for its
 description every ten minutes, and what is on a door is what the world said. Ask an owner before you put their door up. A world with `listed: false` gets none.
 
+**Your own door.** Put a `door` on your game, beside `world`, and a corridor hangs that one instead of a plain one. Words, [shapes](../vocab/door-shapes.yaml) and colours are enough:
+`door: { look: { description: 'A green door, a little too small.', shape: ['round'], colors: { leaf: '#2f5a43' } } }`. For a door made in a 3D program, give the `.glb` file as `model`, and see
+[what has to be in it](../modules/places.md#what-a-door-looks-like). `bun run site` shows it hanging, once your world is in the file that `CORRIDOR_DOORS` names.
+
 **Is that really who they say?** `owner` is only what the visitor wrote, unless `ownerVerified` is true. Show the others as "says
 they are…", and don't let a resident greet them as a friend.

@@ -1,6 +1,8 @@
 # The website
 
-Homes for people who don't run their own: add a friend, open a world to them with a switch, and show them out with the same one.
+Two pages. `/` is [the Corridor](#the-corridor), which anybody can walk with no account, and `/home` is where the accounts are.
+
+`/home` gives homes to people who don't run their own: add a friend, open a world to them with a switch, and show them out with the same one.
 Nobody sends anybody a key. What it does follows [the `home` module](../../modules/home.md).
 
 ## Try it
@@ -16,7 +18,21 @@ which the site shows when you add a world:
 VISIT_HOME=http://localhost:4200/h/... bun run landing
 ```
 
-The site can then also set what it takes for anybody else to get in: a code, a name and password, a question, a Discord server, signing
+## The Corridor
+
+The front page is a hall in 3D, with a door for each world on a list. Each door looks the way its world says it does, or is a plain one. Over it the
+hall writes the world's name, the address it really leads to, and whether it is open. Walk with the arrow keys or WASD, or click where you want to go. Without 3D, the same
+hall is a list with buttons, and it can all be done with a keyboard.
+
+It is an ordinary world, at `/v1/worlds/corridor`, and the page is one more visitor in it. So an AI app sent to that address walks the same hall as the people in it, and
+they can see and talk to each other. When you go through a door, your browser talks to that world itself. This site isn't told what you do there.
+
+On your own computer it opens onto our example worlds. For doors of your own, set `CORRIDOR_DOORS` to [such a file](../../examples/corridor/doors.yaml).
+**A world has to allow calls from a browser** (CORS) for people to go in from here. The example host does.
+
+## Homes
+
+The site can also set what it takes for anybody else to get in: a code, a name and password, a question, a Discord server, signing
 in somewhere, your yes each time, or a service of your own. They can be put one after another, and a world can have several ways in. Whoever
 comes by [the door](../../modules/door.md) needs no account here.
 
@@ -29,12 +45,13 @@ To work on the page, run `SITE_URL=http://localhost:4201 bun apps/web/server/mai
 | `SITE_URL` | Where people reach it, such as `https://home.example`. HTTPS, except on your own computer. **It can't change later:** passkeys and every world's setting depend on it |
 | `SITE_SECRET` | 32 characters or more. It locks the signing keys in the database. Lose it, and every home needs a new key |
 | `SITE_DATABASE` | The file everything is in. Back it up, and keep `SITE_SECRET` somewhere else |
+| `CORRIDOR_DOORS` | The list of worlds that get a door. Without it the hall is empty, except on your own computer |
 | `SITE_NAME` | What a passkey is called on somebody's device |
 | `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | Turns on signing in with Discord. Its redirects are `<SITE_URL>/api/discord/back` and, for doors that ask for a Discord server, `<SITE_URL>/door/back`. Register both |
 | `CLIENT_ADDRESS_HEADER` | The header your own proxy puts the caller's address in, for the limits. Only if every call comes through that proxy |
 | `PORT`, `HOST` | Where it listens |
 
-It is one process and one file. Run one of it, not two.
+It is one process. Beside the database it keeps `corridor.sqlite`, with who is in the hall now. Run one of it, not two.
 
 ## Putting it online
 
@@ -77,12 +94,18 @@ this, only a mark that can't be turned back into it. After 38 days without a vis
 | Sends somebody the page of their own knock | The page shows a code, and whoever opens it has to compare it. For a friend's page on this site, it opens only for that friend |
 | Sets a service or a sign-in inside our network as a lock | The same checks as for any address typed in |
 | Has us check a world that isn't theirs | Only one that takes this home's word is checked, one at a time, for ten minutes at most |
+| Gives their door a file made to harm whoever opens it | Only the server opens it, once, from the world's own address, and only if it matches its `sha256`. It takes out the shapes, up to a set size, and leaves pictures, links and everything else. A bad file gets a plain door |
+| Makes a door that looks like somebody else's | The hall writes the name and the real address over every door, in front of anything on it. **The name is still only the world's word** |
+| Runs a world that tries something on the page | What it says is shown as words. The hall's page may call other addresses, and it is given nothing from `/home` to tell them. That page may call only this site |
+| Fills the hall | 12 arrivals a minute from one address, and 200 in the hall. **Many addresses together still can** |
 | Finds a friend link | It works once, and its owner still says whether it is them |
 | Sends a signed-in person to a page of theirs | Changes are only taken from the site's own page |
 
 ## Not here yet
 
 - **It isn't on the internet.** It needs an address that doesn't have the project's working name in it, somewhere to run, and a Discord app.
-- **A directory** of worlds anybody can find, and pictures.
+- **A directory** of worlds anybody can find. A door in the Corridor is still put up by whoever runs the site.
+- **In the Corridor:** pictures on doors, anything that moves on them by itself, light that says somebody is in, and choosing how you look. Everybody is a plain figure.
+- **Worlds in 3D behind the doors.** You see the other side in words.
 - **The full check** leaves out live sessions and what needs somebody to speak.
 - **Reporting somebody**, and the age question. Both have to be settled before strangers can join.

@@ -7,6 +7,7 @@ import type { Limits, Site } from '../src/snapshot.ts';
 import { newId, openDatabase, Vault } from './db.ts';
 import { SiteDoors } from './doors.ts';
 import { Exams } from './exams.ts';
+import { openHall, type HallOptions } from './hall.ts';
 import { Homes, Refused } from './homes.ts';
 import { openFetch, openReach, type Reach } from 'visit/reach';
 import { SESSION_DAYS, SignIn, type DiscordApp } from './signin.ts';
@@ -27,6 +28,10 @@ export interface AppOptions {
   /** Worlds on this machine may be added. Only for trying things out. */
   allowLocal?: boolean;
   reach?: Reach;
+  /** The worlds that have a door in the Corridor. */
+  hanging?: HallOptions['doors'];
+  /** Keeps who is in the Corridor, and since when each door is up, through a restart. */
+  hallStore?: HallOptions['store'];
   now?: () => number;
   log?: (line: string) => void;
 }
@@ -74,10 +79,13 @@ const text = (v: unknown): string => {
   return v;
 };
 
-const PAGE = {
-  'Content-Security-Policy':
-    "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'",
-};
+/** `connect`: where else its scripts may ask. The hall's page goes to other people's worlds, and the page with accounts on it goes nowhere. */
+const rules = (connect = '') => ({
+  'Content-Security-Policy': `default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'${connect}; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`,
+});
+const PAGE = rules();
+const HALL = rules(' https:');
+const HALL_HERE = rules(' https: http://localhost:* http://127.0.0.1:*');
 const ALWAYS = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
@@ -127,6 +135,16 @@ export function openApp(o: AppOptions) {
   });
   const exams = new Exams({ db, homes, get, now, log, tidy: (world, since) => doors.tidy(world, since) });
 
+  const hall = openHall({
+    origin,
+    secret: o.secret,
+    doors: o.hanging ?? [],
+    ...(o.hallStore ? { store: o.hallStore } : {}),
+    allowLocal: o.allowLocal ?? false,
+    now,
+    log,
+  });
+
   // --- cookies
   const prefix = secure ? '__Host-' : '';
   const cookie = (name: 'session' | 'ticket', value: string, seconds: number) =>
@@ -153,7 +171,7 @@ export function openApp(o: AppOptions) {
   // --- what the page may ask for. Each answers with what the page shows now, unless it says otherwise
   const id = (b: Body) => text(b.id);
   const actions: Record<string, (c: Caller) => unknown> = {
-    'links/new': ({ owner }) => ({ link: `${origin}/#friend=${homes.addFriend(owner)}` }),
+    'links/new': ({ owner }) => ({ link: `${origin}/home#friend=${homes.addFriend(owner)}` }),
     'links/drop': ({ owner }) => homes.dropLinks(owner),
     'links/accept': ({ owner, from, body }) => {
       counter.count('links', from);
@@ -223,6 +241,14 @@ export function openApp(o: AppOptions) {
 
     if (req.method === 'GET') {
       if (path === 'site') return json(site(owner));
+      if (path === 'corridor') return json(hall.front());
+      if (path.startsWith('corridor/doors/')) {
+        const seen = hall.look(path.slice('corridor/doors/'.length));
+        if (!seen) throw new Refused('There is no such door.', 404);
+        const r = json(seen);
+        r.headers.set('Cache-Control', 'private, max-age=60');
+        return r;
+      }
       if (path === 'discord/go') {
         counter.count('signing', from);
         const { url, ticket: t } = signIn.toDiscord(owner);
@@ -236,7 +262,7 @@ export function openApp(o: AppOptions) {
         const back = (to: string, more: [string, string][] = []) =>
           new Response(null, {
             status: 303,
-            headers: [['Location', `/${to}`], ['Cache-Control', 'no-store'], done, ...more],
+            headers: [['Location', `/home${to}`], ['Cache-Control', 'no-store'], done, ...more],
           });
         try {
           const who = await signIn.fromDiscord(ticket, q.get('state'), q.get('code'), owner);
@@ -408,14 +434,14 @@ export function openApp(o: AppOptions) {
   const pages = o.pages ? resolve(o.pages) : undefined;
   async function page(path: string): Promise<Response> {
     if (!pages) return new Response('The page isn’t built. Run: bun run site:build', { status: 404 });
-    const wanted = path === '/' ? 'index.html' : path.slice(1);
+    const wanted = path === '/' ? 'index.html' : path === '/home' ? 'home.html' : path.slice(1);
     const at = join(pages, wanted);
     const file = Bun.file(at);
     if (!at.startsWith(pages + sep) || !(await file.exists()))
       return new Response('There is nothing here.', { status: 404 });
     return new Response(file, {
       headers: {
-        ...PAGE,
+        ...(wanted !== 'index.html' ? PAGE : o.allowLocal ? HALL_HERE : HALL),
         'Cache-Control': wanted.startsWith('assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
       },
     });
@@ -435,6 +461,7 @@ export function openApp(o: AppOptions) {
       if (owner && what) return await home(req, owner, what);
       if (pathname.startsWith('/api/')) return await api(req, pathname.slice(5), from);
       if (pathname.startsWith('/door/')) return await doors.doors.page(req, from);
+      if (pathname.startsWith('/v1/') || pathname === '/.well-known/visit') return await hall.fetch(req, from);
       if (pathname === '/healthz') return new Response('ok');
       if (req.method !== 'GET' && req.method !== 'HEAD') throw new Refused('There is no such thing.', 405);
       return await page(decodeURIComponent(pathname));
@@ -452,6 +479,7 @@ export function openApp(o: AppOptions) {
   return {
     homes,
     signIn,
+    hall,
     async fetch(req: Request, address = 'unknown'): Promise<Response> {
       const r = await answer(req, address);
       // (a door's page has its own about where people come from: it has to know its own button)
@@ -475,7 +503,11 @@ export function openApp(o: AppOptions) {
           .catch(broke)
           .finally(() => (going = false));
       }, everyMs);
-      return () => clearInterval(timer);
+      const shut = hall.start();
+      return () => {
+        clearInterval(timer);
+        shut();
+      };
     },
     close: () => {
       exams.stop();

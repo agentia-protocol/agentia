@@ -12,6 +12,7 @@ import { Host } from 'visit/host';
 import { serve } from 'visit/http';
 import { faults } from 'visit/schemas';
 import { homepage } from '../../package.json';
+import { landingDoor } from '../door-models/landing.ts';
 import { keptIn } from '../keep.ts';
 import { ferryLanding, nightLanding } from './game.ts';
 
@@ -21,7 +22,7 @@ const ways = onward ? [{ name: 'the ferry boat', about: 'It is going somewhere e
 const kept: Partial<ReturnType<typeof keptIn>> = file ? keptIn(file) : {};
 // (it keeps a list of who may come in, so it can't promise to keep nothing)
 const world = file ? { ruleCard: { ...ferryLanding().world.ruleCard, retention: 'record' } } : {};
-const games = [ferryLanding({ world, ways }), nightLanding({ world, ways })].map((g) => (home || secret ? { ...g, world: { ...g.world, access: 'invitation' as const, modules: { ...g.world.modules, door: { version: '0.1' }, ...(home ? { home: { version: '0.1' } } : {}) } } } : g));
+const games = [ferryLanding({ world, ways }), nightLanding({ world, ways })].map((g) => ({ ...g, door: landingDoor })).map((g) => (home || secret ? { ...g, world: { ...g.world, access: 'invitation' as const, modules: { ...g.world.modules, door: { version: '0.1' }, ...(home ? { home: { version: '0.1' } } : {}) } } } : g));
 const host = new Host(games, { log: console.error, ...kept, ...(home ? { homes: Object.fromEntries(games.map((g) => [g.world.id, home])) } : {}), ...(secret ? { doors: Object.fromEntries(games.map((g) => [g.world.id, [{ id: 'code', locks: [code({ code: secret })] }]])) } : {}) });
 const { url, ownerLink, stop } = serve(host, { port: Number(process.env.PORT ?? 4100), hostname: process.env.HOST, publicUrl: process.env.PUBLIC_URL, ownerPage: true, guideUrl: `${homepage.split('#')[0]}/blob/main/guides/sending-an-ai.md` });
 console.log(`The Ferry Landing is open at ${url}`);

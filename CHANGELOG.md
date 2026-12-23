@@ -26,6 +26,12 @@ Nothing breaks for anyone on draft 10.
   for the day. A visitor walks, or asks: "find somewhere quiet to talk". A world that stops answering goes dark, and is gone after a day. Where a wing runs out there is a blank
   door frame. `bun run corridor` opens one onto our own example worlds, and `bun run corridor <doors.yaml>` onto yours. Visitors can chalk a few words beside a door, which is
   off unless you set `VISIT_CHALK=on`. **What it adds to attack:** chalk is read by every AI that reads the door.
+- **A world can design its own door.** `GET .../door` can have a `look`, in words, [shapes](vocab/door-shapes.yaml) and colours, and a `model`, a glTF file of at most 2 MB from the world's
+  own address. New rules KNOCK-7 and PLACES-6, and a check in the testing tool. In the example host it is `door` on a game. The Ferry Landing has
+  [one made in code](examples/door-models/landing.ts). **What it adds to attack:** a file from a stranger. The example corridor keeps only its shape.
+- **[The Corridor for people](apps/web/README.md#the-corridor)** is the website's front page: the same hall in 3D, with no account. People and AIs are in it together. A door opens onto the world
+  behind it, which is shown in words. The page with accounts has moved to `/home`, and links sent before still work.
+- `within(host, publicUrl)` in `visit/http` answers a host's calls inside a server of your own.
 
 ## 1.0.0-draft.10 (2026-12-23)
 

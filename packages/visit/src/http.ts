@@ -13,6 +13,7 @@ import type { Call, Reply } from './types.ts';
 
 const routes = operations.filter((o) => !o.path.startsWith('/.well-known')).map((o) => ({ ...o, match: new RegExp(`^${o.path.replace(/\{(\w+)\}/g, '(?<$1>[A-Za-z0-9._~-]{1,128})')}$`) }));
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'Location, ETag, Retry-After, WWW-Authenticate, X-Request-Id, RateLimit-Limit, RateLimit-Remaining, RateLimit-Reset, Deprecation, Sunset, Link' };
+const PREFLIGHT = { ...CORS, 'Access-Control-Allow-Methods': 'GET, POST, DELETE', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, Idempotency-Key, If-None-Match, Last-Event-ID, traceparent, DPoP', 'Access-Control-Max-Age': '86400' };
 /** Public descriptions, with an `ETag`. */
 const OPEN = new Set(['getHost', 'listWorlds', 'getWorld', 'getDoor']);
 /** These may have to ask somebody else first. */
@@ -25,7 +26,7 @@ type Calls = Extract<Socket, { kind: 'calls' }>;
 export interface Served { url: string; port: number; /** With `ownerPage`: a link that signs its reader in as the owner of these worlds, or of all. It works once, within an hour. */ ownerLink(worlds?: string[]): string; stop(): Promise<void> }
 
 /** What the bindings need. `Host` is one. */
-export type Hosting = Pick<Host, 'call' | 'follow' | 'tick' | 'service' | 'live' | 'atDoor' | 'seals'> & Partial<Pick<Host, 'homes' | 'doors' | 'hasDoors' | 'owner' | 'signing' | 'worlds'>>;
+export type Hosting = Pick<Host, 'call' | 'follow' | 'tick' | 'service' | 'live' | 'atDoor' | 'seals'> & Partial<Pick<Host, 'doorModel' | 'homes' | 'doors' | 'hasDoors' | 'owner' | 'signing' | 'worlds'>>;
 export interface ServeOptions {
   port?: number; hostname?: string; tickMs?: number;
   /** To serve HTTPS itself. Otherwise something in front has to (SECURE-1). */
@@ -47,7 +48,7 @@ export interface ServeOptions {
 }
 /** Live sockets one address may have open before it says who it is, and a fiftieth of all there may be. */
 const STRANGERS = 20;
-interface Site { host: Hosting; peers?: Peers; root: (req: Request) => string; oauth?: Authorizer; /** By world. */ homes: Map<string, HomeTrust>; guideUrl?: string; resource: string; maxBytes: number; always: Record<string, string>; retiresAt?: string; silence: number }
+interface Site { host: Hosting; /** Served from inside another program, which takes no sockets. */ noSockets?: boolean; peers?: Peers; root: (req: Request) => string; oauth?: Authorizer; /** By world. */ homes: Map<string, HomeTrust>; guideUrl?: string; resource: string; maxBytes: number; always: Record<string, string>; retiresAt?: string; silence: number }
 
 export function serve(host: Hosting, o: ServeOptions = {}): Served {
   const maxBytes = host.service?.limits.bodyBytes ?? 65_536; const callSeconds = Math.ceil(host.service?.timeouts.callSeconds ?? 30);
@@ -62,7 +63,7 @@ export function serve(host: Hosting, o: ServeOptions = {}): Served {
     port: o.port ?? 0, hostname: o.hostname ?? '127.0.0.1', idleTimeout: 60, maxRequestBodySize: 16 * maxBytes, ...(o.tls ? { tls: o.tls } : {}),
     fetch: (req, srv) => {
       const url = new URL(req.url); const from = address(req, srv.requestIP(req)?.address);
-      if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...CORS, 'Access-Control-Allow-Methods': 'GET, POST, DELETE', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, Idempotency-Key, If-None-Match, Last-Event-ID, traceparent, DPoP', 'Access-Control-Max-Age': '86400' } });
+      if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: PREFLIGHT });
       if (url.pathname === '/v1/connect') {
         const offered = (req.headers.get('sec-websocket-protocol') ?? '').split(',').map((s) => s.trim());
         if (offered.includes('visit.1') && srv.upgrade(req, { data: { kind: 'calls', follows: new Map(), from, base: `${site.root(req)}/v1` }, headers: { 'Sec-WebSocket-Protocol': 'visit.1' } })) return undefined;
@@ -124,18 +125,26 @@ async function bearer(site: Site, c: Call): Promise<Call> {
   return principal ? { ...c, principal } : c;
 }
 
+/** The HTTP binding alone, for a program that has a server of its own. `publicUrl` is where people reach it. The caller has to call `host.tick()` now and then. */
+export function within(host: Host, publicUrl: string): (req: Request, from: string) => Promise<Response> {
+  const site: Site = { host, homes: new Map(), noSockets: true, resource: `${publicUrl}/v1`, maxBytes: host.service?.limits.bodyBytes ?? 65_536, silence: 25, root: () => publicUrl, always: { ...CORS } };
+  return async (req, from) => (req.method === 'OPTIONS' ? new Response(null, { status: 204, headers: PREFLIGHT }) : answer(site, req, new URL(req.url), from));
+}
+
 // --- HTTP
 async function answer(site: Site, req: Request, url: URL, from: string): Promise<Response> {
   const requestId = newRequestId(); const no = (code: string, detail?: string) => respond(site, problem(new CallError(code, detail), requestId), req);
   if (url.pathname === '/.well-known/visit') {
     if (req.method !== 'GET') return no('method_not_allowed');
     const root = site.root(req);
-    return respond(site, { status: 200, requestId, body: { versions: [{ version: '1', url: `${root}/v1`, webSocketUrl: `${root.replace(/^http/, 'ws')}/v1/connect`, ...(site.retiresAt ? { retiresAt: site.retiresAt } : {}) }] } }, req, true);
+    return respond(site, { status: 200, requestId, body: { versions: [{ version: '1', url: `${root}/v1`, ...(site.noSockets ? {} : { webSocketUrl: `${root.replace(/^http/, 'ws')}/v1/connect` }), ...(site.retiresAt ? { retiresAt: site.retiresAt } : {}) }] } }, req, true);
   }
   if (url.pathname === `${METADATA}/v1` && site.oauth) {
     if (req.method !== 'GET') return no('method_not_allowed');
     return respond(site, { status: 200, requestId, body: { resource: site.resource, authorization_servers: [site.oauth.issuer], scopes_supported: SCOPES, bearer_methods_supported: ['header'] } }, req, true);
   }
+  const drawn = req.method === 'GET' ? url.pathname.match(/^\/v1\/worlds\/([A-Za-z0-9._~-]{1,128})\/door\/model\.glb$/)?.[1] : undefined; const model = drawn && site.host.doorModel?.(drawn);
+  if (model) return new Response(model as Uint8Array<ArrayBuffer>, { headers: { ...site.always, 'Content-Type': 'model/gltf-binary', 'X-Content-Type-Options': 'nosniff', 'X-Request-Id': requestId, 'Cache-Control': 'public, max-age=60' } });
   const path = url.pathname.startsWith('/v1/') ? url.pathname.slice(3) : ''; const here = routes.filter((r) => r.match.test(path)); const route = here.find((r) => r.method === req.method);
   if (!route) return no(here.length ? 'method_not_allowed' : 'not_found');
   const h = req.headers; const q = url.searchParams; const auth = h.get('authorization'); const credential = auth?.match(/^Bearer +(\S+)$/i)?.[1];

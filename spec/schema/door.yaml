@@ -38,6 +38,31 @@ $defs:
     properties:
       locked: { type: boolean, description: "False: come in. Nobody has to knock." }
       ways: { type: array, maxItems: 10, items: { $ref: '#/$defs/Way' }, description: "The one its owner would like best comes first. Empty, and locked: nobody gets in by knocking." }
+      look: { $ref: '#/$defs/DoorLook' }
+      model: { $ref: '#/$defs/DoorModel' }
+    if: { required: [model] }
+    then: { required: [look], properties: { look: { required: [description] } } }
+  DoorLook:
+    type: object
+    description: What the door looks like from outside, for whoever draws a way to this world. A wish. Public, whatever the world keeps to itself.
+    properties:
+      description: { type: string, minLength: 1, maxLength: 200, description: "In words, for whoever can't see it drawn." }
+      shape: { $ref: './core.yaml#/$defs/Words', description: "The most specific first, such as `porthole`, `round`. Whoever draws it uses the first one they know: vocab/door-shapes.yaml." }
+      colors:
+        type: object
+        description: 'A part to a color: `leaf`, `frame`, `handle`, `light`, `window`.'
+        propertyNames: { pattern: '^[a-z][a-z0-9_]{0,39}$' }
+        additionalProperties: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
+        maxProperties: 8
+  DoorModel:
+    type: object
+    description: The door as a file, in glTF. See ../../modules/places.md for what is in it.
+    required: [url, mediaType, bytes, sha256]
+    properties:
+      url: { type: string, format: uri, pattern: '^https?://', maxLength: 2000, description: "At the world's own origin." }
+      mediaType: { const: model/gltf-binary }
+      bytes: { type: integer, minimum: 1, maximum: 2000000 }
+      sha256: { type: string, pattern: '^[0-9a-f]{64}$', description: "Of the file. Another file is another door." }
   KnockRequest:
     type: object
     description: Somebody at the door.

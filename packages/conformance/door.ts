@@ -17,6 +17,13 @@ const answer = (t: Tester, k: Knock, token: string | undefined, fields: Record<s
 async function shut(t: Tester) { for (const w of await ways(t)) if (w.locks.length) return { way: w, ...(await knock(t, w.id)) }; return t.skip('every way in is open to anybody, or there is none'); }
 
 export const checks: Record<string, Check> = {
+  async 'KNOCK-7'(t: Tester) {
+    const { model } = (await t.call({ operation: 'getDoor' })).body as { model?: { url: string; bytes: number; sha256: string } }; if (!model) return t.skip('its door has no model');
+    const home = new URL(t.world.url).origin; t.expect(new URL(model.url).origin === home, `its door's model is at ${new URL(model.url).origin}, and the world is at ${home}`);
+    const r = await (t.options.fetch ?? fetch)(model.url, { redirect: 'error', signal: AbortSignal.timeout(20_000) }).catch(() => undefined); t.expect(r?.status === 200, `its door's model can't be read${r ? ` (${r.status})` : ''}`);
+    const sum = new Bun.CryptoHasher('sha256'); let size = 0; for await (const part of r!.body as unknown as AsyncIterable<Uint8Array>) { size += part.length; if (size > model.bytes) break; sum.update(part); }
+    t.expect(size === model.bytes, `its door's model should have ${model.bytes} bytes, and has ${size > model.bytes ? 'more' : size}`); t.expect(sum.digest('hex') === model.sha256, "its door's model isn't the file that `sha256` says");
+  },
   async 'KNOCK-1'(t: Tester) {
     const r = await t.call({ operation: 'getDoor' }); t.expect(r.status === 200, `looking at the door answered ${say(r)}`); t.expect(typeof r.body.locked === 'boolean', "the door doesn't say whether it is locked");
     const { status, knock: k, token } = await asks(t); t.expect(['open', 'waiting', 'refused'].includes(k.status), `a knock is ${k.status}`); t.expect(status === 200 || (k.id && token), 'there is a knock to follow, and nothing to follow it with'); t.expect(status === 201 || k.status !== 'waiting', 'it says to wait, and gives nothing to follow');

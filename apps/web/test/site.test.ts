@@ -349,7 +349,7 @@ test('Discord: an account of its own, or another way into one, and only for the 
   const back = async (p: Person, state: string, code = 'good') =>
     decodeURIComponent((await p.raw(`discord/back?${new URLSearchParams({ state, code })}`)).headers.get('location')!);
   const shork = new Person(origin);
-  expect(await back(shork, await go(shork))).toBe('/');
+  expect(await back(shork, await go(shork))).toBe('/home');
   expect((await shork.me()).name).toBe('Shork');
   // the same account the next time
   const id = (await shork.me()).id;
@@ -367,7 +367,7 @@ test('Discord: an account of its own, or another way into one, and only for the 
   const josh = await join_(origin, 'Josh');
   expect(await back(josh, await go(josh))).toContain('belongs to another account');
   who = { id: '223456789012345678', username: 'josh', global_name: 'https://evil.example' };
-  expect(await back(josh, await go(josh))).toBe('/');
+  expect(await back(josh, await go(josh))).toBe('/home');
   expect((await josh.me()).signIns).toMatchObject({ discord: { name: 'josh' }, passkeys: [{}] });
   expect(new Set(seen).size).toBe(seen.length);
 });

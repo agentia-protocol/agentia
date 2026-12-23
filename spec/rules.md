@@ -55,6 +55,7 @@ identity, in [milestone 5](../ROADMAP.md).
 | KNOCK-4 | A world must not ask for anything in a form that the visitor left out of `can`. It takes another way, or refuses with `not_able` | Tool |
 | KNOCK-5 | A knock that was taken back must be forgotten, and whoever had to decide about it must no longer be asked | Tool |
 | KNOCK-6 | A visitor's software must knock only at the world itself. It must not knock again before `retryAfterSeconds`, or on its own accord if there was none. What a visitor says at the door is a stranger's words for whoever reads them | Review |
+| KNOCK-7 | If a door has a `model`, the file must be at the world's own origin, readable by anybody, as long as `bytes` says and with that `sha256` | Tool |
 
 **How to come in** is the world's to say, in `entrance`: just walk in, wait to be met, or come in quietly. It is a wish. What it takes to get
 in is the [door](../modules/door.md).

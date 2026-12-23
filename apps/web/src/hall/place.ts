@@ -1,0 +1,60 @@
+/** What to draw, from what the hall's scene says. Nothing is added to it. */
+import type { Look } from './seen.ts';
+import type { Scene } from './stay.ts';
+
+export interface Bay {
+  id: string;
+  name: string;
+  /** The way into a wing. Otherwise a door. */
+  wing: boolean;
+  /** Not there until it has come from the site. */
+  look?: Look;
+}
+export interface Figure {
+  id: string;
+  name: string;
+  /** Next to this bay, if the hall says what they are reading. */
+  at?: string;
+  sitting: boolean;
+}
+export interface Place {
+  /** The same as long as nobody has moved. */
+  key: string;
+  kind: 'crossing' | 'stretch' | 'bend' | 'end';
+  /** A name of a wing, or of the crossing. */
+  where: string;
+  bays: Bay[];
+  figures: Figure[];
+  on: boolean;
+  back: boolean;
+}
+export function placeOf(s: Scene): Place {
+  const bays = s.things
+    .filter((t) => t.leads || t.id.startsWith('wing_'))
+    .map((t) => ({ id: t.id, name: t.name, wing: !t.leads }));
+  const kind = s.things.some((t) => t.id === 'blank_frame')
+    ? 'end'
+    : s.where === 'the crossing'
+      ? 'crossing'
+      : s.where === 'a bend in the hall'
+        ? 'bend'
+        : 'stretch';
+  const can = (verb: string) => s.verbs.some((v) => v.verb === verb);
+  return {
+    key: `${kind} ${s.where} ${/stretch (\d+)/.exec(s.summary)?.[1] ?? ''} ${kind === 'stretch' ? '' : bays.map((b) => b.id).join(' ')}`,
+    kind,
+    where: s.where,
+    bays,
+    on: can('walk_on'),
+    back: can('walk_back'),
+    figures: s.beings.map((b) => {
+      const reading = bays.find((x) => b.doing === `reading the door to ${x.name}`);
+      return {
+        id: b.id,
+        name: b.name,
+        sitting: b.doing.startsWith('sitting'),
+        ...(reading ? { at: reading.id } : {}),
+      };
+    }),
+  };
+}

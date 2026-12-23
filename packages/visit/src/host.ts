@@ -11,7 +11,7 @@ import { faults, vocabulary } from './schemas.ts';
 import { Seals } from './seal.ts';
 import { asLocks, inWords, readWay, type StoredWay } from './ways.ts';
 import type { Item, Store } from './store.ts';
-import type { Action, AuditRecord, Being, Body, BodyFit, Call, Effect, Event, Invitation, KnockRequest, MenuAction, MenuItem, Modules, PassLimits, Perception, Placement, Problem, Recap, Reply, Scene, Service, Span, Thing, Verb, VerbAction, Visit, VisitRequest, Words, World } from './types.ts';
+import type { Action, AuditRecord, Being, Body, BodyFit, Call, DoorLook, Effect, Event, Invitation, KnockRequest, MenuAction, MenuItem, Modules, PassLimits, Perception, Placement, Problem, Recap, Reply, Scene, Service, Span, Thing, Verb, VerbAction, Visit, VisitRequest, Words, World } from './types.ts';
 
 // --- what a game is ---------------------------------------------------------------------------
 export type { BodyFit };
@@ -48,6 +48,8 @@ export interface Stage {
 export interface Game {
   /** Without its `url`, which depends on where it is served. */
   world: Omit<World, 'url'>;
+  /** What its door looks like from outside, for whoever draws a way here. `model`: the file itself, a `.glb`, which the host serves (modules/places.md). */
+  door?: { look: DoorLook; model?: Uint8Array };
   /** Gives each visitor a `returnToken`, so that `characterId` is the same when they come back. The rule card can't say `retention: nothing`. */
   remembers?: boolean;
   /** The verbs it takes, `look` and `say` included. The host sees to `keep`, and `attempt` to `try`. */
@@ -270,6 +272,7 @@ export class Host {
       if (g.world.modules.door && g.world.access !== 'invitation') throw new Error(`${g.world.id}: a world that is open to anyone needs no door`);
       if (g.remembers && g.world.ruleCard.retention === 'nothing') throw new Error(`${g.world.id}: a world that remembers its visitors can't say it keeps nothing (VISIT-14)`);
       if (g.world.listed === false && g.world.id.length < 22) throw new Error(`${g.world.id}: a world that isn't listed needs a long, random id, at least 22 characters (WORLD-9)`);
+      const door = g.door && faults('door#Door', this.#drawn(g, { locked: true, ways: [] }, NOWHERE)); if (door?.length) throw new Error(`${g.world.id}: its door ${JSON.stringify(door)}`);
       this.#games.set(g.world.id, g); this.#made.set(g.world.id, g.world);
     }
     for (const [id, home] of this.homes) { if (!this.#games.has(id)) throw new Error(`${id} has a home, and isn't a world here`); this.#o.log(`${id} lets in whoever ${home} says`); }
@@ -407,11 +410,18 @@ export class Host {
       // (a world that says it keeps nothing puts nobody on a list for coming by the door. They get a key, as with no seal)
       const { seal: _, ...bare } = c;
       r = { ...(this.#answered(game, c) ?? await (this.#ways.has(world.id) ? this.doors.call({ world: world.id, url, name: world.name, origin: new URL(url).origin }, world.ruleCard.retention === 'nothing' ? bare : c) : askHomeDoor(this.homes.get(world.id)!, url, c))), requestId };
+      if (c.operation === 'getDoor' && r.status === 200) r.body = this.#drawn(game, r.body, c.base ?? NOWHERE);
     } catch (e) { r = this.#wrong(e, c.operation, requestId); }
     try { this.#actor = { role: 'unknown' }; this.#record(c, r); this.#commit(); } catch (e) { r = this.#wrong(e, c.operation, requestId); }
     this.#trace(c, r, started);
     return r;
   }
+  /** The door, with what it looks like. That is the world's to say, whoever keeps its locks. */
+  #drawn({ door, world }: Game, body: object, base: string): object {
+    if (!door) return body; const { look, model } = door;
+    return { ...body, look, ...(model ? { model: { url: `${base}/worlds/${world.id}/door/model.glb`, mediaType: 'model/gltf-binary', bytes: model.length, sha256: createHash('sha256').update(model).digest('hex') } } : {}) };
+  }
+  doorModel(world: string): Uint8Array | undefined { return this.#games.get(world)?.door?.model; }
   /** What needs no lock to say: whether you may just come in, and what arriving would be turned down for (KNOCK-2, KNOCK-3). */
   #answered(game: Game, c: Call): Omit<Reply, 'requestId'> | undefined {
     const { world } = game; const free = world.access === 'anyone'; const nowhere = !world.modules.door;

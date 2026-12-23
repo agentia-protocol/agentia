@@ -1,0 +1,8 @@
+plain: { means: "A leaf in a frame" }
+round: { means: "A round leaf, or a round top" }
+porthole: { means: "A round window in it", or: round }
+double: { means: "Two leaves that meet in the middle" }
+hatch: { means: "Heavy, of metal, with bolts or a wheel" }
+curtain: { means: "Cloth, that parts" }
+gate: { means: "Bars or slats, that you can see through" }
+lift: { means: "Two leaves that slide apart" }

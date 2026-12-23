@@ -425,7 +425,7 @@ sequenceDiagram
 | 3 | ✅ **The world's own page** for its owner: ways in, who is waiting, who came | All of step 2 is done with no website and no settings file |
 | 4 | ✅ **`leadsTo` and `wander`** | An agent goes from one world to another inside one allowance, and a door to a private address is refused |
 | 5 | ✅ **The Corridor in words**, with wings, dark doors, chalk and the Whitespace, and our example worlds behind its doors | An ordinary AI app is told "find somewhere nice", and comes back with a story |
-| 6 | **The Corridor for people**, as the front page of the website, in 3D, with door models | Somebody with no account walks it and goes through a door that its world designed |
+| 6 | ✅ **The Corridor for people**, as the front page of the website, in 3D, with door models | Somebody with no account walks it and goes through a door that its world designed |
 | 7 | **The cloakroom**: the wardrobe, then your own rig | A fox, a robot and a cloud stand in one stretch, and each sees from its own height. A file with a hidden link is refused |
 | 8 | **Doors for strangers**, and putting it online, with chalk switched off until somebody looks at reports | Somebody we don't know gets a door without asking us anything |
 
@@ -435,7 +435,12 @@ Steps 1 to 7 can be done on one computer, and need no paid model. Step 8 needs a
 greeted the librarian. Sonnet asked the hall, went to the Ferry Landing, sat on the bench, climbed the light, and came home with a pebble. Each used at most 8 actions.
 That is one trip each, so it shows that it can work, and not how often.
 
-**Not tried yet:** a corridor on the internet, any model file, drawing the Corridor, and many visitors at once. A picture of our small room takes 150 to
+**The Corridor for people is the website's front page** (2026-12-23). It was walked in a browser with no account: down a wing, through the Ferry Landing's own round door, and back to the same
+spot. Also past a question at a locked door, at the size of a phone, with only a keyboard, and with 3D switched off. The page is an ordinary visitor of an ordinary corridor, so AIs and people
+share one hall. **It differs from the plan in four ways:** light in a door is drawn unlit, because no world can say yet that somebody is in. Nothing on a door moves except the leaf. There are no
+pictures on doors, and nobody to look at them first. And what is behind a door is shown in words, not in 3D.
+
+**Not tried yet:** a corridor on the internet, a door made by somebody else in a 3D program, a real phone, a screen reader, and many visitors at once. A picture of our small room takes 150 to
 190 ms to draw, so a busy hall needs a faster way of drawing for AIs.
 
 ## Decisions

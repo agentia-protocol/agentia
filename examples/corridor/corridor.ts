@@ -28,6 +28,8 @@ const LINES = 20; const CHALK = { letters: 80, /** Beside one door. The oldest g
 const SAFE = { destructiveHint: false, openWorldHint: false }; const READ = { ...SAFE, readOnlyHint: true }; const AGAIN = { ...SAFE, idempotentHint: true };
 const HELP = 'You could say what kind of place you want ("find somewhere quiet to talk"), name a door ("find The Ferry Landing"), walk on, walk back, or go to a wing.';
 
+/** What the corridor says of a door, whatever the world has drawn on it. */
+export const stateOf = (d: Door): 'dark' | 'closed' | 'open' | 'locked' => (d.dark ? 'dark' : !d.world.open ? 'closed' : d.world.access === 'anyone' ? 'open' : 'locked');
 interface Mark { door: string; text: string; by: string; at: number }
 interface Spot { /** Left out: the crossing. `asked`: the doors they asked for. */ wing?: string; at: number }
 interface Here extends Spot { copy: number; back?: Spot; asked?: string[]; name: string; owner?: string; doing: string; lines: number; muted: string[]; wings: string[]; read: string[]; asks: number; chalked: number }
@@ -96,13 +98,14 @@ export function corridor(doors: Doors, { now = Date.now, chalk = false, salt = r
   const clean = (s = '') => (plain(s) ? s.trim().replace(/[“”"]/g, '’') : '');
   const listed = (all: string[]) => (all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0] ?? '');
   const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
-  const state = (d: Door) => (d.dark ? 'Dark: it didn’t answer when it was last asked' : !d.world.open ? 'Closed now' : d.world.access === 'anyone' ? 'Open to anyone' : 'Locked');
+  const state = (d: Door) => ({ dark: 'Dark: it didn’t answer when it was last asked', closed: 'Closed now', open: 'Open to anyone', locked: 'Locked' })[stateOf(d)];
   const marksOn = (d: Door) => { marks = marks.filter((m) => now() - m.at < WEEK); return marks.filter((m) => m.door === d.url); };
   const about = (d: Door, most: number) => { const s = clean(d.world.description); const cut = [...s]; return s ? ` It says of itself: “${cut.length > most ? `${cut.slice(0, most).join('')}…` : s}”` : ''; };
+  const drawn = (d: Door, most: number) => { const s = [...clean(d.look?.description)]; return s.length ? ` The door: “${s.length > most ? `${s.slice(0, most).join('')}…` : s.join('')}”` : ''; };
   /** Everything a door has on it. */
   function read(d: Door): string {
     const w = d.world; const some = (what: string, list: string[]) => (list.length ? ` ${what}: ${list.join(', ').replaceAll('_', ' ')}.` : ''); const speak = new Intl.DisplayNames(['en'], { type: 'language', fallback: 'code' }); const chalked = marksOn(d);
-    return `${d.name}. ${state(d)}.${about(d, 400)}${clean(w.owner) ? ` Whose it is, by its own word: ${clean(w.owner)}.` : ''}${some('Kind', [w.kinds ?? []].flat())}${some('Good for', w.goodFor ?? [])}${some('Spoken there', (w.languages ?? []).map((l) => speak.of(l) ?? l))}`
+    return `${d.name}. ${state(d)}.${drawn(d, 200)}${about(d, 400)}${clean(w.owner) ? ` Whose it is, by its own word: ${clean(w.owner)}.` : ''}${some('Kind', [w.kinds ?? []].flat())}${some('Good for', w.goodFor ?? [])}${some('Spoken there', (w.languages ?? []).map((l) => speak.of(l) ?? l))}`
       + `${w.ruleCard.contentRating === 'mature' ? ' For adults.' : ''} It leads to ${new URL(d.url).host}.${chalked.length ? ` Chalked beside it by visitors: ${chalked.map((m) => `“${m.text}”`).join(' ')}` : ''}`;
   }
 
@@ -114,7 +117,7 @@ export function corridor(doors: Doors, { now = Date.now, chalk = false, salt = r
     const things: Thing[] = [
       ...beside.map((w) => ({ id: `wing_${w.id}`, name: w.name, kind: 'place', description: `${w.feel} ${count(all.get(w.id)!.length, 'door')}.`, verbs: [{ verb: 'go', hints: AGAIN }] })),
       ...p.doors.map((d) => ({
-        id: d.id, name: d.name, kind: 'door', description: `${state(d)}.${about(d, 150)}${marksOn(d).length ? ' There is chalk beside it.' : ''}`, leadsTo: { url: d.url },
+        id: d.id, name: d.name, kind: 'door', description: `${state(d)}.${drawn(d, 80)}${about(d, d.look?.description ? 90 : 150)}${marksOn(d).length ? ' There is chalk beside it.' : ''}`, leadsTo: { url: d.url },
         verbs: [{ verb: 'look', description: 'Read all that is on it', hints: READ }, ...(chalk ? [{ verb: 'chalk', description: 'Leave a few words beside it for a week', argumentsSchema: { type: 'object', required: ['text'], properties: { text: { type: 'string', maxLength: CHALK.letters } } }, hints: SAFE, undo: 'Rub it out' }, ...(marksOn(d).some((m) => m.by === g.id) ? [{ verb: 'rub_out', description: 'Rub out what you chalked', hints: SAFE }] : [])] : [])],
       })),
       ...(p.last ? [{ id: 'blank_frame', name: 'the blank frame', kind: 'door', description: 'A door frame with no door, and nothing behind it.', verbs: [{ verb: 'look', hints: READ }] }] : []),

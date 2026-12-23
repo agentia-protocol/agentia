@@ -7,6 +7,9 @@ export interface World {
   access: 'anyone' | 'invitation'; idleTimeoutSeconds: number; maxVisitors?: number; maxVisitSeconds?: number;
   modules: Modules; ruleCard: Record<string, unknown>; rules?: string[]; manners?: string[]; /** How it would like you to come in. */ entrance?: { kind: string; text?: string }; tempo?: Record<string, unknown>;
 }
+/** What a door looks like from outside, and the door as a file. */
+export interface DoorLook { description?: string; shape?: Words; colors?: Record<string, string> }
+export interface DoorModel { url: string; mediaType: 'model/gltf-binary'; bytes: number; sha256: string }
 export interface KnockRequest {
   wayId?: string; character: { name: string }; owner?: string; /** A line for whoever answers the door. */ saying?: string; mind?: string; /** The forms of asking they can do something about. Left out: all of them. */ can?: string[];
 }

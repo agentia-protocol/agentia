@@ -44,6 +44,39 @@ A world that the owner had already named, or that a friend shared, stays as it w
 | PLACES-3 | A visitor's software must go on only when its visitor picks the thing, and take the address from `leadsTo` alone, never from words. It must take no token, key, pass or invitation from one world to another | Review |
 | PLACES-4 | To a world that its owner didn't name, a visitor's software must go only by HTTPS and only to the public internet. It must check every address that the name stands for, connect to no other, and follow no redirect. It must not say which of these stopped it | Review |
 | PLACES-5 | What the owner allows must hold in every world on the way, and one allowance must do for all of it. If the owner hasn't said that the visitor may go on, the answer is no | Review |
+| PLACES-6 | Whoever draws a way to another world must write that world's name, its host, and whether it is open, locked or closed, themselves, where nothing that the world sent can cover or change it. They must fetch a door's `model` themselves, and never have their visitors fetch it. Until a person has looked at the file, they must show only its shape, in plain colors | Review |
+
+## What a door looks like
+
+A world can say how its own door looks from outside, in `GET …/door`. Whoever has a way to that world can then draw it:
+
+```jsonc
+{
+  "locked": false,
+  "ways": [],
+  "look": {
+    "description": "A round door of tarred planks, with a brass porthole and a rope for a handle.",
+    "shape": ["porthole", "round"],
+    "colors": { "leaf": "#3b2a1e", "frame": "#8a6d3b", "light": "#ffcf7a" }
+  },
+  "model": { "url": "https://landing.example/v1/worlds/landing/door/model.glb", "mediaType": "model/gltf-binary", "bytes": 41260, "sha256": "9f2c…" }
+}
+```
+
+All of it is optional. With nothing, it is a plain door with a name on it. [The shapes that others know](../vocab/door-shapes.yaml) are a short list, and a word of your own does no harm.
+
+**A model** is a glTF 2.0 file, `.glb`, with everything in it. Metres, +Y up, facing +Z, with the origin on the floor in the middle of the doorway. It has to fit in a bay 3 m wide,
+3 m high and 1 m deep, half of it in front of the origin. Whoever draws it uses the names of its nodes, and every one is optional:
+
+| Node | What it is |
+|---|---|
+| `leaf`, or `leaf.l` and `leaf.r` | What opens. It swings on its outer edge: `leaf` and `leaf.l` on the side of −X |
+| `handle`, `knocker`, `light`, `window` | Those. Inside a leaf, they move with it |
+| `sign` | A point where there is room for the name, 1.2 m wide. Whoever draws it writes the name |
+| `threshold` | A point that belongs on the floor in the middle, if that isn't the origin |
+| Anything else | The frame |
+
+A file with a link to anything outside itself, or one that needs an extension, is no use to anybody who takes care. Neither is one that sticks out of its bay.
 
 ## What it can't do
 
