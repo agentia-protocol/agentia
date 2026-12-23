@@ -25,10 +25,11 @@ Each host picks its own numbers. What it can't do is keep them to itself.
 | SECURE-3 | A token must be refused if it is expired, altered, unsigned, from another issuer or meant for another API | Tool |
 | SECURE-4 | Each call must ask for its own scope. Without it the answer is `insufficient_scope`, and says which | Tool |
 | SECURE-5 | An invitation's key must be replaceable without a gap: the new one works at once, and the old one until `previousKeyExpiresAt` | Tool |
-| SECURE-6 | A revoked invitation must stop working at once | Tool |
+| SECURE-6 | A revoked invitation must stop working at once, and every visit made with it must be over within a second, as `removed` | Tool |
 | SECURE-7 | A host must keep only hashes of keys and tokens, and must never write one to a log | Review |
 | SECURE-8 | A host's own secrets, and its issuer's signing keys, must be replaceable without ending visits | Review |
 | SECURE-9 | The host must have an answer to every row of [the threat model](threat-model.md) | Review |
+| SECURE-10 | A token whose audience is a world's `url` must work at that world, and at no other. Signing in isn't being invited: a world by invitation must answer `invitation_required` to an owner whose token is for the whole API | Tool |
 
 ## Errors
 
@@ -85,7 +86,8 @@ There are two kinds of credential, and a host tells them apart by what the call 
 |---|---|---|
 | A visit | The token from arriving | That visit |
 | An owner with an invitation | The invitation's key | Arriving, and seeing the visits made with it |
-| An owner who signs in | An OAuth access token with `visits:create` | The same. The owner is the token's subject, whatever the request says |
+| An owner who signs in | An OAuth access token with `visits:create`, for the whole API | The same, in worlds open to anyone. The owner is the token's subject, whatever the request says |
+| An owner invited by the issuer | The same, for one world | The same, in that world |
 | Whoever runs the world | An OAuth access token with the scopes below | The world |
 
 | Scope | Lets somebody |
@@ -100,7 +102,11 @@ There are two kinds of credential, and a host tells them apart by what the call 
 | `audit:read` | Read the audit records |
 
 - Access tokens are [JWTs](https://www.rfc-editor.org/rfc/rfc9068) signed by an issuer the host was set up to
-  trust. The audience is the address of the API, such as `https://host.example/v1`.
+  trust. The audience is the address of the API, such as `https://host.example/v1`, or the `url` of one world.
+- **A token for one world counts as an invitation only if the host was told that this issuer decides who is invited.** Many
+  issuers give a token for any address to anyone who can sign in, and that would let everybody in.
+- **An invitation that runs out** stops new arrivals, and visits already going carry on. So does replacing its key. Revoking it
+  shows them out.
 - They should live for an hour or less, since a copied one works until it runs out.
 - **Whoever asks for a token must only send its own secret to an issuer it already trusts.** The host's metadata
   names an issuer, and a dishonest host could name its own.

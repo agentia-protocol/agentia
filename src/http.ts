@@ -98,7 +98,7 @@ async function answered(site: Site, c: Call, r: Reply): Promise<Reply> {
 /** Finds out who an access token speaks for. One that is no good stays an unknown credential. */
 async function identify(site: Site, c: Call): Promise<Call> {
   if (!site.oauth || !c.credential || c.credential.split('.').length !== 3) return c;
-  const principal = await site.oauth.verify(c.credential);
+  const principal = await site.oauth.verify(c.credential, c.world === undefined ? undefined : `${site.resource}/worlds/${c.world}`);
   return principal ? { ...c, principal } : c;
 }
 

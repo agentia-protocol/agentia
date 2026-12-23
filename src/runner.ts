@@ -291,8 +291,8 @@ export class Runner {
     const now = this.#o.now(); this.#arrivals.push(now);
     const r = await this.#send({ operation: 'createVisit', world: id, body, ...(this.#v.invitation && world.access === 'invitation' ? { credential: this.#v.invitation } : {}) });
     if (r.status !== 201 && r.status !== 200) { this.#arrivals.splice(this.#arrivals.indexOf(now), 1); return no(`You could not go in. ${this.#refusal(r)}`); }
-    const { visit, accessToken, scene } = this.#as<{ visit: { id: string; role: string; appearance: string; modules: { speech?: { maxLines?: unknown }; intents?: { version: string; kinds?: unknown } } }; accessToken: string; scene: Scene }>('core#VisitCreated', r.body);
-    this.#secrets.add(accessToken);
+    const { visit, accessToken, returnToken, scene } = this.#as<{ visit: { id: string; role: string; appearance: string; modules: { speech?: { maxLines?: unknown }; intents?: { version: string; kinds?: unknown } } }; accessToken: string; returnToken?: string; scene: Scene }>('core#VisitCreated', r.body);
+    this.#secrets.add(accessToken); if (returnToken) this.#secrets.add(returnToken);
     const s: Stay = {
       handle: `visit_${Array.from(randomBytes(12), (b) => 'abcdefghijklmnopqrstuvwxyz234567'[b % 32]).join('')}`, path: { world: id, visit: visit.id }, token: accessToken, since: this.#o.now(), cursor: scene.lastEventId, speaks: speech && 'speech' in visit.modules, tries: this.#mayTry(visit.modules.intents),
       lines: new Map(), numbers: new Map(), here: new Map(), names: new Map(), taken: new Map(), alone: [], described: new Set(), used: { actions: 0, lines: 0, tries: 0, characters: 0 }, recent: [], last: Promise.resolve(),

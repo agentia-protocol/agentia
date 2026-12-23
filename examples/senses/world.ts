@@ -60,6 +60,7 @@ export function readingRoom(): Game {
   return {
     world: {
       protocol: 'visit/1', id: 'reading-room', name: 'The Reading Room', description: 'A quiet library, with a librarian behind a low bookcase and a parrot by the door.', owner: 'The visit examples', open: true, access: 'anyone', idleTimeoutSeconds: 600,
+      kinds: ['library', 'room'], languages: ['en'], goodFor: ['talking'],
       modules: { core: { version: '1.0' }, sight: { version: '0.1' }, hearing: { version: '0.1' }, body: { version: '0.1' }, speech: { version: '0.1', answers: 'The parrot repeats you.', maxLines: 20 }, intents: { version: '0.2', kinds: ['look'] } },
       ruleCard: { appearanceChanges: 'never', conflict: 'none', atStake: 'nothing', retention: 'nothing', contentRating: 'general', audience: { access: 'none', recorded: false }, allowedMinds: ['ai', 'person', 'script', 'mixed'], externalEffects: 'none' },
     },

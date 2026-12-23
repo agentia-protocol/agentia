@@ -75,7 +75,7 @@ export function hostileWorld({ text, card = {}, twist = (_, r) => r }: Mischief 
     service: undefined, tick: () => host.tick(), ...(live ? { live: live(host) } : {}), follow: (...a) => host.follow(...a),
     call: (c) => {
       wire.push(structuredClone({ operation: c.operation, credential: c.credential, body: c.body, key: c.idempotencyKey })); let r = host.call(c);
-      const b = r.body as Record<string, unknown> | undefined; for (const k of ['accessToken', 'ticket', 'connectToken', 'resumeToken']) if (typeof b?.[k] === 'string') tokens.push(b[k]);
+      const b = r.body as Record<string, unknown> | undefined; for (const k of ['returnToken', 'accessToken', 'ticket', 'connectToken', 'resumeToken']) if (typeof b?.[k] === 'string') tokens.push(b[k]);
       if (words) r = { ...r, body: plant(r.body, words.replaceAll('TOKEN', tokens.at(-1) ?? '')) };
       return twist(c, r);
     },

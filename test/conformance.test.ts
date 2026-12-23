@@ -17,6 +17,8 @@ import { serve, type Hosting } from '../src/http.ts';
 import type { Call, Perception, Reply } from '../src/types.ts';
 
 const INVITATION = 'inv_for_testing_only_0123456789';
+/** A world that isn't in the list, and one that knows who comes back. */
+const HIDDEN = { id: 'w_8Jt2mQvX4bNc7RzKpL0dYs', listed: false }; const KEEPS = { ruleCard: { ...ferryLanding().world.ruleCard, retention: 'record' } };
 type Next = (c: Call) => Reply;
 interface Break { rule: string; how: string; night?: boolean; /** In the reading room, which has senses. */ library?: boolean; /** In the radio room, which has positions. */ radio?: boolean; world?: Partial<Game['world']>; options?: Options; call?: () => (c: Call, next: Next, id: string) => Reply; follow?: (real: Host) => Hosting['follow']; /** Changes the radio room's live sessions. */ live?: (real: LiveSessions) => Partial<LiveSessions>; host?: HostOptions }
 const no = (code: string, id: string) => problem(new CallError(code), id);
@@ -40,10 +42,13 @@ const heavy = (channel: Channel, change: Partial<Channel>): Channel => { const t
 const breaks: Break[] = [
   { rule: 'WORLD-1', how: 'leaves the world out of its list', call: edit(['listWorlds'], (b) => { b.items = []; }) },
   { rule: 'WORLD-2', how: "doesn't say who may arrive", call: edit(['getWorld'], (b) => { delete b.access; }) },
+  { rule: 'WORLD-2', how: 'says its language in a way no program can read', call: edit(['getWorld'], (b) => { b.languages = ['English, mostly']; }) },
   { rule: 'WORLD-5', how: "doesn't say it needs a lantern", night: true, call: edit(['getWorld'], (b) => { delete b.modules['com.example/lantern'].required; }) },
   { rule: 'WORLD-6', how: "gives another world's address", call: edit(['getWorld'], (b) => { b.url = 'https://claims.example/v1/worlds/landing'; }) },
   { rule: 'WORLD-6', how: 'lists it at another address', call: edit(['listWorlds'], (b) => { for (const w of b.items) w.url += '-2'; }) },
   { rule: 'WORLD-6', how: "doesn't tell a visit whose it is", call: edit(['createVisit', 'getVisit'], (b) => { delete (b.visit ?? b).worldUrl; }) },
+  { rule: 'WORLD-9', how: 'lists it all the same', world: HIDDEN, call: edit(['listWorlds'], (b, c) => { b.items.push({ id: HIDDEN.id, url: `${c.base}/worlds/${HIDDEN.id}`, name: 'Hidden', description: '', open: true }); }) },
+  { rule: 'WORLD-9', how: 'hides it behind an id anybody could guess', call: () => (c, next) => { const r = structuredClone(next(c)); if (c.operation === 'getWorld') r.body.listed = false; if (c.operation === 'listWorlds') r.body.items = []; return r; } },
   { rule: 'VISIT-1', how: 'demands to know the agent', call: () => (c, next, id) => (c.operation === 'createVisit' && !(c.body as any).agent ? no('invalid_request', id) : next(c)) },
   { rule: 'VISIT-2', how: 'agrees to anything', call: edit(['createVisit'], (b, c) => { Object.assign(b.visit.modules, (c.body as any).modules); }) },
   { rule: 'VISIT-3', how: 'forgets core', call: edit(['createVisit'], (b, c) => { if (!(c.body as any).modules?.core) delete b.visit.modules.core; }) },
@@ -58,6 +63,12 @@ const breaks: Break[] = [
   { rule: 'VISIT-12', how: 'gives the wrong end', call: edit(['createVisit', 'getVisit'], (b) => { const v = b.visit ?? b; if (v.expiresAt) v.expiresAt = new Date(Date.parse(v.expiresAt) + 3_600_000).toISOString(); }) },
   { rule: 'VISIT-12', how: 'never puts the end off', call: () => { const at = new Map<string, string>(); return (c, next) => { const r = structuredClone(next(c)); if (c.operation === 'createVisit' && r.status === 201) at.set(r.body.visit.id, r.body.visit.expiresAt); if (c.operation === 'getVisit' && r.body.expiresAt) r.body.expiresAt = at.get(c.visit!); return r; }; } },
   { rule: 'VISIT-12', how: 'says 2 seconds and waits 600', call: edit(['getWorld', 'createVisit', 'getVisit'], (b) => { const v = b.visit ?? b; if (v.idleTimeoutSeconds) v.idleTimeoutSeconds = 2; if (v.expiresAt) v.expiresAt = new Date(Date.parse(v.expiresAt) - 598_000).toISOString(); }) },
+  { rule: 'VISIT-13', how: 'takes a visitor at its word', call: edit(['getScene', 'listEvents'], (b) => { for (const x of [...(b.beings ?? []), ...(b.items ?? []).map((e: any) => e.source)]) if (x.owner) x.ownerVerified = true; }) },
+  { rule: 'VISIT-13', how: 'takes its word only in what was said', call: edit(['listEvents'], (b) => { for (const e of b.items) if (e.type === 'speech' && e.source.owner) e.source.ownerVerified = true; }) },
+  { rule: 'VISIT-14', how: 'forgets who came before', world: KEEPS, call: () => (c, next) => { const { returnToken: _, ...body } = (c.body ?? {}) as any; return next(c.operation === 'createVisit' ? { ...c, body } : c); } },
+  { rule: 'VISIT-14', how: 'goes by the name', world: KEEPS, call: edit(['createVisit'], (b, c) => { b.visit.characterId = `chr_${(c.body as any).character.name}`; }) },
+  { rule: 'VISIT-14', how: "turns away a token it doesn't know", world: KEEPS, call: () => (c, next, id) => ((c.body as any)?.returnToken?.startsWith('xxx') ? no('unauthorized', id) : next(c)) },
+  { rule: 'VISIT-14', how: 'says it keeps nothing', world: KEEPS, call: edit(['getWorld'], (b) => { b.ruleCard.retention = 'nothing'; }) },
   { rule: 'SCENE-1', how: 'says nothing about the place', call: edit(['getScene'], (b) => { b.summary = ' '; }) },
   { rule: 'SCENE-2', how: 'offers a visitor nothing', call: edit(['createVisit'], (b) => { b.scene.menu.items = []; }) },
   { rule: 'SCENE-2', how: "doesn't tell audience why", night: true, call: edit(['createVisit'], (b) => { delete b.scene.menu.emptyReason; }) },
@@ -164,6 +175,7 @@ const odd: [string, Omit<Break, 'rule' | 'how'>][] = [
   ['the landing', {}], ['the landing at night', { night: true }], ['the reading room', { library: true }], ['the radio room', { radio: true }], ['the radio room, with live sessions of 6 seconds', { radio: true, host: { live: { maxSeconds: 6, warningSeconds: 1 } }, options: { patienceSeconds: 6 } }], ['the radio room, with room for one', { radio: true, world: { maxVisitors: 1 } }], ['the radio room, where sessions are not resumed', { radio: true, host: { live: { resumeSeconds: 0 } } }], ['a world by invitation', { world: { access: 'invitation' }, options: { invitation: INVITATION } }], ['a world with only core', { world: { modules: { core } } }],
   ['a world that takes no try', { world: { modules: { core, intents: { version: '0.2', kinds: ['look', 'keep'] } } } }], ['a world with room for one', { world: { maxVisitors: 1 } }], ['a world that ends idle visits in 2 seconds', { world: { idleTimeoutSeconds: 2 } }], ['a world with short visits', { world: { maxVisitSeconds: 30 } }],
   ['a world by invitation, from outside', { world: { access: 'invitation' } }], ['a world that is closed', { world: { open: false } }],
+  ["a world that isn't listed", { world: HIDDEN }], ['a world that knows who comes back', { world: KEEPS }],
 ];
 for (const [name, b] of odd) test.concurrent(`finds nothing wrong with ${name}`, async () => {
   const { results } = await on(b, (url, w) => examine(url, w, b.options));

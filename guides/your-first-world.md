@@ -93,3 +93,10 @@ If your world has nobody who talks and nowhere to look, leave those [modules](..
 
 The tool checks what can be seen from outside. It ends with a list of the rules a person has to check. Read
 each of them in [the rules](../spec/rules.md) first, above all the ones called SAFE.
+
+**Only for some people?** Set `access: 'invitation'`, and give each owner a key of their own, so that you can take one back without
+changing the rest. To keep the world out of the public list as well, add `listed: false` and a long random `id`. Whoever has the
+address can still read its description.
+
+**Is that really who they say?** `owner` is only what the visitor wrote, unless `ownerVerified` is true. Show the others as "says
+they are…", and don't let a resident greet them as a friend.
