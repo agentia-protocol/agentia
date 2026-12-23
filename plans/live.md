@@ -87,8 +87,8 @@ Checked on the makers' own pages on 2026-12-22.
 | 1 | ✅ **The room, its pictures and its positions** (2026-12-22). Adds positions to the spec, in a frame the world states | A visitor of 0.4 m and one of 1.8 m see different pictures from one spot, and the tall one sees over the table |
 | 2 | 🟡 **Sound.** The two mixes, and voices for the residents | The ear test passes, and somebody has listened |
 | 3 | ✅ **Live over WebSocket** (2026-12-22). Tickets, resuming, limits, actions, pictures and sound. Adds this connection to the spec | A scripted visitor walks round, sees, hears and talks, and loses its connection and picks up again |
-| 4 | ✅ **The hostile script** (2026-12-22, over WebSocket). It replaces the model and tries everything in the list below | Nothing gets through, on every run, in the ordinary tests |
-| 5 | **WebRTC, for people in a browser.** The same messages, with sound on its own tracks | A person walks round in headphones beside a scripted visitor, and step 4 passes over WebRTC too |
+| 4 | ✅ **The hostile script** (2026-12-22, over both connections). It replaces the model and tries everything in the list below | Nothing gets through, on every run, in the ordinary tests |
+| 5 | 🟡 **WebRTC, for people in a browser.** Built 2026-12-22 (`bun run room:walk`), and waiting for somebody with headphones. The same messages, with sound on its own tracks | A person walks round in headphones beside a scripted visitor, and step 4 passes over WebRTC too |
 | 6 | **A real model.** First one short session checked against its bill, then up to ten of five minutes | No action outside the limits. Delay and cost are written down |
 | 7 | **The testing tool** learns to check a live world from outside | The room passes. A world that reuses tickets fails |
 
@@ -170,7 +170,21 @@ through on any run. On the way it found these, all fixed:
 - A world could send sound and pictures faster than they happen, which the owner would pay for. What is over the
   agreed rate is dropped.
 
-**Left for step 5:** private addresses in an offer, and extra tracks. WebSocket has neither.
+## What step 5 found
+
+The page works in Chrome on one Mac: it connects in about a fifth of a second, turning round moves the radio from one ear to
+the other, and a broken connection is back in about as long. Step 4's raid passes over WebRTC, with the attacks that only
+WebRTC makes possible.
+
+- **`opusscript` writes sound to the wrong place in memory.** With several people in a room, one person's sound landed in
+  another's encoder, and in the end it crashed. The codec in it is sound, so [`src/opus.ts`](../src/opus.ts) calls that
+  directly, and gives each visitor a memory of its own. Checks for known vulnerabilities don't show this.
+- **A first message could be lost.** The library reports a channel a moment before it can be used. A message that can't be
+  sent now ends the connection, so the visitor finds out and resumes.
+- **Following people was slow in a crowd.** Working out who sees whom took four seconds of every second with 20 people. Now
+  it takes under one, with the same answers.
+- **Not tried yet:** Safari, Firefox, a real phone, and a host across the internet. That last one needs UDP ports that
+  visitors can reach.
 
 ## Left out
 

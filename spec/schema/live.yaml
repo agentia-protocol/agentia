@@ -29,6 +29,12 @@ $defs:
     type: array
     uniqueItems: true
     items: { type: string, enum: [target, pose, focus] }
+  PlacementRate:
+    type: object
+    description: How often to say where you are, and everybody you have in view. It takes the `positions` module.
+    required: [perSecond]
+    properties:
+      perSecond: { type: number, exclusiveMinimum: 0, maximum: 60 }
   Transport:
     type: string
     enum: [websocket, webrtc]
@@ -50,6 +56,7 @@ $defs:
       audioSampleRate: { $ref: '#/$defs/SampleRate', description: "Over WebSocket only. 48000 if you don't say." }
       speech: { type: boolean, default: false, description: "You want to be heard." }
       controls: { $ref: '#/$defs/Controls' }
+      placements: { $ref: '#/$defs/PlacementRate' }
       excludeFromModels:
         type: boolean
         default: false
@@ -59,6 +66,7 @@ $defs:
         default: false
         description: With `excludeFromModels`, send models my words as text all the same.
       resumeToken: { $ref: './core.yaml#/$defs/Secret', description: "To pick up the session you had. Its clock goes on from where it was." }
+      lastEventId: { type: string, maxLength: 128, description: "Over WebRTC only: send what happened after this event. Over WebSocket, `connect` says it." }
     if: { required: [transport], properties: { transport: { const: webrtc } } }
     then: { required: [sdpOffer] }
   LiveTicket:
@@ -76,7 +84,7 @@ $defs:
       transport: { $ref: '#/$defs/Transport' }
       webSocketUrl: { type: string, format: uri, description: "Over WebSocket: where to connect. Never at another host than this one." }
       connectToken: { $ref: './core.yaml#/$defs/Secret', description: "Over WebSocket: goes in the first message, once, within 30 seconds." }
-      sdpAnswer: { type: string, maxLength: 65536, description: "Over WebRTC." }
+      sdpAnswer: { type: string, maxLength: 65536, description: "Over WebRTC: what to connect to, and which of your tracks were agreed." }
       video: { $ref: '#/$defs/Video' }
       audioTracks:
         type: array
@@ -94,6 +102,7 @@ $defs:
           trackId: { type: string, maxLength: 64 }
           voice: { type: string, enum: [revoiced, relayed] }
       controls: { $ref: '#/$defs/Controls' }
+      placements: { $ref: '#/$defs/PlacementRate' }
       limits:
         type: object
         required: [maxSeconds, warningSeconds, resumeSeconds]
@@ -148,7 +157,9 @@ $defs:
           type: { const: focus }
           target: { oneOf: [{ $ref: './core.yaml#/$defs/Id' }, { type: 'null' }] }
       - title: pose
-        description: Head and hands, already fitted to the avatar's size by the person's device.
+        description: >-
+          Head and hands, already fitted to the avatar's size by the person's device. Positions are from the floor under you,
+          and both follow the world's axes. A head that isn't turned faces +Z. It moves your head, never where you stand.
         type: object
         required: [type, sequence, head]
         additionalProperties: false
@@ -216,6 +227,22 @@ $defs:
         properties:
           type: { const: still }
           jpeg: { type: string, contentEncoding: base64, contentMediaType: image/jpeg, maxLength: 60000 }
+      - title: placements
+        description: Where you are, and everybody you have in view. Whoever isn't in it is out of view. Sent only when something changed.
+        type: object
+        required: [type, at, self, beings]
+        properties:
+          type: { const: placements }
+          at: { type: integer, minimum: 0, description: "Milliseconds since the session's `createdAt`." }
+          self: { $ref: './positions.yaml#/$defs/Placement' }
+          beings:
+            type: array
+            items:
+              type: object
+              required: [id, placement]
+              properties:
+                id: { $ref: './core.yaml#/$defs/Id' }
+                placement: { $ref: './positions.yaml#/$defs/Placement' }
       - title: warning
         type: object
         required: [type, remainingSeconds, text]

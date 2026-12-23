@@ -9,7 +9,7 @@ import { fit, type Rig } from '../senses/world.ts';
 import type { Hearing, LiveWorld } from '../../src/live.ts';
 import { drawApart } from './drawing.ts';
 import { draw, WIDEST, type Camera, type Picture } from './picture.ts';
-import { along, ANSWERS, apart, BOUNDS, canStand, DOOR, figure, FIXED, headingTo, length, marks, placed, resident, RESIDENTS, shapesOf, TALK, THINGS, tidy, turned, way, wayTo, type Figure, type Pose, type Resident, type Spot } from './room.ts';
+import { along, ANSWERS, apart, BOUNDS, canStand, DOOR, drawn, figure, FIXED, headingTo, length, marks, placed, resident, RESIDENTS, shapesOf, TALK, THINGS, tidy, turned, way, wayTo, type Figure, type Pose, type Resident, type Spot } from './room.ts';
 import { BLOCK, earsOf, Mixer, RATE, type Clip, type Layout, type Source } from './sound.ts';
 import { radio, voice } from './voices.ts';
 import { between, minus, unit, type Colour, type Shape } from './shapes.ts';
@@ -47,7 +47,6 @@ export function radioRoom({ now = Date.now, pace = 1 }: RoomOptions = {}): Radio
     return { at: step.at, heading: h.look?.heading ?? step.heading, pitch: h.look?.pitch ?? 0, walking: metres < whole };
   }
   const pose = (id: string, t = clock()): Pose | undefined => { const h = guests.get(id); const r = RESIDENTS.find((x) => x.id === id); return h ? poseOf(h, t) : r && resident(r, t); };
-  const drawn = (r: Resident): Figure => ({ id: r.id, height: r.height, ...(r.id === 'otto' ? { colour: [0.35, 0.45, 0.5], plan: 'robot' } : { colour: [0.55, 0.3, 0.15] }) });
   /** Everybody's shapes, but for one: nobody sees their own. */
   const people = (but?: string): Map<string, Shape[]> => new Map([...RESIDENTS.map((r) => [r.id, drawn(r)] as const), ...[...guests].map(([id, h]) => [id, h.figure] as const)].filter(([id]) => id !== but).map(([id, f]) => [id, figure(f, pose(id)!, clock())]));
 
@@ -67,7 +66,18 @@ export function radioRoom({ now = Date.now, pace = 1 }: RoomOptions = {}): Radio
       ...(inView ? { distanceMeters: Math.round(metres * 100) / 100, bearingDegrees: Math.round(bearing) } : {}),
     };
   }
+  /** How far any of it is from where it stands. */
+  const reach = (shapes: Shape[], [x, z]: Spot) => Math.max(...shapes.map((s) => { const from = (p: Point, r = 0) => Math.hypot(p[0] - x, p[2] - z) + r; return 'ball' in s ? from(s.ball.at, s.ball.r) : 'rod' in s ? Math.max(from(s.rod.from, s.rod.r), from(s.rod.to, s.rod.r)) : Math.hypot(Math.max(Math.abs(s.box.min[0] - x), Math.abs(s.box.max[0] - x)), Math.max(Math.abs(s.box.min[2] - z), Math.abs(s.box.max[2] - z))); }));
+  /** Whether `sense` would call it in view, for when that is all there is to know. It looks no further than it has to. */
+  function sees(me: Here, id: string, all: Map<string, { shapes: Shape[]; at: Spot; wide: number }>): boolean {
+    const { at, heading } = poseOf(me); const eye: Point = [at[0], me.rig.eye, at[1]]; const { shapes: mine, at: to, wide } = all.get(id)!; const [dx, dz] = [to[0] - at[0], to[1] - at[1]]; const far = dx * dx + dz * dz;
+    // only somebody who reaches the way from here to any of it can stand in it
+    const near = [...all].filter(([other, { at: p, wide: w }]) => { if (other === id) return false; const k = far ? Math.max(0, Math.min(1, ((p[0] - at[0]) * dx + (p[1] - at[1]) * dz) / far)) : 0; return Math.hypot(at[0] + dx * k - p[0], at[1] + dz * k - p[1]) <= wide + w; }).flatMap(([, { shapes }]) => shapes);
+    return marks(mine).some((m) => Math.abs(turned(headingTo(at, flat(m)) - heading)) <= me.rig.view / 2 && !between(FIXED, eye, m) && !between(near, eye, m));
+  }
   const standing = (p: Pose): Placement => ({ position: tidy([p.at[0], 0, p.at[1]]), headingDegrees: Math.round(turned(p.heading) * 10) / 10, ...(p.pitch ? { pitchDegrees: Math.round(p.pitch) } : {}) });
+  /** The same, for somebody seen: with how much room they take up. */
+  const seen = (id: string): Placement => { const h = heightOf(id); return { ...standing(pose(id)!), sizeMeters: tidy([h * 0.35, h, h * 0.35]) }; };
   const nameOf = (id: string) => guests.get(id)?.name ?? RESIDENTS.find((r) => r.id === id)?.name ?? THINGS.find((t) => t.id === id)?.name;
   const place = (p: Spot) => { const near = THINGS.map((t) => ({ t, d: apart(p, flat(placed(t.id).position)) })).sort((a, b) => a.d - b.d)[0]!; return near.d < 1.6 ? `by ${near.t.name}` : 'in the middle of the room'; };
   const from = (g: Here) => ({ role: 'visitor' as const, id: g.guest.id, name: g.name, ...(g.guest.owner ? { owner: g.guest.owner } : {}) });
@@ -150,7 +160,11 @@ export function radioRoom({ now = Date.now, pace = 1 }: RoomOptions = {}): Radio
     },
     verbs: ['go', 'look', 'say'], pose, listen,
     picture(id, width, height) { const v = view(id); return v && draw(v.shapes, v.camera, width, height); },
-    live: { listen: (id, layout) => listen(id, layout), picture: async (id, width, height, maxBytes) => { const v = view(id); return v && drawApart({ ...v, width, height, maxBytes }); } },
+    live: { listen: (id, layout) => listen(id, layout), picture: async (id, width, height, maxBytes) => { const v = view(id); return v && drawApart({ ...v, width, height, maxBytes }); },
+      placements(id) { const me = guests.get(id); if (!me) return undefined; const all = new Map([...people(id)].map(([b, shapes]) => { const { at } = pose(b)!; return [b, { shapes, at, wide: reach(shapes, at) }]; })); return { self: standing(poseOf(me)), beings: [...all.keys()].filter((b) => sees(me, b, all)).map((b) => ({ id: b, placement: seen(b) })) }; },
+      // facing somewhere is all it does: where somebody stands is for `go`
+      turn(id, heading, pitch) { const me = guests.get(id); if (me) me.look = { heading: turned(heading), pitch: Math.max(-80, Math.min(80, pitch)) }; },
+    },
     enter(g, stage) {
       const look = g.request.character.look as { shape?: string | string[]; features?: string[]; colors?: Record<string, string> } | undefined; const shapes = [g.body?.plan ?? [], look?.shape ?? []].flat();
       const has = (w: RegExp) => !!look?.features?.some((f) => w.test(f)); const hex = Object.values(look?.colors ?? {})[0]; const height = Math.max(0.2, Math.min(2.2, g.body?.heightMeters ?? 1.7));
@@ -167,8 +181,8 @@ export function radioRoom({ now = Date.now, pace = 1 }: RoomOptions = {}): Radio
     scene(g): GameScene {
       const me = guests.get(g.id) ?? nobody(g); const all = people(g.id); const mine = poseOf(me);
       const beings: Being[] = [...all.keys()].map((id) => {
-        const r = RESIDENTS.find((x) => x.id === id); const h = guests.get(id); const p = pose(id)!;
-        return { id, name: nameOf(id)!, ...(r ? { role: 'resident' as const, kind: r.kind, description: r.description, activity: resident(r, clock()).doing } : { role: 'visitor' as const, ...(h!.guest.owner ? { owner: h!.guest.owner } : {}), activity: h!.doing }), perception: sense(me, id, all), placement: standing(p) };
+        const r = RESIDENTS.find((x) => x.id === id); const h = guests.get(id);
+        return { id, name: nameOf(id)!, ...(r ? { role: 'resident' as const, kind: r.kind, description: r.description, activity: resident(r, clock()).doing } : { role: 'visitor' as const, ...(h!.guest.owner ? { owner: h!.guest.owner } : {}), activity: h!.doing }), perception: sense(me, id, all), placement: seen(id) };
       });
       for (const b of beings) { const seen = b.perception!.visibility !== 'blocked'; b.verbs = [...(seen ? [{ verb: 'go', hints: AGAIN }, { verb: 'look', hints: READ }] : []), ...(b.role === 'resident' ? [{ verb: 'say', hints: SAFE }] : [])]; if (!seen) b.activity = 'somewhere you can\'t see'; }
       const things: Thing[] = THINGS.map((t) => ({ ...t, perception: sense(me, t.id, all), placement: placed(t.id), verbs: [{ verb: 'go', hints: AGAIN }, { verb: 'look', hints: READ }] }));

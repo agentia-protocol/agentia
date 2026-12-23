@@ -4,7 +4,8 @@ import { createHash } from 'node:crypto';
 import { CallError, newRequestId, problem, type Host } from './host.ts';
 import { SCOPES, type Authorizer } from './oauth.ts';
 import { faults, operations } from './schemas.ts';
-import { pack, type Channel, type LiveSessions } from './live.ts';
+import { pack, type Channel, type LiveSession, type LiveSessions } from './live.ts';
+import { Peers, type RtcOptions } from './rtc.ts';
 import type { Call, Reply } from './types.ts';
 
 const routes = operations.filter((o) => !o.path.startsWith('/.well-known')).map((o) => ({ ...o, match: new RegExp(`^${o.path.replace(/\{(\w+)\}/g, '(?<$1>[A-Za-z0-9._~-]{1,128})')}$`) }));
@@ -26,6 +27,8 @@ export interface ServeOptions {
   tls?: { cert: string; key: string };
   /** The address the world is reached at. Set it wherever others can reach this: it is part of each world's `url`, and without it, that follows whatever address the caller used. */
   publicUrl?: string;
+  /** Takes live sessions over WebRTC, for people in a browser. Off until you say where: it needs UDP ports that visitors can reach. */
+  rtc?: RtcOptions;
   /** Takes access tokens from an issuer. See `trust` in oauth.ts. */
   oauth?: (resource: string) => Authorizer;
   /** This version stops being served at `retiresAt`, at least 180 days after `deprecatedAt` (STABLE-1). */
@@ -35,11 +38,13 @@ export interface ServeOptions {
 }
 /** Live sockets one address may have open before it says who it is, and a fiftieth of all there may be. */
 const STRANGERS = 20;
-interface Site { host: Hosting; root: (req: Request) => string; oauth?: Authorizer; resource: string; maxBytes: number; always: Record<string, string>; retiresAt?: string; silence: number }
+interface Site { host: Hosting; peers?: Peers; root: (req: Request) => string; oauth?: Authorizer; resource: string; maxBytes: number; always: Record<string, string>; retiresAt?: string; silence: number }
 
 export function serve(host: Hosting, o: ServeOptions = {}): Served {
   const maxBytes = host.service?.limits.bodyBytes ?? 65_536; const callSeconds = Math.ceil(host.service?.timeouts.callSeconds ?? 30);
   if (o.retiring && o.retiring.retiresAt.getTime() - o.retiring.deprecatedAt.getTime() < 180 * 86_400_000) throw new Error('A version needs at least 180 days of notice');
+  if (o.rtc && !host.live) throw new Error('No world here is live, so there is nothing to have over WebRTC');
+  const peers = o.rtc && new Peers(host.live!, o.rtc, (line) => console.error(line)); if (peers) host.live!.webrtc = true;
   let site: Site;
   /** Live sockets that haven't said who they are, by address. */
   const strangers = new Map<string, number>(); let all = 0; const known = (d: Extract<Socket, { kind: 'live' }>) => { if (!d.late) return; clearTimeout(d.late); delete d.late; all--; const n = strangers.get(d.from)! - 1; if (n) strangers.set(d.from, n); else strangers.delete(d.from); };
@@ -74,15 +79,22 @@ export function serve(host: Hosting, o: ServeOptions = {}): Served {
   });
   const url = o.publicUrl ?? `${o.tls ? 'https' : 'http'}://${server.hostname}:${server.port}`; const oauth = o.oauth?.(`${url}/v1`);
   site = {
-    host, resource: `${url}/v1`, maxBytes, silence: host.service?.timeouts.streamSilenceSeconds ?? 25, ...(oauth ? { oauth } : {}),
+    host, ...(peers ? { peers } : {}), resource: `${url}/v1`, maxBytes, silence: host.service?.timeouts.streamSilenceSeconds ?? 25, ...(oauth ? { oauth } : {}),
     // a token is good for one address, so with OAuth the address is never taken from the call
     root: (req) => (o.publicUrl || oauth ? url : new URL(req.url).origin), ...(o.retiring ? { retiresAt: o.retiring.retiresAt.toISOString() } : {}),
     always: { ...CORS, ...(o.retiring ? { Deprecation: `@${Math.floor(o.retiring.deprecatedAt.getTime() / 1000)}`, Sunset: o.retiring.retiresAt.toUTCString(), Link: `<${o.retiring.moreUrl}>; rel="deprecation"; type="text/html"` } : {}) },
   };
-  const timer = setInterval(() => host.tick(), o.tickMs ?? 250); const quick = host.live && setInterval(() => host.live!.tick(), 20);
-  return { url, port: server.port!, stop: async () => { clearInterval(timer); clearInterval(quick); await server.stop(true); } };
+  const timer = setInterval(() => host.tick(), o.tickMs ?? 250); const quick = host.live && setInterval(() => { host.live!.tick(); peers?.tick(); }, 20);
+  return { url, port: server.port!, stop: async () => { clearInterval(timer); clearInterval(quick); await peers?.stop(); await server.stop(true); } };
 }
 
+/** A session over WebRTC needs its offer answered before anybody can use it. Its token stays here. */
+async function answered(site: Site, c: Call, r: Reply): Promise<Reply> {
+  const { connectToken: _, ...body } = (r.body ?? {}) as LiveSession; if (c.operation !== 'createLiveSession' || r.status !== 201 || body.transport !== 'webrtc') return r;
+  try { return { ...r, body: { ...body, sdpAnswer: await site.peers!.answer(c.visit!, c.body as object, r.body as LiveSession) } }; } catch (e) {
+    console.error(`an offer wasn't answered: ${(e as Error).stack ?? e}`); site.host.live!.stop(c.visit!, body.id); return problem(new CallError('host_failed', 'The offer could not be answered.'), r.requestId);
+  }
+}
 /** Finds out who an access token speaks for. One that is no good stays an unknown credential. */
 async function identify(site: Site, c: Call): Promise<Call> {
   if (!site.oauth || !c.credential || c.credential.split('.').length !== 3) return c;
@@ -121,7 +133,7 @@ async function answer(site: Site, req: Request, url: URL, from: string): Promise
   }
   try { call = await identify(site, call); } catch (e) { return respond(site, problem(e instanceof CallError ? e : new CallError('host_failed'), requestId), req); }
   if (route.id === 'listEvents' && h.get('accept')?.includes('text/event-stream')) return stream(site, { ...call, ...(h.has('last-event-id') ? { cursor: h.get('last-event-id')! } : {}) }, req, requestId);
-  const reply = site.host.call(call, requestId);
+  const reply = await answered(site, call, site.host.call(call, requestId));
   return respond(site, reply.location ? { ...reply, location: `/v1${reply.location}` } : reply, req, OPEN.has(route.id));
 }
 
@@ -185,7 +197,7 @@ async function hear(site: Site, ws: ServerWebSocket<Calls>, data: string | Buffe
     if (f.reply.status === 200) { ws.data.follows.set(m.id, f.stop); f.start(); }
     return;
   }
-  const r = site.host.call(call, requestId);
+  let r = site.host.call(call, requestId); if (operation === 'createLiveSession') r = await answered(site, call, r);
   reply(m.id, r.location ? { ...r, location: `/v1${r.location}` } : r);
 }
 function live(site: Site, ws: ServerWebSocket<Socket>, d: Extract<Socket, { kind: 'live' }>, data: string | Buffer) {

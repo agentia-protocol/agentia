@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Radio Room</title>
+<link rel="stylesheet" href="/page.css">
+<canvas id="room" tabindex="0" aria-label="The room, from your eyes. Drag to look round. Arrow keys turn you."></canvas>
+<p id="label" hidden></p>
+<main id="door">
+  <h1>The Radio Room</h1>
+  <p>A small room with a radio playing. Marta keeps it going, and Otto has lost a ball. Put headphones on, left on left, and you hear each of them from where they are.</p>
+  <form id="enter"><label for="name">Your name</label><div><input id="name" maxlength="40" autocomplete="off" required value="Somebody"><button>Come in</button></div></form>
+  <p id="why" role="alert"></p>
+</main>
+<section id="hud" hidden aria-label="What you can do">
+  <div id="heard" role="log" aria-live="polite" aria-label="What is said and done"></div>
+  <div id="side">
+    <h2>Go to</h2><div id="go"></div>
+    <h2>Who is here</h2><ul id="who"></ul>
+  </div>
+  <form id="say"><label for="words" class="off">Say something</label><input id="words" maxlength="400" autocomplete="off" placeholder="Say something"><button>Say it</button><button type="button" id="mute" aria-pressed="false">Mute</button><button type="button" id="leave">Leave</button></form>
+</section>
+<p id="state" role="status" hidden></p>
+<audio id="ears" autoplay></audio>
+<script type="module" src="/page.js"></script>
+</html>

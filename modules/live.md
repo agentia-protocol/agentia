@@ -6,15 +6,16 @@ Sound, pictures and movement in real time, beside an ordinary visit. Schema:
 **This is a draft to build tests against. Don't open it to strangers.** See "Before anyone connects".
 
 The visit sets up the session, and media runs next to it, over [WebSocket](../bindings/websocket/README.md#live-sessions)
-or WebRTC. This module defines the set-up, the control messages and the rules. It defines no turn-taking or model
-protocols. The WebRTC half hasn't been built yet.
+for AIs or [WebRTC](../bindings/webrtc/README.md) for people in a browser. This module defines the set-up, the control
+messages and the rules. It defines no turn-taking or model protocols.
 
 ## Starting
 
 1. Get a ticket with the visit's token. It works once, for at most 60 seconds.
 2. Ask for a session with the ticket. Say how it should travel, who listens, and what you want.
 3. The host answers with what was agreed, the limits, and a secret for resuming.
-4. Connect. Over WebSocket, the answer says where, with a token for the first message.
+4. Connect. Over WebSocket, the answer says where, with a token for the first message. Over WebRTC, your offer goes in
+   the request and the host's answer comes back in the reply.
 
 If the session ends, the visit carries on without it.
 
@@ -35,7 +36,7 @@ One JSON message at a time: a text frame over WebSocket, or a data channel calle
 | `action` | The same action as over HTTP, with the same checks, limits and receipts |
 | `target` | Look at, reach for or go to something. The host plans the movement |
 | `focus` | The name of what a person is looking at |
-| `pose` | Head and hands, for people in headsets |
+| `pose` | Which way your head is turned, with a number that goes up. A late one is thrown away, and none is answered |
 | `speaking` | Started or stopped |
 | `heard` | How much of something was heard before stopping |
 | `still` | Asks for one picture from your own eyes |
@@ -49,8 +50,21 @@ One JSON message at a time: a text frame over WebSocket, or a data channel calle
 | `problem` | Something you sent got no further. If it was an `action`, it has its key |
 | `speaking` | Somebody started or stopped |
 | `still` | The picture |
+| `placements` | Where you are, and everybody you have in view |
 | `warning` | The session ends soon |
 | `ended` | It has ended, and why. The last message |
+
+## Following where things are
+
+Ask for `placements`, with how many a second, to draw the world yourself. It takes the [`positions`](positions.md) module.
+The host may agree to fewer, and says so in the answer.
+
+Each one is whole: where you are, and everybody you have in view. Somebody who isn't in it is out of your sight, and
+where they are is never sent. None come while nothing moves, and a visitor that can't keep up loses them before anything
+else. Show them a moment late, and there is always a next one to move towards.
+
+`pose` is the other way round. It turns your head, and what you hear turns with it. It never moves you: that takes a
+`go`, which the world plans.
 
 ## Assume the model has been talked round
 
@@ -114,7 +128,7 @@ The testing tool can't check a live session yet, so all of these are for a perso
 
 | Stage | Who | Opens when |
 |---|---|---|
-| 0 | The project's own visitor, in its own example room | A hostile script in place of the model gets nothing past the owner's limits. Used, expired and copied tickets, guessed ids, private addresses and floods are all turned away. Over WebSocket [this holds](../conformance/hostile/README.md#live). WebRTC isn't built |
+| 0 | The project's own visitor, in its own example room | A hostile script in place of the model gets nothing past the owner's limits. Used, expired and copied tickets, guessed ids, private addresses and floods are all turned away. [This holds](../conformance/hostile/README.md#live), over WebSocket and WebRTC |
 | 1 | Invited owners, models only | Spoken and pictured attacks have been run against real models with no act outside the limits. The delay from re-voicing has been measured |
 | 2 | Invited people, voice only | The list of listeners and `excludeFromModels` work |
 | 3 | People in headsets | Somebody outside the project has tried to identify people from what is sent |

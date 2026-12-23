@@ -4,7 +4,7 @@
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { faults } from './schemas.ts';
-import type { Action, Event, Problem, Reply, Source } from './types.ts';
+import type { Action, Event, Placement, Problem, Reply, Source } from './types.ts';
 
 // --- what a world with it provides -------------------------------------------------------------
 /** What `Hearing` gives: 48,000 samples a second, 10 ms at a time. */
@@ -23,18 +23,23 @@ export interface LiveWorld {
   picture(guest: string, width: number, height: number, maxBytes: number): Promise<Uint8Array | undefined>;
   /** This visitor's ears, from now on. One ear gets one channel, whatever the layout. */
   listen(guest: string, layout: Layout): Hearing | undefined;
+  /** Where this visitor is, and everybody it has in view. Nobody else (POSITIONS-3). */
+  placements?(guest: string): Placements | undefined;
+  /** This visitor turns its head: which way it faces now, and how far up. */
+  turn?(guest: string, headingDegrees: number, pitchDegrees: number): void;
 }
+export interface Placements { self: Placement; beings: { id: string; placement: Placement }[] }
 
 // --- the messages ------------------------------------------------------------------------------
 export interface Size { width: number; height: number }
 export interface Listening { listener: 'person' | 'model'; provider?: string }
 export interface LiveSessionRequest {
   transport: 'websocket' | 'webrtc'; sdpOffer?: string; listening: Listening; video?: { framesPerSecond: number; size: Size }; audioLayouts?: Layout[]; audioSampleRate?: 16_000 | 24_000 | 48_000;
-  speech?: boolean; controls?: string[]; excludeFromModels?: boolean; shareTranscriptWithModels?: boolean; resumeToken?: string;
+  speech?: boolean; controls?: string[]; placements?: { perSecond: number }; excludeFromModels?: boolean; shareTranscriptWithModels?: boolean; resumeToken?: string; lastEventId?: string;
 }
 export interface LiveSession {
-  id: string; transport: 'websocket' | 'webrtc'; webSocketUrl?: string; connectToken?: string; video?: { framesPerSecond: number; size: Size }; audioTracks?: { trackId: string; layout: Layout; sampleRate?: number }[];
-  controls: string[]; limits: { maxSeconds: number; warningSeconds: number; resumeSeconds: number; maxVideoSeconds?: number }; resumeToken: string; createdAt: string;
+  id: string; transport: 'websocket' | 'webrtc'; webSocketUrl?: string; connectToken?: string; sdpAnswer?: string; video?: { framesPerSecond: number; size: Size }; audioTracks?: { trackId: string; layout: Layout; sampleRate?: number }[];
+  controls: string[]; placements?: { perSecond: number }; limits: { maxSeconds: number; warningSeconds: number; resumeSeconds: number; maxVideoSeconds?: number }; resumeToken: string; createdAt: string;
 }
 export type Ending = 'stopped' | 'visit_ended' | 'time_limit' | 'replaced' | 'flooded';
 export type FromWorld =
@@ -44,6 +49,7 @@ export type FromWorld =
   | { type: 'problem'; idempotencyKey?: string; retryAfterSeconds?: number; problem: Problem }
   | { type: 'speaking'; source: Source; active: boolean }
   | { type: 'still'; jpeg: string }
+  | ({ type: 'placements'; at: number } & Placements)
   | { type: 'warning'; remainingSeconds: number; text: string }
   | { type: 'ended'; reason: Ending; text: string };
 export type FromVisitor =
@@ -51,7 +57,7 @@ export type FromVisitor =
   | { type: 'action'; idempotencyKey: string; action: Record<string, unknown> }
   | { type: 'target'; movement: 'look' | 'reach' | 'go'; target: string }
   | { type: 'still'; size?: Size }
-  | { type: 'focus'; target: string | null } | { type: 'pose'; sequence: number } | { type: 'speaking'; active: boolean } | { type: 'heard'; eventId: string; milliseconds: number };
+  | { type: 'focus'; target: string | null } | { type: 'pose'; sequence: number; head: { position: number[]; rotation: number[] } } | { type: 'speaking'; active: boolean } | { type: 'heard'; eventId: string; milliseconds: number };
 /** Sound or a picture, in a binary frame: what it is, when it is from, and then the thing itself. */
 export type Media = { kind: 'sound' | 'picture' | 'other'; at: number; bytes: Uint8Array };
 const KINDS = { sound: 1, picture: 2 } as const;
@@ -76,7 +82,7 @@ export interface Channel {
 export interface LiveLimits { maxSeconds: number; warningSeconds: number; resumeSeconds: number; /** More than this from one visitor in one second ends its session. */ messagesPerSecond: number }
 const TICKET_MS = 60_000; const CONNECT_MS = 30_000;
 /** Largest picture, so that a `still` in base64 fits in a message of 64 KB. */
-const PICTURE_BYTES = 45_000; const WIDEST: Size = { width: 640, height: 360 }; const PICTURES_PER_SECOND = 2;
+const PICTURE_BYTES = 45_000; const WIDEST: Size = { width: 640, height: 360 }; const PICTURES_PER_SECOND = 2; const PLACEMENTS_PER_SECOND = 10;
 /** Media is left out while this much is waiting (LIVE-7). */
 const BEHIND = 131_072;
 /** Blocks in one frame of sound: 20 ms. */
@@ -95,12 +101,13 @@ export interface LiveHost {
   log(line: string): void;
 }
 /** Who is asking, as the host knows them. */
-export interface Asking { visit: string; world: string; sight: boolean; hearing: boolean }
+export interface Asking { visit: string; world: string; sight: boolean; hearing: boolean; positions: boolean }
 interface Session {
   id: string; visit: string; world: string; sight: boolean; listening: Listening; resume: string; connect?: { hash: string; until: number };
   from: number; video?: LiveSession['video']; sound?: { layout: Layout; rate: 16_000 | 24_000 | 48_000 }; controls: string[];
   channel?: Channel; /** When it was last without one. */ lost: number; stop?: () => void; warned: boolean;
   hearing?: { ears: Hearing; from: number; blocks: number; held: Float32Array[][]; thin: Thinner }; talking: Map<string, Source>;
+  placed?: { every: number; next: number; last: string }; sequence: number;
   drawing: boolean; nextPicture: number; nextStill: number; heard: number[];
 }
 const digest = (s: string) => createHash('sha256').update(s).digest('base64url');
@@ -111,6 +118,8 @@ export class LiveSessions {
   readonly #tickets = new Map<string, { hash: string; until: number }>();
   /** By visit. Each has one at most. */
   readonly #sessions = new Map<string, Session>();
+  /** Whether something here answers offers. Until then they are refused. */
+  webrtc = false;
   constructor(readonly host: LiveHost, limits: Partial<LiveLimits> = {}) { this.limits = { maxSeconds: 900, warningSeconds: 30, resumeSeconds: 30, messagesPerSecond: 40, ...limits }; }
 
   // --- starting
@@ -128,23 +137,27 @@ export class LiveSessions {
       s = had; const { channel } = s; if (channel) { this.#drop(s); this.#say(channel, { type: 'ended', reason: 'replaced', text: 'This session goes on over another connection.' }); channel.close(); }
     } else {
       if (had) this.#end(had, 'replaced', 'You started another live session.');
-      const { visit, world, sight } = who; s = { id: `live_${randomBytes(12).toString('base64url')}`, visit, world, sight, listening: r.listening, resume: '', from: now, controls: [], lost: now, warned: false, talking: new Map(), drawing: false, nextPicture: 0, nextStill: 0, heard: [] };
+      const { visit, world, sight } = who; s = { id: `live_${randomBytes(12).toString('base64url')}`, visit, world, sight, listening: r.listening, resume: '', from: now, controls: [], lost: now, warned: false, talking: new Map(), sequence: -1, drawing: false, nextPicture: 0, nextStill: 0, heard: [] };
       this.#sessions.set(who.visit, s);
     }
     const [connectToken, resumeToken] = [secret(), secret()]; s.connect = { hash: digest(connectToken), until: now + CONNECT_MS }; s.resume = digest(resumeToken); s.listening = r.listening; s.lost = now;
     // LIVE-5: only what was asked for, and what this visit's modules cover
-    delete s.video; delete s.sound; s.controls = (r.controls ?? []).filter((c) => c === 'target');
-    if (r.video && who.sight) s.video = { framesPerSecond: Math.min(r.video.framesPerSecond, PICTURES_PER_SECOND), size: fit(r.video.size) };
-    const ears = r.audioLayouts && who.hearing ? this.host.world(who.world).listen(who.visit, r.audioLayouts[0]!) : undefined;
-    if (ears) s.sound = { layout: ears.channels === 2 ? 'binaural' : 'mono', rate: r.audioSampleRate ?? 48_000 };
+    const world = this.host.world(who.world); const rtc = r.transport === 'webrtc'; delete s.video; delete s.sound; delete s.placed; s.controls = (r.controls ?? []).filter((c) => c === 'target' || (c === 'pose' && world.turn)); s.sequence = -1;
+    // a browser draws for itself. It can still ask for one picture
+    if (r.video && who.sight && !rtc) s.video = { framesPerSecond: Math.min(r.video.framesPerSecond, PICTURES_PER_SECOND), size: fit(r.video.size) };
+    const ears = r.audioLayouts && who.hearing ? world.listen(who.visit, r.audioLayouts[0]!) : undefined;
+    if (ears) s.sound = { layout: ears.channels === 2 ? 'binaural' : 'mono', rate: rtc ? 48_000 : r.audioSampleRate ?? 48_000 };
+    const perSecond = Math.min(r.placements?.perSecond ?? 0, PLACEMENTS_PER_SECOND); if (perSecond && who.positions && world.placements) s.placed = { every: 1000 / perSecond, next: 0, last: '' };
     const { maxSeconds, warningSeconds, resumeSeconds } = this.limits;
     return {
-      id: s.id, transport: 'websocket', connectToken, ...(s.video ? { video: s.video } : {}), ...(s.sound ? { audioTracks: [{ trackId: 'ears', layout: s.sound.layout, sampleRate: s.sound.rate }] } : {}),
+      id: s.id, transport: r.transport, connectToken, ...(s.video ? { video: s.video } : {}), ...(s.sound ? { audioTracks: [{ trackId: 'ears', layout: s.sound.layout, ...(rtc ? {} : { sampleRate: s.sound.rate }) }] } : {}), ...(s.placed ? { placements: { perSecond } } : {}),
       controls: s.controls, limits: { maxSeconds, warningSeconds, resumeSeconds }, resumeToken, createdAt: new Date(s.from).toISOString(),
     };
   }
   /** Ends it, if it is that one. */
   stop(visit: string, session: string): boolean { const s = this.#sessions.get(visit); if (s?.id !== session) return false; this.#end(s, 'stopped', 'The live session was ended. Your visit goes on.'); return true; }
+  /** Ends it for sending too much, however it was sent. */
+  flooded(visit: string) { const s = this.#sessions.get(visit); if (s) this.#end(s, 'flooded', 'That was too much at once.'); }
   /** The visit is over, and everything here with it. */
   over(visit: string) { this.#tickets.delete(visit); const s = this.#sessions.get(visit); if (s) this.#end(s, 'visit_ended', 'Your visit is over.'); }
   /** How somebody here is listening live, if they are (LIVE-8). */
@@ -158,7 +171,7 @@ export class LiveSessions {
     delete s.connect;
     const f = this.host.follow(s.visit, m.lastEventId, { event: (event) => { if (s.channel === channel) this.#say(channel, { type: 'event', event }); }, ended: () => {} });
     if (f.reply.status !== 200) { this.#say(channel, { type: 'problem', problem: f.reply.body }); s.lost = now; return undefined; }
-    s.channel = channel; s.stop = f.stop; s.heard = []; s.talking.clear(); s.nextPicture = 0;
+    s.channel = channel; s.stop = f.stop; s.heard = []; s.talking.clear(); s.nextPicture = 0; if (s.placed) { s.placed.next = 0; s.placed.last = ''; }
     this.#say(channel, { type: 'connected', remainingSeconds: Math.max(0, Math.round((this.#ends(s) - now) / 1000)) }); f.start(); if (s.sound) this.#listen(s);
     return { receive: (data) => { if (s.channel === channel) this.#receive(s, channel, data); }, lost: () => { if (s.channel === channel) this.#drop(s); } };
   }
@@ -189,6 +202,11 @@ export class LiveSessions {
         s.nextStill = now + 1000; const { width, height } = fit(m.size ?? WIDEST);
         void this.#look(s, width, height).then((jpeg) => { if (jpeg && s.channel === channel) this.#say(channel, { type: 'still', jpeg: Buffer.from(jpeg).toString('base64') }); }); return;
       }
+      case 'pose': {
+        if (!s.controls.includes('pose')) return no(this.host.problem('invalid_request', 'pose was not agreed.'));
+        // an older one is late, and nobody waits for an answer to any
+        if (m.sequence <= s.sequence) return; s.sequence = m.sequence; const to = facing(m.head.rotation); if (to) this.host.world(s.world).turn!(s.visit, to.heading, to.pitch); return;
+      }
       // how much was heard is worth knowing only once somebody answers in real time
       case 'heard': return;
       default: return no(this.host.problem('invalid_request', `${m.type} was not agreed.`));
@@ -208,6 +226,11 @@ export class LiveSessions {
       if (!s.warned && left <= this.limits.warningSeconds * 1000) { s.warned = true; this.#say(channel, { type: 'warning', remainingSeconds: Math.ceil(left / 1000), text: 'The live session ends soon. Your visit goes on after it.' }); }
       // LIVE-7: whoever falls behind loses these first
       const behind = channel.waiting() > BEHIND; if (s.hearing) this.#hear(s, channel, now, behind);
+      if (s.placed && !behind && now >= s.placed.next) {
+        const p = this.host.world(s.world).placements!(s.visit); const last = p ? JSON.stringify(p) : ''; s.placed.next = Math.max(now, s.placed.next + s.placed.every);
+        // nothing is said while nobody moves
+        if (p && last !== s.placed.last) { s.placed.last = last; this.#say(channel, { type: 'placements', at: Math.round(now - s.from), ...p }); }
+      }
       if (s.video && !s.drawing && !behind && now >= s.nextPicture) {
         const { size: { width, height }, framesPerSecond } = s.video; s.drawing = true; s.nextPicture = Math.max(now, s.nextPicture + 1000 / framesPerSecond);
         void this.#look(s, width, height).then((jpeg) => { s.drawing = false; if (jpeg && s.channel === channel) channel.media('picture', now - s.from, jpeg); });
@@ -232,6 +255,12 @@ export class LiveSessions {
 const minutes = (seconds: number) => (seconds % 60 ? `${seconds} seconds` : seconds === 60 ? 'a minute' : `${seconds / 60} minutes`);
 /** Which action it was meant to be, or somebody would wait for its answer for ever. */
 function keyOf(data: string | Uint8Array): string | undefined { try { const m = JSON.parse(String(data)); return m?.type === 'action' && !faults('live#FromWorld', { type: 'problem', idempotencyKey: m.idempotencyKey, problem: { type: 'about:blank', title: 'x', status: 400, code: 'invalid_request', requestId: 'req_x' } }).length ? m.idempotencyKey : undefined; } catch { return undefined; } }
+/** Which way a head faces, from its rotation (x y z w): unturned, it faces +Z. */
+export function facing([x = 0, y = 0, z = 0, w = 0]: number[]): { heading: number; pitch: number } | undefined {
+  const size = Math.hypot(x, y, z, w); if (Math.abs(size - 1) > 0.1) return undefined;
+  const k = 2 / (size * size); const [fx, fy, fz] = [k * (x * z + w * y), k * (y * z - w * x), 1 - k * (x * x + y * y)];
+  return { heading: Math.atan2(-fx, fz) * 180 / Math.PI + 0, pitch: Math.asin(Math.max(-1, Math.min(1, fy))) * 180 / Math.PI };
+}
 /** One message from a visitor, or nothing. */
 function read(data: string | Uint8Array): FromVisitor | undefined {
   if (typeof data !== 'string') return undefined;

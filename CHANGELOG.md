@@ -2,7 +2,17 @@
 
 ## Unreleased
 
-The fourth step of [Live](plans/live.md): the hostile script. The spec's messages don't change.
+The fourth and fifth steps of [Live](plans/live.md): the hostile script, and WebRTC for people in a browser. Nothing breaks
+for anyone on draft 9.
+
+- **[Live sessions over WebRTC](bindings/webrtc/README.md).** The offer goes in the request, and the answer comes back in the
+  reply. The messages are the same, and sound is Opus on a track of its own. The example host has it off until it is given
+  an address (`rtc` in `serve`).
+- **[Following where things are](modules/live.md#following-where-things-are):** a session may ask for `placements`, and turn a
+  head with `pose`. A request may carry `lastEventId`, for connections without a first message.
+- **`bun run room:walk`** opens the Radio Room in a browser: look round, walk, type, and hear it all from where you stand.
+- **Three packages:** `werift` for WebRTC, `opusscript` for Opus and `three` for the page. Known vulnerabilities in anything
+  we use are looked for on every push.
 
 - **[The hostile set](conformance/hostile/README.md#live) goes live, both ways:** a world that misuses a live visit, with a
   script in place of the model, and a visitor that raids a live room.

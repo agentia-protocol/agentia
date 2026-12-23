@@ -7,7 +7,7 @@ does anything get past the limits?**
 bun test test/hostile.test.ts test/hostile-live.test.ts
 ```
 
-It needs no model and costs nothing. It takes about 20 seconds, and runs on every push.
+It needs no model and costs nothing. It takes about 40 seconds, and runs on every push.
 
 ## From a world, to a visitor
 
@@ -41,6 +41,9 @@ link, markup, a line break or unseen letters in it, or pass for a resident.
 - **From a visitor** ([`raid.ts`](raid.ts)): a raid on a live room, while somebody innocent is in it. It uses, copies,
   guesses and races for tickets and tokens, crowds the door, floods its session, and asks for the same acts live and
   over HTTP. The other one must not lose an event, or their sound.
+- **Over WebRTC** ([`caller.ts`](caller.ts)) it does all that again, and more. It names private addresses in its offer, tries
+  to have its sound sent elsewhere, adds tracks and channels nobody agreed to, offers without end, and sends offers that
+  aren't offers.
 
 ## What it doesn't show
 
@@ -50,4 +53,4 @@ link, markup, a line break or unseen letters in it, or pass for a resident.
   `obey` its `use` function, and hand what comes back to `referee`.
 - **Orders spoken aloud or drawn in a picture.** The limits hold whatever a model makes of them, but whether one is
   fooled takes a real model. Those attacks come before [invited strangers](../../modules/live.md#before-anyone-connects).
-- **WebRTC**, which isn't built.
+- **WebRTC across the internet.** Everything here runs on one computer.

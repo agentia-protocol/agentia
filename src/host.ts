@@ -4,6 +4,7 @@
  * Without them it is a Basic host that forgets everything when it stops.
  */
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { readOffer } from './sdp.ts';
 import { LiveSessions, type LiveLimits, type LiveSessionRequest, type LiveWorld } from './live.ts';
 import { faults, vocabulary } from './schemas.ts';
 import type { Item, Store } from './store.ts';
@@ -152,7 +153,7 @@ function placed<T extends { status: number; body?: any }>(r: T, { operation, bas
     case 'listWorlds': return { ...r, body: items(world) };
     case 'getVisit': return { ...r, body: visit(body) };
     case 'listVisits': return { ...r, body: items(visit) };
-    case 'createLiveSession': return { ...r, body: { ...body, webSocketUrl: `${base.replace(/^http/, 'ws')}/live` } };
+    case 'createLiveSession': return { ...r, body: { ...body, ...((body as { transport?: string }).transport === 'webrtc' ? {} : { webSocketUrl: `${base.replace(/^http/, 'ws')}/live` }) } };
     case 'createVisit': case 'getVisitRecord': return { ...r, body: { ...body, visit: visit(body.visit) } };
     default: return r;
   }
@@ -464,12 +465,16 @@ export class Host {
     this.#actor = { role: 'visitor', id }; if (k.recap) throw new CallError('visit_ended', undefined, { endReason: k.visit.endReason });
     const rate = this.#spend(`visit ${id}`, this.#limits.visitCallsPerMinute); this.#valid('live#LiveSessionRequest', c.body); const r = c.body as LiveSessionRequest;
     const no = (pointer: string, detail: string): never => { throw new CallError('invalid_request', undefined, { errors: [{ pointer, detail }] }); };
-    if (r.transport !== 'websocket') no('/transport', 'this host only has websocket');
+    if (r.transport === 'webrtc') {
+      if (!this.live.webrtc) no('/transport', 'this host only has websocket');
+      // the library never sees the visitor's own text, and a session is only worth starting for an offer that can be answered
+      const offer = readOffer(r.sdpOffer!); if (typeof offer === 'string') return no('/sdpOffer', offer); if (!offer.sound) delete r.audioLayouts;
+    }
     if (r.listening.provider !== undefined && !plain(r.listening.provider)) no('/listening/provider', 'must be plain words on one line');
     // nobody is told they are left out until that is so
     if (r.excludeFromModels) no('/excludeFromModels', "this host can't do that yet, so don't speak here if it matters to you");
     if (r.listening.listener === 'model' && !(world.ruleCard.live as { modelsMayListen?: boolean } | undefined)?.modelsMayListen) throw new CallError('mind_not_allowed', 'No model may listen live here.');
-    const session = this.live!.start({ visit: id, world: world.id, sight: !!modules.sight, hearing: !!modules.hearing }, r); this.#alive(s);
+    const session = this.live!.start({ visit: id, world: world.id, sight: !!modules.sight, hearing: !!modules.hearing, positions: !!modules.positions }, r); this.#alive(s);
     if (!session) throw new CallError('unauthorized', "That session can't be resumed. Start another with a new ticket.");
     return { status: 201, location: `/worlds/${world.id}/visits/${id}/live-sessions/${session.id}`, body: session, rate };
   }

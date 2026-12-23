@@ -162,6 +162,8 @@ export const ANSWERS: Record<string, { to?: RegExp; text: string }[]> = {
 
 // --- drawing somebody. A body is as high as it says, faces where it faces, and has no writing on it.
 export interface Figure { id: string; height: number; colour: Colour; plan?: 'robot' | 'quadruped'; ears?: boolean; tail?: boolean }
+/** What a resident looks like. */
+export const drawn = (r: Resident): Figure => ({ id: r.id, height: r.height, ...(r.id === 'otto' ? { colour: [0.35, 0.45, 0.5], plan: 'robot' } : { colour: [0.55, 0.3, 0.15] }) });
 export function figure(f: Figure, { at: [x, z], heading, walking }: Pose, seconds: number): Shape[] {
   const k = f.height; const fore = ahead(heading); const side = right(heading); const dark = f.colour.map((c) => c * 0.55) as Colour; const skin = f.colour.map((c) => 0.35 + c * 0.5) as Colour;
   /** Up, forward and to the right, in heights of the body. */

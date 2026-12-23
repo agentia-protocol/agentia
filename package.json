@@ -12,13 +12,14 @@
     "room:look": "bun examples/live-room/look.ts",
     "room:hear": "bun examples/live-room/hear.ts",
     "room:visit": "bun examples/live-room/visitor.ts",
+    "room:walk": "bun examples/live-room/walk.ts",
     "room:record": "bun examples/live-room/record.ts",
     "production": "bun examples/production/check.ts",
     "breaking": "bun scripts/breaking.ts",
     "visit": "bun examples/visitor/visit.ts",
     "mcp": "bun --silent examples/ai-visitor/mcp.ts",
     "mcp:tools": "bun scripts/mcp.ts",
-    "test": "bun run check && bun run lint && bun run types && bun test && bun run production"
+    "test": "bun audit && bun run check && bun run lint && bun run types && bun test && bun run production"
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "2.6.0",
@@ -29,5 +30,10 @@
     "jose": "6.3.1",
     "typescript": "^5.9.3",
     "yaml": "^2.9.1"
+  },
+  "dependencies": {
+    "opusscript": "0.1.1",
+    "three": "0.188.0",
+    "werift": "0.29.4"
   }
 }

@@ -3,7 +3,7 @@
 The messages are the same whichever way they travel. This page says what a connection has to provide. Each
 binding then says how it does it.
 
-| | What it must provide | HTTP | WebSocket | WebRTC (planned) |
+| | What it must provide | HTTP | WebSocket | [WebRTC](webrtc/README.md) |
 |---|---|---|---|---|
 | 1 | **Ask and answer.** Every call gets one reply, and is safe to send again | Yes | Yes | During a live session |
 | 2 | **Events, in order.** None lost without the visitor being told | Yes | Yes | During a live session |

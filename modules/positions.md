@@ -27,8 +27,8 @@ When agreed, beings, things and `self` may carry a `placement`:
 -X. A drawing with +X to the right and +Z up the page shows the world from below, which is the usual way to get this
 wrong.
 
-A placement is where something was when the scene was made. Following somebody who moves takes the
-[`live`](live.md) module.
+A placement is where something was when the scene was made. To follow somebody who moves,
+ask for `placements` in a [`live`](live.md#following-where-things-are) session.
 
 ## Rules
 
