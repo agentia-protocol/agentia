@@ -78,6 +78,8 @@ protocol can't help, and the host has to see to it.
 | T49 | Gets hold of a one-time invitation before the friend does | They are in, and the friend is refused, which is how the owner finds out. Revoking it shows them out | SEAL-4, **the owner** |
 | T50 | Was removed, and comes back with a new seal | They are a stranger, and need a new invitation. **An open world can't tell** | SEAL-5 |
 | T51 | Copies a visitor's secret | They are that visitor everywhere, until each world's owner is told. **Nothing here prevents it** | **the visitor's owner** |
+| T52 | Reads an invitation link in a log, or has a chat's preview use it up | The key is after the `#`, which isn't sent. Opening the link does nothing | SEAL-8 |
+| T53 | Gets hold of the link to an owner's page, or of a browser that is signed in there | The link works once, within an hour. *Sign out, everywhere* ends the rest. **Until then they decide who comes in** | **the owner** |
 
 ## What is not covered
 

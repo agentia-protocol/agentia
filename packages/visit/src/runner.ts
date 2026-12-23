@@ -78,11 +78,25 @@ export interface RunnerOptions {
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
 }
+/** A world's address, or an invitation to it as a link (SEAL-8). Nothing: it is some other address. */
+export function readLink(link: string): { address: string; world: string; invitation?: string } | undefined {
+  const [, address, world, , invitation] = link.trim().match(/^(https?:\/\/[^\s?#]+)\/worlds\/([A-Za-z0-9._~-]{1,128})(#invitation=([A-Za-z0-9._~-]{16,512}))?$/) ?? [];
+  return address && world ? { address, world, ...(invitation ? { invitation } : {}) } : undefined;
+}
 /** Nothing that isn't known, because a misspelt limit would be no limit. */
 export function checkVisitor(v: unknown): Visitor {
   const known = (o: object, keys: string[], what: string) => { for (const k of Object.keys(o)) if (!keys.includes(k)) throw new Error(`${what} has no ${k}. It has: ${keys.join(', ')}`); };
   if (!v || typeof v !== 'object') throw new Error('A visitor is an object');
-  const o = v as Visitor; known(o, ['address', 'world', 'invitation', 'door', 'alone', 'home', 'owner', 'character', 'limits'], 'A visitor');
+  let o = v as Visitor; known(o, ['address', 'world', 'invitation', 'door', 'alone', 'home', 'owner', 'character', 'limits'], 'A visitor');
+  for (const k of ['invitation', 'address'] as const) {
+    if (typeof o[k] !== 'string' || !/^\s*https?:/.test(o[k])) continue; const l = readLink(o[k]); if (!l && (k === 'invitation' || o[k].includes('#'))) throw new Error('That is not the whole of an invitation. Copy the link again, to the very end');
+    if (!l) continue; if (k === 'invitation' && !l.invitation) throw new Error('That link has no key in it. Copy it again, to the very end');
+    // (a key is for the world in its link, and for no other)
+    if (k === 'invitation' && ((o.address !== undefined && new URL(o.address).origin !== new URL(l.address).origin) || (o.world !== undefined && o.world !== l.world))) throw new Error('That invitation is for another world than the address');
+    if (k === 'address' && o.world !== undefined && o.world !== l.world) throw new Error('The address is of one world, and `world` says another');
+    if (l.invitation && k === 'address' && o.invitation !== undefined && o.invitation !== l.invitation) throw new Error('There is an invitation in the address, and another beside it');
+    o = { ...o, ...l };
+  }
   if (o.address === undefined ? !o.home : typeof o.address !== 'string' || !URL.canParse(o.address)) throw new Error('A visitor needs the address of a world, or a home that knows of some');
   if (o.address === undefined) for (const k of ['world', 'invitation', 'door'] as const) if (o[k] !== undefined) throw new Error(`${k} goes with an address`);
   if (o.alone !== undefined && typeof o.alone !== 'boolean') throw new Error('alone is true or false');
@@ -358,11 +372,14 @@ export class Runner {
     const pass = at && this.#v.home && world.modules.home ? await this.#pass(this.#v.home, world.url, body.character.name) : undefined;
     const invitation = place.set && world.access === 'invitation' ? this.#v.invitation : undefined; const atDoor = !pass && !invitation && at && world.access === 'invitation' ? await this.#knock(c, world, body, place, answer, saying) : undefined; if (typeof atDoor === 'object') return atDoor;
     const sealed = pass ? undefined : this.#sealed(world, at);
-    const credential = pass ?? invitation ?? (atDoor || undefined);
+    // an open world needs no invitation, and one that takes seals knows by it who this is, from now on
+    const known = !pass && !invitation && sealed && place.set ? this.#v.invitation : undefined;
+    const credential = pass ?? invitation ?? known ?? (atDoor || undefined);
     // (asked again, because another arrival may have got here first)
     if (enough()) return enough()!;
     const now = this.#o.now(); this.#arrivals.push(now);
-    const r = await this.#send(c, { operation: 'createVisit', world: id, body, ...(credential ? { credential } : {}) }, sealed);
+    let r = await this.#send(c, { operation: 'createVisit', world: id, body, ...(credential ? { credential } : {}) }, sealed);
+    if (known && r.status === 401) { this.#note({ by: 'runner', what: 'invitation_refused', why: 'The world is open, so the visitor goes in as a stranger' }); r = await this.#send(c, { operation: 'createVisit', world: id, body }, sealed); }
     if (r.status !== 201 && r.status !== 200) { this.#arrivals.splice(this.#arrivals.indexOf(now), 1); if (atDoor && r.status === 401) delete this.#doors.get(world.url)!.knock; return no(`You could not go in. ${this.#refusal(r)}`); }
     const { visit, accessToken, returnToken, scene } = this.#as<{ visit: { id: string; role: string; appearance: string; modules: { speech?: { maxLines?: unknown }; intents?: { version: string; kinds?: unknown } } }; accessToken: string; returnToken?: string; scene: Scene }>('core#VisitCreated', r.body);
     this.#secrets.add(accessToken); if (returnToken) this.#secrets.add(returnToken); if (atDoor !== undefined) delete this.#doors.get(world.url)!.knock;

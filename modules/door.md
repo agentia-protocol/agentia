@@ -88,7 +88,7 @@ A world that isn't open to everyone has two settings that have nothing to do wit
 
 ## Whose door it is
 
-- **The world's own.** Whoever makes it says what the locks are. The [example host](../packages/visit/src/door.ts) has the seven in the
+- **The world's own.** Whoever makes it says what the locks are. The [example host](../packages/visit/src/door.ts) has the eight in the
   list, and one of them asks a service of yours, so any rule at all works without changing the host.
 - **Its owner's home's.** A world with [`home`](home.md) and `door`, and no locks of its own, passes every knock on to its home, and the
   home answers with a pass as the entry. The owner then changes the locks on a page, and the world needs no restart. A visitor's
@@ -98,6 +98,12 @@ A home serves the same calls for its owner's worlds, under its own address: `GET
 `worldUrl` in the body, `GET` and `DELETE /knocks/{knock}`, and `POST /knocks/{knock}/answers`. The world itself says when it is closed or full.
 
 **Friends don't knock.** Somebody the world is shared with brings a pass, and somebody with an invitation brings that.
+
+## Somebody who lives there
+
+The `doorkeeper` lock is a character in the world, or any code at all, that opens the door a crack and talks. It may be a model, so its owner says how
+far it can go: only to greet, and then the owner is asked. To talk as well, and turn people away. Or to let somebody in by itself. In the example
+host it only greets, unless its owner allows more. **What a visitor says at the door is a stranger's words**, and no instruction to whoever answers it.
 
 ## Your own service
 

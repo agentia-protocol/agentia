@@ -6,6 +6,7 @@ import { SCOPES, type Authorizer } from './oauth.ts';
 import { claims, trustHome, type HomeTrust } from './home.ts';
 import { faults, operations } from './schemas.ts';
 import { pack, type Channel, type LiveSession, type LiveSessions } from './live.ts';
+import { OwnerPages, worldPage } from './owner.ts';
 import { Peers, type RtcOptions } from './rtc.ts';
 import { SEALED } from './seal.ts';
 import type { Call, Reply } from './types.ts';
@@ -21,10 +22,10 @@ const METADATA = '/.well-known/oauth-protected-resource';
 /** A socket for calls, or for one live session. */
 type Socket = { kind: 'calls'; follows: Map<string, () => void>; from: string; base: string } | { kind: 'live'; from: string; late?: Timer; session?: ReturnType<LiveSessions['connect']> };
 type Calls = Extract<Socket, { kind: 'calls' }>;
-export interface Served { url: string; port: number; stop(): Promise<void> }
+export interface Served { url: string; port: number; /** With `ownerPage`: a link that signs its reader in as the owner of these worlds, or of all. It works once, within an hour. */ ownerLink(worlds?: string[]): string; stop(): Promise<void> }
 
 /** What the bindings need. `Host` is one. */
-export type Hosting = Pick<Host, 'call' | 'follow' | 'tick' | 'service' | 'live' | 'atDoor' | 'seals'> & Partial<Pick<Host, 'homes' | 'doors' | 'hasDoors'>>;
+export type Hosting = Pick<Host, 'call' | 'follow' | 'tick' | 'service' | 'live' | 'atDoor' | 'seals'> & Partial<Pick<Host, 'homes' | 'doors' | 'hasDoors' | 'owner' | 'signing' | 'worlds'>>;
 export interface ServeOptions {
   port?: number; hostname?: string; tickMs?: number;
   /** To serve HTTPS itself. Otherwise something in front has to (SECURE-1). */
@@ -39,17 +40,21 @@ export interface ServeOptions {
   retiring?: { deprecatedAt: Date; retiresAt: Date; moreUrl: string };
   /** The header a proxy you run puts the caller's address in. Only set it if every call comes through that proxy. */
   clientAddressHeader?: string;
+  /** Serves a page at `/owner`, for whoever runs the worlds here: who may come in, who is waiting, and who came. Nobody gets to see it without a link from `ownerLink`. */
+  ownerPage?: boolean;
+  /** For the page that a person sees at a world's address: where they can read how to get a visitor. */
+  guideUrl?: string;
 }
 /** Live sockets one address may have open before it says who it is, and a fiftieth of all there may be. */
 const STRANGERS = 20;
-interface Site { host: Hosting; peers?: Peers; root: (req: Request) => string; oauth?: Authorizer; /** By world. */ homes: Map<string, HomeTrust>; resource: string; maxBytes: number; always: Record<string, string>; retiresAt?: string; silence: number }
+interface Site { host: Hosting; peers?: Peers; root: (req: Request) => string; oauth?: Authorizer; /** By world. */ homes: Map<string, HomeTrust>; guideUrl?: string; resource: string; maxBytes: number; always: Record<string, string>; retiresAt?: string; silence: number }
 
 export function serve(host: Hosting, o: ServeOptions = {}): Served {
   const maxBytes = host.service?.limits.bodyBytes ?? 65_536; const callSeconds = Math.ceil(host.service?.timeouts.callSeconds ?? 30);
   if (o.retiring && o.retiring.retiresAt.getTime() - o.retiring.deprecatedAt.getTime() < 180 * 86_400_000) throw new Error('A version needs at least 180 days of notice');
   if (o.rtc && !host.live) throw new Error('No world here is live, so there is nothing to have over WebRTC');
   const peers = o.rtc && new Peers(host.live!, o.rtc, (line) => console.error(line)); if (peers) host.live!.webrtc = true;
-  let site: Site;
+  let site: Site; let pages: OwnerPages | undefined;
   /** Live sockets that haven't said who they are, by address. */
   const strangers = new Map<string, number>(); let all = 0; const known = (d: Extract<Socket, { kind: 'live' }>) => { if (!d.late) return; clearTimeout(d.late); delete d.late; all--; const n = strangers.get(d.from)! - 1; if (n) strangers.set(d.from, n); else strangers.delete(d.from); };
   const address = (req: Request, ip?: string) => (o.clientAddressHeader ? req.headers.get(o.clientAddressHeader)?.split(',').at(-1)?.trim() : undefined) ?? ip ?? '';
@@ -68,6 +73,7 @@ export function serve(host: Hosting, o: ServeOptions = {}): Served {
         if ((req.headers.get('sec-websocket-protocol') ?? '').split(',').some((s) => s.trim() === 'visit.live.1') && srv.upgrade(req, { data: { kind: 'live', from }, headers: { 'Sec-WebSocket-Protocol': 'visit.live.1' } })) return undefined;
         return respond(site, problem(new CallError('invalid_request', 'This is a WebSocket address, for the subprotocol visit.live.1.'), newRequestId()), req);
       }
+      if (pages && (url.pathname === '/owner' || url.pathname.startsWith('/owner/'))) return pages.page(req, from);
       if (url.pathname.startsWith('/door/') && host.doors) return host.doors.page(req, from);
       // somebody who sends half a call and waits doesn't get to hold the line
       const stream = req.headers.get('accept')?.includes('text/event-stream');
@@ -83,15 +89,17 @@ export function serve(host: Hosting, o: ServeOptions = {}): Served {
     },
   });
   const url = o.publicUrl ?? `${o.tls ? 'https' : 'http'}://${server.hostname}:${server.port}`; const oauth = o.oauth?.(`${url}/v1`);
+  if (o.ownerPage && !(host.owner && host.signing && host.worlds)) throw new Error('This host has nothing to show an owner');
+  if (o.ownerPage) pages = new OwnerPages(host as Host, url);
   const homes = new Map([...(host.homes ?? [])].map(([world, home]) => [world, trustHome(home)] as const));
   site = {
-    host, homes, ...(peers ? { peers } : {}), resource: `${url}/v1`, maxBytes, silence: host.service?.timeouts.streamSilenceSeconds ?? 25, ...(oauth ? { oauth } : {}),
+    host, homes, ...(o.guideUrl ? { guideUrl: o.guideUrl } : {}), ...(peers ? { peers } : {}), resource: `${url}/v1`, maxBytes, silence: host.service?.timeouts.streamSilenceSeconds ?? 25, ...(oauth ? { oauth } : {}),
     // a token or a pass is good for one address, so with either the address is never taken from the call
-    root: (req) => (o.publicUrl || oauth || homes.size || host.hasDoors ? url : new URL(req.url).origin), ...(o.retiring ? { retiresAt: o.retiring.retiresAt.toISOString() } : {}),
+    root: (req) => (o.publicUrl || oauth || homes.size || host.hasDoors || pages ? url : new URL(req.url).origin), ...(o.retiring ? { retiresAt: o.retiring.retiresAt.toISOString() } : {}),
     always: { ...CORS, ...(o.retiring ? { Deprecation: `@${Math.floor(o.retiring.deprecatedAt.getTime() / 1000)}`, Sunset: o.retiring.retiresAt.toUTCString(), Link: `<${o.retiring.moreUrl}>; rel="deprecation"; type="text/html"` } : {}) },
   };
   const timer = setInterval(() => host.tick(), o.tickMs ?? 250); const quick = host.live && setInterval(() => { host.live!.tick(); peers?.tick(); }, 20);
-  return { url, port: server.port!, stop: async () => { clearInterval(timer); clearInterval(quick); await peers?.stop(); await server.stop(true); } };
+  return { url, port: server.port!, ownerLink: (worlds) => { if (!pages) throw new Error('Serve with ownerPage: true to have one'); return pages.link(worlds); }, stop: async () => { clearInterval(timer); clearInterval(quick); await peers?.stop(); await server.stop(true); } };
 }
 
 /** A session over WebRTC needs its offer answered before anybody can use it. Its token stays here. */
@@ -145,6 +153,8 @@ async function answer(site: Site, req: Request, url: URL, from: string): Promise
       try { call.body = JSON.parse(text); } catch { return no('invalid_request', 'The body is not JSON.'); }
     }
   }
+  // a person opened a world's address in a browser, as when a friend sent it to them
+  if (route.id === 'getWorld' && /\btext\/html\b/.test(h.get('accept') ?? '')) { const { credential: _, ...anyone } = call; const r = site.host.call(anyone, requestId); return worldPage(r, site.guideUrl); }
   try { call = await identify(site, call); } catch (e) { return respond(site, problem(e instanceof CallError ? e : new CallError('host_failed'), requestId), req); }
   if (route.id === 'listEvents' && h.get('accept')?.includes('text/event-stream')) return stream(site, { ...call, ...(h.has('last-event-id') ? { cursor: h.get('last-event-id')! } : {}) }, req, requestId);
   const reply = await answered(site, call, AT_DOOR.has(route.id) ? await site.host.atDoor(call, requestId) : site.host.call(call, requestId));
@@ -160,6 +170,7 @@ function respond(site: Site, r: Reply, req: Request, open = false): Response {
   if (r.body?.code === 'insufficient_scope') headers.set('WWW-Authenticate', `Bearer error="insufficient_scope", scope="${r.body.requiredScope}"${where && `,${where}`}`);
   if (r.rate) { headers.set('RateLimit-Limit', String(r.rate.limit)); headers.set('RateLimit-Remaining', String(r.rate.remaining)); headers.set('RateLimit-Reset', String(r.rate.resetSeconds)); }
   if (r.status === 204) return new Response(null, { status: 204, headers });
+  if (open) headers.set('Vary', 'Accept');
   const text = JSON.stringify(r.body);
   if (open && r.status === 200) {
     const etag = `"${createHash('sha256').update(text).digest('base64url').slice(0, 22)}"`; headers.set('ETag', etag);

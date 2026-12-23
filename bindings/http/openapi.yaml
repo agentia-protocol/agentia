@@ -145,6 +145,8 @@ paths:
         What it offers, the modules it has and needs, and its rule card. Read it before arriving.
 
         A world that says `veiled: true` leaves out what it is like. With the token of a visit there, all of it comes back.
+
+        A world may answer a browser, whose `Accept` has `text/html`, with a page for a person. See `modules/seal.md`.
       x-level: basic
       security: [{}, { visit: [] }]
       parameters:

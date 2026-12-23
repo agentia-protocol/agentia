@@ -3,12 +3,13 @@
  * and nothing about HTTP or WebSocket. With a store, `about` and an issuer it can meet the Production level.
  * Without them it is a Basic host that forgets everything when it stops.
  */
-import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { readOffer } from './sdp.ts';
 import { askHomeDoor, Doors, ENTRY_SECONDS, asWay, settled, type Admission, type Way } from './door.ts';
 import { LiveSessions, type LiveLimits, type LiveSessionRequest, type LiveWorld } from './live.ts';
 import { faults, vocabulary } from './schemas.ts';
 import { Seals } from './seal.ts';
+import { asLocks, inWords, readWay, type StoredWay } from './ways.ts';
 import type { Item, Store } from './store.ts';
 import type { Action, AuditRecord, Being, Body, BodyFit, Call, Effect, Event, Invitation, KnockRequest, MenuAction, MenuItem, Modules, PassLimits, Perception, Placement, Problem, Recap, Reply, Scene, Service, Span, Thing, Verb, VerbAction, Visit, VisitRequest, Words, World } from './types.ts';
 
@@ -188,6 +189,8 @@ interface Gone { worldId: string; tokenHash: string; until: string }
 interface Used { slot?: string; until: string }
 /** Somebody whose passes given up to `at` are refused. */
 interface Removed { at: string; until: string }
+/** What the owner set on the world's page. `ways` is closed with this host's secret, because there are codes in it. */
+interface Settings { access?: 'anyone' | 'invitation'; ways?: string; /** Whoever signed in up to then has to do it again. */ signedOutAt?: number }
 interface Follower { event(e: Event): void; ended(): void }
 interface Actor { role: AuditRecord['actor']['role']; id?: string }
 
@@ -235,7 +238,10 @@ export class Host {
   readonly homes: ReadonlyMap<string, string>;
   /** What it takes to get in, for the worlds that keep their own door. A connection serves its pages, under `/door/`. */
   readonly doors: Doors;
-  readonly #ways: Map<string, Way[]>;
+  #ways = new Map<string, Way[]>();
+  readonly #settings = new Map<string, Settings>();
+  /** Each world as the program made it, before its owner set anything. */
+  readonly #made = new Map<string, Game['world']>();
   get hasDoors() { return [...this.#games.values()].some((g) => g.world.modules.door); }
   /** What a door gave out to arrive with, by its hash. A restart forgets them, and a key gets another. */
   readonly #entries = new Map<string, Admission & { id: string; at: number; invitation?: string }>();
@@ -263,11 +269,11 @@ export class Host {
       if (g.world.modules.door && g.world.access !== 'invitation') throw new Error(`${g.world.id}: a world that is open to anyone needs no door`);
       if (g.remembers && g.world.ruleCard.retention === 'nothing') throw new Error(`${g.world.id}: a world that remembers its visitors can't say it keeps nothing (VISIT-14)`);
       if (g.world.listed === false && g.world.id.length < 22) throw new Error(`${g.world.id}: a world that isn't listed needs a long, random id, at least 22 characters (WORLD-9)`);
-      this.#games.set(g.world.id, g);
+      this.#games.set(g.world.id, g); this.#made.set(g.world.id, g.world);
     }
     for (const [id, home] of this.homes) { if (!this.#games.has(id)) throw new Error(`${id} has a home, and isn't a world here`); this.#o.log(`${id} lets in whoever ${home} says`); }
-    this.#ways = new Map(Object.entries(options.doors ?? {})); this.seals = new Seals(new Set(games.filter((g) => g.world.modules.seal).map((g) => g.world.id)), this.#o.now);
-    for (const [id, ways] of this.#ways) {
+    const set0 = new Map(Object.entries(options.doors ?? {})); this.#ways = new Map(set0); this.seals = new Seals(new Set(games.filter((g) => g.world.modules.seal).map((g) => g.world.id)), this.#o.now);
+    for (const [id, ways] of set0) {
       if (!this.#games.has(id)) throw new Error(`${id} has ways in, and isn't a world here`);
       const wrong = faults('door#Door', { locked: true, ways: ways.map(asWay) }); if (wrong.length || new Set(ways.map((w) => w.id)).size !== ways.length) throw new Error(`${id}: ${wrong.length ? JSON.stringify(wrong) : 'two ways in have the same id'}`);
       for (const w of ways) this.#o.log(`${id} lets in ${w.locks.length ? `by ${w.locks.map((l) => l.kind).join(' and ')}` : 'anybody who knocks'}`);
@@ -287,6 +293,7 @@ export class Host {
       if (wrong.length) throw new Error(JSON.stringify(wrong));
     }
     if (options.store) this.#load(options.store.load(), carriesOn);
+    for (const id of this.#settings.keys()) if (this.#games.has(id)) this.#apply(id);
     for (const [key, owner] of Object.entries(options.invitations ?? {})) {
       const id = `inv_${digest(key).slice(0, 12)}`; const had = this.#invitations.get(id);
       if (had && had.owner !== owner) this.#keep('invitation', id, { ...had, owner });
@@ -294,12 +301,44 @@ export class Host {
     }
     // only the settings make one for every world, so one that isn't there any more was taken out, whatever became of its key
     const set = new Set(Object.keys(options.invitations ?? {}).map((key) => `inv_${digest(key).slice(0, 12)}`));
-    // DOOR-6: and whoever came in by a way that isn't there any more, or has another lock
-    for (const s of this.#stays.values()) { const { way, recap, visit } = s.kept; if (way !== undefined && !recap && !(this.#ways.get(visit.worldId) ?? []).some((w) => this.doors.mark(visit.worldId, w) === way)) { this.#end(s, 'removed', { text: 'You were shown out.' }); this.#log({ role: 'host' }, 'visitEnded', visit.worldId, { visitId: visit.id }); } }
-    for (const i of [...this.#invitations.values()]) if (i.way !== undefined && !(this.#ways.get(i.worldId!) ?? []).some((w) => this.doors.mark(i.worldId!, w) === i.way)) { this.#drop(i); this.#showOut(`invitation ${i.id}`); }
+    for (const id of this.#games.keys()) this.#wayGone(id);
     for (const i of [...this.#invitations.values()]) if (!i.worldId && !set.has(i.id)) { this.#invitations.delete(i.id); this.#touch('invitation', i.id); this.#showOut(`invitation ${i.id}`); }
     this.#commit();
   }
+
+  // --- what the owner set on the world's page
+  /** DOOR-6: whoever came in by a way that isn't there any more, or has another lock, is shown out, and is a stranger again. */
+  #wayGone(world: string) {
+    const there = new Set((this.#ways.get(world) ?? []).map((w) => this.doors.mark(world, w)));
+    for (const s of this.#stays.values()) { const { way, recap, visit } = s.kept; if (visit.worldId === world && way !== undefined && !recap && !there.has(way)) { this.#end(s, 'removed', { text: 'You were shown out.' }); this.#log({ role: 'host' }, 'visitEnded', world, { visitId: visit.id }); } }
+    for (const i of [...this.#invitations.values()]) if (i.worldId === world && i.way !== undefined && !there.has(i.way)) { this.#drop(i); this.#showOut(`invitation ${i.id}`); }
+  }
+  #sealKey(by: string) { return createHash('sha256').update(this.#secret('settings', by)!).digest(); }
+  #close(v: unknown) { const iv = randomBytes(12); const c = createCipheriv('aes-256-gcm', this.#sealKey(this.#secretId), iv); const text = Buffer.concat([c.update(JSON.stringify(v)), c.final()]); return [this.#secretId, ...[iv, c.getAuthTag(), text].map((b) => b.toString('base64url'))].join('.'); }
+  /** The ways set on the page. If the secret that closed them is gone, so are they, and nobody gets in by one. */
+  #set(world: string): StoredWay[] {
+    const kept = this.#settings.get(world)?.ways; if (!kept) return []; const [by, ...rest] = kept.split('.') as [string, string, string, string]; const [iv, tag, text] = rest.map((x) => Buffer.from(x, 'base64url')) as [Buffer, Buffer, Buffer];
+    if (!this.#secrets.has(by)) { this.#o.log(`${world}: the ways in that were set on its page can't be read, because the secret has changed`); return []; }
+    const d = createDecipheriv('aes-256-gcm', this.#sealKey(by), iv); d.setAuthTag(tag); return JSON.parse(Buffer.concat([d.update(text), d.final()]).toString());
+  }
+  /** Puts what is set into effect. The ways that the program made stay, and come first. */
+  #apply(world: string) {
+    const game = this.#games.get(world)!; const made = this.#made.get(world)!; const { access = made.access } = this.#settings.get(world) ?? {};
+    this.#ways.set(world, [...(this.#o.doors?.[world] ?? []), ...this.#set(world).map(asLocks)]);
+    const { door, ...modules } = made.modules; game.world = { ...made, access, modules: access === 'invitation' ? { ...modules, door: door ?? { version: '0.1' } } : modules };
+  }
+  #change(world: string, what: Settings) {
+    this.#keep('settings', world, { ...this.#settings.get(world), ...what }); this.#apply(world); this.#wayGone(world);
+    this.#log({ role: 'operator', id: 'owner' }, 'doorChanged', world, {}); this.#commit();
+  }
+  /** For the page of `owner.ts`: marks that only this host can make, and since when a sign-in counts. */
+  readonly signing = {
+    mark: (what: string) => this.#secret(`owner ${what}`)!,
+    good: (what: string, mark: string) => [...this.#secrets.keys()].some((by) => same(this.#secret(`owner ${what}`, by)!, mark)),
+    since: (world: string) => this.#settings.get(world)?.signedOutAt ?? 0,
+    out: (world: string) => { this.#keep('settings', world, { ...this.#settings.get(world), signedOutAt: this.#o.now() }); this.#commit(); },
+  };
+  get worlds() { return [...this.#games.keys()]; }
 
   // --- keeping things
   #load(items: Item[], carriesOn: boolean) {
@@ -311,6 +350,7 @@ export class Host {
       if (kind === 'gone') this.#gone.set(id, v);
       if (kind === 'used') this.#used.set(id, v);
       if (kind === 'removed') this.#removed.set(id, v);
+      if (kind === 'settings') this.#settings.set(id, v);
       if (kind === 'audit') { this.#audit.push(v); this.#seq = Math.max(this.#seq, Number(id)); }
       if (kind === 'game' && carriesOn) this.#games.get(id)?.restore!(v);
     }
@@ -329,11 +369,12 @@ export class Host {
   #keep(kind: 'gone', id: string, v: Gone): void;
   #keep(kind: 'used', id: string, v: Used): void;
   #keep(kind: 'removed', id: string, v: Removed): void;
-  #keep(kind: 'invitation' | 'retry' | 'gone' | 'used' | 'removed', id: string, v: any) { ({ invitation: this.#invitations, retry: this.#retries, gone: this.#gone, used: this.#used, removed: this.#removed })[kind].set(id, v); this.#touch(kind, id); }
+  #keep(kind: 'settings', id: string, v: Settings): void;
+  #keep(kind: 'invitation' | 'retry' | 'gone' | 'used' | 'removed' | 'settings', id: string, v: any) { ({ invitation: this.#invitations, retry: this.#retries, gone: this.#gone, used: this.#used, removed: this.#removed, settings: this.#settings })[kind].set(id, v); this.#touch(kind, id); }
   #commit() {
     if (this.#dirty.size && this.#o.store) {
       const now = (kind: string, id: string): unknown => ({
-        visit: () => this.#stays.get(id)?.kept, invitation: () => this.#invitations.get(id), retry: () => this.#retries.get(id), gone: () => this.#gone.get(id), used: () => this.#used.get(id), removed: () => this.#removed.get(id),
+        visit: () => this.#stays.get(id)?.kept, invitation: () => this.#invitations.get(id), retry: () => this.#retries.get(id), gone: () => this.#gone.get(id), used: () => this.#used.get(id), removed: () => this.#removed.get(id), settings: () => this.#settings.get(id),
         audit: () => this.#audit.find((a) => a.id === `aud_${Number(id)}`), game: () => this.#games.get(id)?.save?.(),
       } as Record<string, () => unknown>)[kind]!();
       const all = [...this.#dirty.values()].map((d) => ({ ...d, value: now(d.kind, d.id) }));
@@ -920,16 +961,40 @@ export class Host {
     return { ...this.#answer(slot, body, of, 'key', { status: 201, body: { invitation: this.#shown(i), ...(overlap ? { previousKeyExpiresAt: until } : {}) } }, { until: this.#o.now() + 86_400_000 }), rate };
   }
 
-  /** For whoever runs this world, in the same program: the calls above, with nobody to sign in. */
+  /** For whoever runs this world, in the same program: the calls above, with nobody to sign in, and what its door goes by. `owner.ts` makes a page of it. */
   owner(world: string) {
-    const ask = (operation: string, more: Partial<Call> = {}) => { const r = this.call({ operation, world, ...more, principal: { issuer: 'host', subject: 'owner', clientId: 'owner', scopes: ['invitations:read', 'invitations:write'], invited: false, oneWorld: true } }); if (r.status >= 400) throw new Error(`${r.body.title}${r.body.detail ? `. ${r.body.detail}` : ''}${r.body.errors ? `: ${JSON.stringify(r.body.errors)}` : ''}`); return r.body; };
+    const game = this.#game({ operation: 'getWorld', world });
+    const ask = (operation: string, more: Partial<Call> = {}) => { const r = this.call({ operation, world, ...more, principal: { issuer: 'host', subject: 'owner', clientId: 'owner', scopes: ['invitations:read', 'invitations:write', 'visits:read', 'visits:end'], invited: false, oneWorld: true } }); if (r.status >= 400) throw new Error(`${r.body.title}${r.body.detail ? `. ${r.body.detail}` : ''}${r.body.errors ? `: ${r.body.errors.map((e: { pointer: string; detail: string }) => `${e.pointer} ${e.detail}`).join(', ')}` : ''}`); return r.body; };
+    const all = <T>(operation: string): T[] => { const items: T[] = []; for (let cursor: string | undefined; ;) { const p = ask(operation, { limit: 100, ...(cursor === undefined ? {} : { cursor }) }) as { items: T[]; nextCursor?: string }; items.push(...p.items); if (!p.nextCursor) return items; cursor = p.nextCursor; } };
+    const set = () => { if (this.homes.has(world)) throw new Error('The home of this world keeps its door'); return this.#set(world); };
     return {
-      /** An invitation for one friend. Send them the key: it is good for the first seal that brings it. */
-      invite: (owner: string, expiresAt?: string) => ask('createInvitation', { body: { owner, once: true, ...(expiresAt ? { expiresAt } : {}) } }) as { invitation: Invitation; key: string },
+      /** The world as it is now. */
+      get world() { return game.world; },
+      /** An invitation for one friend. Send them the key: it is good for the first seal that brings it. Without `once`, for whoever has it. */
+      invite: (owner: string, expiresAt?: string, { once = true, idempotencyKey }: { once?: boolean; idempotencyKey?: string } = {}) => ask('createInvitation', { ...(idempotencyKey ? { idempotencyKey } : {}), body: { owner, ...(once ? { once } : {}), ...(expiresAt ? { expiresAt } : {}) } }) as { invitation: Invitation; key: string },
+      /** Another key, for one new seal if it was for one. The old key and seal are no use any more. */
+      newKey: (invitation: string, idempotencyKey?: string) => ask('createInvitationKey', { invitation, body: {}, ...(idempotencyKey ? { idempotencyKey } : {}) }) as { invitation: Invitation; key: string },
       /** Everybody who may come in, or could once, the newest first. */
-      list: () => { const all: Invitation[] = []; for (let cursor: string | undefined; ;) { const p = ask('listInvitations', cursor === undefined ? {} : { cursor }) as { items: Invitation[]; nextCursor?: string }; all.push(...p.items); if (!p.nextCursor) return all; cursor = p.nextCursor; } },
+      list: () => all<Invitation>('listInvitations'),
       /** Shows out whoever came by it, and their seal is refused from now on (SEAL-5). */
       remove: (invitation: string) => ask('revokeInvitation', { invitation }) as Invitation,
+      /** Who is here, and who was, for as long as visits are kept. The newest first. */
+      visits: () => all<Omit<Visit, 'worldUrl'>>('listVisits').map((v) => { const k = this.#stays.get(v.id)!.kept; return { ...v, owner: k.guest.owner, ownerVerified: k.guest.ownerVerified, ...(k.ownerKey.startsWith('invitation ') ? { invitation: k.ownerKey.slice(11) } : {}) }; }),
+      /** Ends one visit. They may come back, if they can still get in. */
+      showOut: (visit: string) => ask('endVisit', { visit }) as Recap,
+      /** Who is at the door, and needs a yes. */
+      waiting: () => this.doors.waiting(world),
+      decide: async (knock: string, yes: boolean) => { const done = await this.doors.decide(world, knock, yes); if (done) { this.#log({ role: 'operator', id: 'owner' }, 'knockDecided', world, yes ? {} : { outcome: 'refused' }); this.#commit(); } return done; },
+      /** Who may come in, and by what ways. `program`: made by the program, so it can't be changed here. */
+      door: () => ({ access: game.world.access, ...(this.homes.has(world) ? { home: this.homes.get(world)! } : {}), ways: this.homes.has(world) ? [] : [...(this.#o.doors?.[world] ?? []).map((w) => ({ id: w.id, text: w.locks.map((l) => l.text).join(', and ') || 'Anybody who knocks', program: true })), ...this.#set(world).map((w) => ({ id: w.id, text: inWords(w), program: false }))] }),
+      /** Anybody may come in, or only those who are let in. Nobody who is here is shown out by it. */
+      open: (yes: boolean) => { set(); this.#change(world, { access: yes ? 'anyone' : 'invitation' }); },
+      addWay: (kind: string, fields: Record<string, string>, also = false) => {
+        const had = set(); if ((this.#ways.get(world) ?? []).length >= 10) throw new Error('A door has at most 10 ways in'); const way = readWay(newId('way'), kind, fields, also);
+        const wrong = faults('door#Door', { locked: true, ways: [asWay(asLocks(way))] }); if (wrong.length) throw new Error(`That can't be used: ${wrong[0]!.detail}`); this.#change(world, { ways: this.#close([...had, way]) }); return way.id;
+      },
+      /** Whoever came in by it is shown out, and has to find another way (DOOR-6). */
+      removeWay: (way: string) => { this.#change(world, { ways: this.#close(set().filter((w) => w.id !== way)) }); },
     };
   }
 

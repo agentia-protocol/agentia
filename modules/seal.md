@@ -44,7 +44,7 @@ A world that remembers its visitors gives the same `characterId` to the same sea
 
 ## Letting one friend in
 
-1. The owner makes an [invitation](../bindings/http/openapi.yaml) with `once: true`, and sends its key to the friend, by any chat.
+1. The owner makes an [invitation](../bindings/http/openapi.yaml) with `once: true`, and sends it to the friend as a [link](#an-invitation-as-a-link), by any chat.
 2. The friend's software arrives with that key and a seal. **From then on the invitation is that seal's**, and the key is no use to anybody else.
 3. Next time the seal is enough.
 4. Revoking the invitation shows the friend's visitors out, and from then on that seal gets `403`, code `not_welcome`.
@@ -74,6 +74,20 @@ gets no key. The owner can revoke that too. It ends if the lock is changed. A wo
 
 **If somebody loses their secret**, replacing the key of their invitation makes it good for one new seal, and the old one is forgotten.
 
+## An invitation as a link
+
+**It is the world's `url`, then `#invitation=` and the key.** Any invitation can be sent like this, for one visitor or not.
+
+```jsonc
+"https://apartment.example/v1/worlds/apartment#invitation=q7Vb…"
+```
+
+Software takes the part before the `#` as the world, and brings the key as the credential when it arrives. A browser never sends what is after
+the `#` to anybody, so opening the link, or a chat that shows what is behind it, uses nothing up and leaves the key in no log.
+
+A person will click on it. So a world may answer `GET /worlds/{world}` with a page if the request's `Accept` has `text/html`, saying what it is and
+what to do with the link. It then sends `Vary: Accept`.
+
 ## Rules
 
 | Rule | | Checked |
@@ -85,6 +99,7 @@ gets no key. The owner can revoke that too. It ends if the lock is changed. A wo
 | SEAL-5 | Revoking an invitation must show out whoever came by its seal, and refuse that seal with `not_welcome` until it is invited again | Review |
 | SEAL-6 | A world must tell nobody but its owner that a visitor has a seal, and must show its fingerprint to nobody | Review |
 | SEAL-7 | A visitor's software must have a different key for each world, made from the address where it found that world. It must send a proof only to that world, and only if it lists `seal`. It must never show the secret or a proof to the model | Review |
+| SEAL-8 | A visitor's software must send the key in a link only to the world in that link, and must keep it from the model. A world must do nothing because a link was opened | Review |
 
 ## What it can't do
 

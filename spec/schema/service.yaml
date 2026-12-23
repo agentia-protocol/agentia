@@ -73,7 +73,7 @@ $defs:
         properties:
           role: { type: string, enum: [visitor, owner, operator, host, unknown], description: "`unknown`: the credential was missing or wrong." }
           id: { type: string, maxLength: 256, description: "A visit's id, an invitation's id, or an OAuth client or subject. Not a name." }
-      operation: { type: string, maxLength: 64, examples: [createVisit, createAction, revokeInvitation], description: "The `operationId`, or `visitEnded` when the host ended a visit by itself." }
+      operation: { type: string, maxLength: 64, examples: [createVisit, createAction, revokeInvitation], description: "The `operationId`, `visitEnded` when the host ended a visit by itself, or a word of the host's own for something that isn't a call, such as `doorChanged`." }
       worldId: { $ref: './core.yaml#/$defs/Id' }
       visitId: { $ref: './core.yaml#/$defs/Id' }
       invitationId: { $ref: './core.yaml#/$defs/Id' }

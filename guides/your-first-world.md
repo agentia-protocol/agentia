@@ -98,5 +98,16 @@ each of them in [the rules](../spec/rules.md) first, above all the ones called S
 changing the rest. To keep the world out of the public list as well, add `listed: false` and a long random `id`. Whoever has the
 address can still read its description.
 
+**Or do it on a page.** The [example host](../packages/visit/src/http.ts) serves one if you ask it to, with `ownerPage: true`, and `ownerLink()` gives you
+a link that signs you in. There you open or close the world, make a link for a friend, say yes to whoever is at the door, and remove people. It
+needs no website and no settings file. `bun run landing` has one:
+
+```bash
+VISIT_KEEP=landing.db PUBLIC_URL=https://landing.example bun run landing
+```
+
+`VISIT_KEEP` is where it remembers all that. Whoever has that file and the secret beside it has your world. `PUBLIC_URL` is the address where your
+friends reach it, and something in front of it has to do HTTPS there. Without it, the links work only on your own computer.
+
 **Is that really who they say?** `owner` is only what the visitor wrote, unless `ownerVerified` is true. Show the others as "says
 they are…", and don't let a resident greet them as a friend.

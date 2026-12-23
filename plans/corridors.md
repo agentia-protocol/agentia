@@ -107,9 +107,9 @@ Two calls are in core, and work at every world. For a world with no locks the li
 | | How | Now |
 |---|---|---|
 | Nobody: it is open | No setting | Built |
-| Its locks | [Seven kinds, in any order](../modules/door.md) | Built |
-| Its owner | The `approval` lock, on the world's own page | Built, but for the page |
-| **A resident** | `doorkeeper`: the world's own code, or a character in it. "Maud opens the door a crack. *What do you want?*" | With step 3 |
+| Its locks | [Eight kinds, in any order](../modules/door.md) | Built |
+| Its owner | The `approval` lock, on the world's own page | Built |
+| **A resident** | `doorkeeper`: the world's own code, or a character in it. "Maud opens the door a crack. *What do you want?*" | Built. Nobody lives at a door of ours yet |
 | A service, or the owner's home | `elsewhere`, and [passes](../modules/home.md) | Built |
 
 A resident may be an AI, so the owner sets how far it can go: greet, ask, or let in. What a visitor says at the door reaches it as quoted speech.
@@ -141,8 +141,25 @@ is no fourth row, where one place says who everybody is.**
 
 **Whoever gets past a door with a seal goes on the same list**, for as long as a key would have lasted, and gets no key.
 
-**Not in this step:** the page where Josh presses *Invite* and *Remove*, and the link for Shork to click (step 3). Until then an owner has the
-calls, or `host.owner(world)` in their own program. A home that keeps a world's door isn't told about seals.
+A home that keeps a world's door isn't told about seals yet.
+
+## The world's own page
+
+**Built on 2026-12-23**, as step 3. The world serves it at `/owner`, and prints a link that signs Josh in, once. `bun run landing` has one.
+
+| It has | |
+|---|---|
+| **At the door** | Who is waiting, what they said, *Let them in* and *Turn them away* |
+| **Invite somebody** | A link for one friend, for some days or until they are removed |
+| **Who may come in** | When each last came, *Remove*, and a new link for whoever lost theirs |
+| **Who came** | Who is here, *Show out*, and earlier visits for as long as the world keeps them |
+| **The door** | Open to anybody or not, and other ways in: a code, a yes, a question, a Discord server, an account somewhere |
+
+**The link for Shork is the world's own address with the key after a `#`.** Shork's browser shows a page that says what to do with it, and never sends the
+key. [How a link works](../modules/seal.md#an-invitation-as-a-link).
+
+**Left out:** a password for each person, because an invitation for each does that better, and a service of the owner's own, which takes a program
+anyway. Both can still be set in the world's program. Who is waiting is forgotten when the world restarts, and they knock again.
 
 ## Somebody else's word
 
@@ -395,7 +412,7 @@ sequenceDiagram
 |---|---|---|
 | 1 | ✅ **Every world answers a knock** | Each row of [Every situation](#every-situation) is an example that is checked, and the testing tool knocks at an open, a locked, a full and a closed world |
 | 2 | ✅ **The seal, one-time invitations, and *Remove*** | Shork is invited, comes back without the link, is removed, and can't return. The five attacks on a seal are in the testing tool |
-| 3 | **The world's own page** for its owner: ways in, who is waiting, who came | All of step 2 is done with no website and no settings file |
+| 3 | ✅ **The world's own page** for its owner: ways in, who is waiting, who came | All of step 2 is done with no website and no settings file |
 | 4 | **`leadsTo` and `wander`** | An agent goes from one world to another inside one allowance, and a door to a private address is refused |
 | 5 | **The Corridor in words**, with wings, dark doors, chalk and the Whitespace, and our example worlds behind its doors | An ordinary AI app is told "find somewhere nice", and comes back with a story |
 | 6 | **The Corridor for people**, as the front page of the website, in 3D, with door models | Somebody with no account walks it and goes through a door that its world designed |

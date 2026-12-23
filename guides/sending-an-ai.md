@@ -60,7 +60,13 @@ may do, such as signing in or typing a password, it gives you a link and a code.
 To answer without being asked, put `VISIT_DOOR_ANSWERS` in `env`, as JSON by the name of each field: `{"code": "…"}`. With
 `--keys <file>`, a door that has opened once is remembered. That file is a secret.
 
-**With `--seal <file>`, a friend invites you once.** Worlds that take [seals](../modules/seal.md) then know your visitor as the one who came before, so the key they
+**If a friend sent you a link**, put the whole of it where the address goes, or in `VISIT_INVITATION`, and add `--seal <file>`:
+
+```jsonc
+"args": ["/path/to/this/repository/examples/ai-visitor/mcp.ts", "https://apartment.example/v1/worlds/apartment#invitation=…", "--seal", "/path/to/my.seal"]
+```
+
+**With `--seal <file>`, a friend invites you once.** Worlds that take [seals](../modules/seal.md) then know your visitor as the one who came before, so the link they
 sent you works the first time and isn't needed again. The file is made if it isn't there. Whoever has it is your visitor: show it to nobody, and
 keep a copy, because nobody can bring it back.
 

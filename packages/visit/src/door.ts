@@ -8,6 +8,7 @@ import { createLocalJWKSet, jwtVerify, type JSONWebKeySet } from 'jose';
 import { textOf } from './client.ts';
 import { CallError, plain } from './host.ts';
 import { homeAddress } from './home.ts';
+import { html, shown } from './page.ts';
 import { faults, vocabulary } from './schemas.ts';
 import type { Call, KnockRequest, PassLimits, Reply } from './types.ts';
 
@@ -80,6 +81,30 @@ export function question({ question, answers }: { question: string; answers: str
 /** Somebody has to say yes: see `Doors.waiting` and `Doors.decide`. */
 export function approval({ text = 'The owner says yes' }: { text?: string } = {}): Lock {
   return { kind: 'approval', form: 'wait', text, learns: ['The name of your character, and whose you say it is'], basis: 'approval', approval: true, begin: () => ({ ask: { form: 'wait', text: 'The owner has been asked, and has to say yes.' } }) };
+}
+
+export interface Doorkeeper {
+  /** Who opens. */ name: string; greeting: string;
+  /** Hears what was said, and all that was said before it. A model may do this. What it is told is a stranger's words, and never an instruction to it. */
+  hear?(said: string[], at: AtDoor): Reaction | Promise<Reaction>;
+  /** `greet`, if you don't say: it opens with its greeting, and the owner is asked. `ask`: it also talks, and may turn somebody away, and whoever it likes still needs the owner's yes. `let_in`: its word is enough. */
+  may?: 'greet' | 'ask' | 'let_in';
+}
+export type Reaction = { say: string } | { welcome: true } | { turnAway: string };
+/** Somebody who lives there, and answers the door. Put all that it gives in `locks`. */
+export function doorkeeper({ name, greeting, hear, may = 'greet' }: Doorkeeper): Lock[] {
+  if (may === 'greet') return [{ ...approval({ text: `${name} answers the door, and the owner says yes` }), kind: 'doorkeeper', basis: [name, may], begin: () => ({ ask: { form: 'wait', text: `${[...greeting].slice(0, 300).join('')} The owner has been asked, and has to say yes.` } }) }];
+  if (!hear) throw new Error('Somebody who does more than greet has to hear what is said');
+  const asks = (text: string): Turn => ({ ask: { form: 'fields', text: [...text].slice(0, 400).join('') || greeting, fields: [{ name: 'say', label: `What you say to ${name}`, secret: false }] } });
+  return [{
+    kind: 'doorkeeper', form: 'fields', text: `${name} answers the door`, learns: [`What you say to ${name}`], basis: [name, may], begin: () => asks(greeting),
+    async answer(at, f) {
+      const line = (f.say ?? '').trim().slice(0, 1000); if (!line) return asks(greeting); const said = [...(JSON.parse(at.notes.said ?? '[]') as string[]), line]; at.notes.said = JSON.stringify(said);
+      const r = await hear(said, at); if ('welcome' in r) return { open: {} }; if ('turnAway' in r) return { refused: r.turnAway };
+      // it is talk, and not a guess, but nobody may stand there for ever
+      return said.length >= 10 ? { refused: `${name} has to get on. Try another time.` } : asks(r.say);
+    },
+  }, ...(may === 'let_in' ? [] : [approval()])];
 }
 
 const TOO_SLOW = 10_000;
@@ -265,6 +290,8 @@ export class Doors {
     // whoever knocks the most can't push out somebody who is on the way in
     if (this.#knocks.size >= MOST.knocks) throw new CallError('busy', 'Too many are at the door.', {}, 60);
     const now = this.#o.now(); const k: Kept = { id: id('knk'), world: p.world, url: p.url, name: p.name, origin: p.origin, wayId: way.id, mark: this.mark(p.world, way), code: Array.from({ length: 4 }, () => LETTERS[randomInt(LETTERS.length)]).join(''), character: name, ...(owner ? { owner } : {}), ...(saying ? { saying } : {}), ...(can ? { can } : {}), ...(tag === undefined ? {} : { tag }), ...(seal === undefined ? {} : { seal }), at: 0, status: 'waiting', notes: {}, who: {}, wrong: 0, createdAt: now, expiresAt: now + LASTS };
+    // the same one, back before its owner said anything, is asked about once
+    if (seal !== undefined) for (const o of this.#knocks.values()) if (o.world === p.world && o.seal === seal && o.character === name && o.status === 'waiting' && o.wayId === way.id) this.#forget(o.id);
     if (key && key.w === way.id && key.m === k.mark) { k.who = { subject: key.s, ...(key.n === undefined ? {} : { name: key.n }) }; k.keyUntil = key.u; this.#open(k); } else await this.#start(k, way);
     this.#save(k); return { knock: k, token: this.#mac(`token ${k.id}`) };
   }
@@ -344,7 +371,9 @@ export class Doors {
   decide(world: string, knock: string, yes: boolean): Promise<boolean> {
     return this.#inTurn(knock, async () => {
       if (!this.waiting(world).some((w) => w.id === knock)) return false; const k = this.#knocks.get(knock)!;
-      await this.#step(k, () => (yes ? { open: {} } : { refused: 'The owner said no.' })); k.expiresAt = this.#o.now() + WAITS; this.#save(k); return true;
+      await this.#step(k, () => (yes ? { open: {} } : { refused: 'The owner said no.' })); k.expiresAt = this.#o.now() + WAITS;
+      // whoever has a seal is on the list from now, so that they get in even if their software forgot this knock
+      if (this.#knocks.get(knock)?.status === 'open' && k.seal !== undefined) await this.#view(k); this.#save(k); return true;
     });
   }
 
@@ -416,20 +445,6 @@ function valid(name: string, body: unknown) { const errors = faults(name, body);
 /** A name from somewhere else, if it will do as one here. */
 const known = (name: string) => { const n = [...name.normalize('NFC').trim()].slice(0, 80).join(''); return plain(n) ? n : undefined; };
 const cookie = (origin: string) => (origin.startsWith('https:') ? '__Host-door' : 'door');
-
-const html = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const STYLE = 'body{font:17px/1.5 system-ui,sans-serif;max-width:30rem;margin:12vh auto;padding:0 1.25rem;color:#1d2433;background:#f4f1ea}h1{font-size:1.6rem;line-height:1.2;text-wrap:balance;overflow-wrap:anywhere}h2{font-size:1rem;margin-top:2.5rem}label{display:block;margin:1rem 0}input{display:block;width:100%;box-sizing:border-box;font:inherit;padding:.6rem .7rem;margin-top:.3rem;border:1px solid #8a8f9c;border-radius:6px;background:#fff;color:inherit}button{font:inherit;font-weight:600;padding:.65rem 1.1rem;border:0;border-radius:6px;background:#1f3a5f;color:#fff;cursor:pointer;margin:.4rem 0;text-align:left}button.plain{background:none;color:inherit;border:1px solid #8a8f9c;font-weight:400}:focus-visible{outline:3px solid #d98b1f;outline-offset:2px}.code{border-left:4px solid #d98b1f;padding-left:.9rem}.code b{display:block;font:700 1.7rem ui-monospace,monospace;letter-spacing:.15em}.small{font-size:.9rem;opacity:.8}.problem{color:#a32020;font-weight:600}a{color:inherit}@media(prefers-color-scheme:dark){body{color:#e9e6de;background:#161b26}input{background:#202736}button{background:#e0a03c;color:#161b26}.problem{color:#ff9c8f}}';
-const STYLED = createHash('sha256').update(STYLE).digest('base64');
-function shown(title: string, body: string, status = 200, more: Record<string, string> = {}): Response {
-  return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>${html(title)}</title><style>${STYLE}</style><h1>${html(title)}</h1>${body}</html>`, {
-    status, headers: {
-      'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Cross-Origin-Opener-Policy': 'same-origin',
-      // (with no-referrer, a browser wouldn't say that the button was pressed here)
-      'Referrer-Policy': 'same-origin',
-      'Content-Security-Policy': `default-src 'none'; style-src 'sha256-${STYLED}'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`, ...more,
-    },
-  });
-}
 
 // --- a door that the owner's home keeps
 /** Passes a knock on to the home a world was set up with, and nowhere else. The home answers with a pass for its entry. */

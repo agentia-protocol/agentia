@@ -15,7 +15,7 @@ it belongs to that world.
 | 2 | A world we didn't build | ✅ Closed 2026-12-22, as `1.0.0-draft.4` and `draft.7`. People we don't work with have visited the apartment over v1. An outside *world* on v1 is still to come, and is checked at 7 |
 | 3 | AI visitors | 🟡 Built, as `1.0.0-draft.5` and `draft.6`. No real model has visited yet |
 | 4 | Live | 🟡 Steps 1 to 5 of 7 built 2026-12-22, and step 7 on 2026-12-23: the room, positions, sound, live sessions over WebSocket and WebRTC, a page to walk round in, and the hostile script, which gets nothing through. Somebody still has to listen, on headphones. A real model (step 6) has made three short paid visits, inside its limits. The testing tool checks live worlds |
-| 5 | Corridors | 🟡 [Planned](plans/corridors.md) 2026-12-23. Doors, passes, a website to run them, knocking at every world and the seal are built. The Corridor, door models and rigs are not |
+| 5 | Corridors | 🟡 [Planned](plans/corridors.md) 2026-12-23. Doors, passes, a website to run them, knocking at every world, the seal, and a page for each world's owner are built. The Corridor, door models and rigs are not |
 | 6 | Carrying things between worlds | ⬜ |
 | 7 | Public 1.0 | ⬜ |
 

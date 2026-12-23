@@ -5,4 +5,5 @@ question: { means: A question that the visitor may answer by itself, module: doo
 sign_in: { means: Signing in with an account somewhere else, module: door }
 discord: { means: Being in a Discord server, module: door }
 approval: { means: The owner says yes, module: door }
+doorkeeper: { means: Somebody who lives there answers the door and decides, module: door }
 elsewhere: { means: Something that the owner's own service decides, module: door }

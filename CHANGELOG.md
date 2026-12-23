@@ -10,7 +10,12 @@ Nothing breaks for anyone on draft 10.
   rules SEAL-1 to SEAL-7, codes `seal_invalid` and `not_welcome`, and an optional `DPoP` header on arriving and knocking. Whoever gets past
   a [door](modules/door.md) with a seal goes on the same list, and needs no key. `bun run seal` tells the story, and `--seal <file>` gives a visitor one.
   The Ferry Landing takes seals. **What it adds to attack:** a copied secret is that visitor everywhere, until each world removes it.
-- **In the example host,** `host.owner(world)` invites, lists and removes without signing in, for whoever runs the world in the same program.
+- **[An invitation can be a link](modules/seal.md#an-invitation-as-a-link):** the world's `url`, then `#invitation=` and the key. New rule SEAL-8. A world may answer
+  a browser at that address with a page. The example visitor takes a link wherever it took an address.
+- **A world has its own page for its owner,** in the example host, with `ownerPage: true`: open or close the world, invite, say yes at the door, set the ways in,
+  see who came, show out and remove. No website, account or settings file. `bun run landing` prints the link to it, and `VISIT_KEEP=<file>` remembers
+  what was set. `host.owner(world)` does the same from your own program. **What it adds to attack:** whoever gets that link first runs the door.
+- **Somebody who lives in the world can answer its door:** the `doorkeeper` lock. It only greets, and its owner is asked, unless its owner allows more.
 
 ## 1.0.0-draft.10 (2026-12-23)
 
