@@ -24,22 +24,30 @@ $defs:
       framesPerSecond: { type: number, exclusiveMinimum: 0, maximum: 120 }
       size: { $ref: '#/$defs/Size' }
   AudioLayout: { type: string, enum: [mono, binaural] }
+  SampleRate: { type: integer, enum: [16000, 24000, 48000], description: Samples a second. }
   Controls:
     type: array
     uniqueItems: true
     items: { type: string, enum: [target, pose, focus] }
+  Transport:
+    type: string
+    enum: [websocket, webrtc]
+    description: How the session travels. A host says no to one it doesn't have.
   LiveSessionRequest:
     type: object
-    required: [sdpOffer, listening]
+    required: [transport, listening]
     properties:
-      sdpOffer: { type: string, maxLength: 65536, description: "The host never contacts an address in it." }
+      transport: { $ref: '#/$defs/Transport' }
+      sdpOffer: { type: string, maxLength: 65536, description: "Over WebRTC only. The host never contacts an address in it." }
       listening: { $ref: '#/$defs/Listening' }
       video: { $ref: '#/$defs/Video' }
       audioLayouts:
         type: array
         minItems: 1
         uniqueItems: true
+        description: What you can take, best first. With one ear you get one channel, whatever you ask for.
         items: { $ref: '#/$defs/AudioLayout' }
+      audioSampleRate: { $ref: '#/$defs/SampleRate', description: "Over WebSocket only. 48000 if you don't say." }
       speech: { type: boolean, default: false, description: "You want to be heard." }
       controls: { $ref: '#/$defs/Controls' }
       excludeFromModels:
@@ -50,20 +58,25 @@ $defs:
         type: boolean
         default: false
         description: With `excludeFromModels`, send models my words as text all the same.
-      resumeToken: { $ref: './core.yaml#/$defs/Secret' }
+      resumeToken: { $ref: './core.yaml#/$defs/Secret', description: "To pick up the session you had. Its clock goes on from where it was." }
+    if: { required: [transport], properties: { transport: { const: webrtc } } }
+    then: { required: [sdpOffer] }
   LiveTicket:
     type: object
-    description: Starts one live session for one visit, once.
+    description: Starts or resumes one live session for one visit, once. Getting another cancels the one before.
     required: [ticket, expiresAt]
     properties:
       ticket: { $ref: './core.yaml#/$defs/Secret' }
       expiresAt: { $ref: './core.yaml#/$defs/Timestamp', description: "At most 60 seconds away." }
   LiveSession:
     type: object
-    required: [id, sdpAnswer, controls, limits, resumeToken, createdAt]
+    required: [id, transport, controls, limits, resumeToken, createdAt]
     properties:
       id: { $ref: './core.yaml#/$defs/Id' }
-      sdpAnswer: { type: string, maxLength: 65536 }
+      transport: { $ref: '#/$defs/Transport' }
+      webSocketUrl: { type: string, format: uri, description: "Over WebSocket: where to connect. Never at another host than this one." }
+      connectToken: { $ref: './core.yaml#/$defs/Secret', description: "Over WebSocket: goes in the first message, once, within 30 seconds." }
+      sdpAnswer: { type: string, maxLength: 65536, description: "Over WebRTC." }
       video: { $ref: '#/$defs/Video' }
       audioTracks:
         type: array
@@ -73,6 +86,7 @@ $defs:
           properties:
             trackId: { type: string, maxLength: 64 }
             layout: { $ref: '#/$defs/AudioLayout' }
+            sampleRate: { $ref: '#/$defs/SampleRate' }
       speechTrack:
         type: object
         required: [trackId, voice]
@@ -82,13 +96,19 @@ $defs:
       controls: { $ref: '#/$defs/Controls' }
       limits:
         type: object
-        required: [maxSeconds, warningSeconds]
+        required: [maxSeconds, warningSeconds, resumeSeconds]
         properties:
           maxSeconds: { type: integer, minimum: 1 }
           maxVideoSeconds: { type: integer, minimum: 0 }
           warningSeconds: { type: integer, minimum: 0, description: "How long before the end you are warned." }
+          resumeSeconds: { type: integer, minimum: 0, description: "How long after a break the session can still be resumed." }
       resumeToken: { $ref: './core.yaml#/$defs/Secret', description: "Replaced each time it is used." }
       createdAt: { $ref: './core.yaml#/$defs/Timestamp' }
+    allOf:
+      - if: { required: [transport], properties: { transport: { const: websocket } } }
+        then: { required: [webSocketUrl, connectToken] }
+      - if: { required: [transport], properties: { transport: { const: webrtc } } }
+        then: { required: [sdpAnswer] }
 
   # --- the control channel -----------------------------------------------------------------
   Pose:
@@ -157,6 +177,14 @@ $defs:
         properties:
           type: { const: still }
           size: { $ref: '#/$defs/Size' }
+      - title: connect
+        description: The first message over WebSocket, and only there.
+        type: object
+        required: [type, connectToken]
+        properties:
+          type: { const: connect }
+          connectToken: { $ref: './core.yaml#/$defs/Secret' }
+          lastEventId: { type: string, maxLength: 128, description: "Send what happened after this event. Without it, events start from now." }
   FromWorld:
     description: One message from the world.
     oneOf:
@@ -167,8 +195,9 @@ $defs:
           type: { const: event }
           event: { $ref: './core.yaml#/$defs/Event' }
       - title: action
+        description: What came of an `action`, or of a `target`, which has no key.
         type: object
-        required: [type, idempotencyKey, action]
+        required: [type, action]
         properties:
           type: { const: action }
           idempotencyKey: { type: string, maxLength: 255 }
@@ -186,11 +215,35 @@ $defs:
         required: [type, jpeg]
         properties:
           type: { const: still }
-          jpeg: { type: string, contentEncoding: base64, contentMediaType: image/jpeg, maxLength: 65536 }
+          jpeg: { type: string, contentEncoding: base64, contentMediaType: image/jpeg, maxLength: 60000 }
       - title: warning
         type: object
         required: [type, remainingSeconds, text]
         properties:
           type: { const: warning }
           remainingSeconds: { type: number, minimum: 0 }
+          text: { type: string, maxLength: 300 }
+      - title: connected
+        description: The first message from the world. What follows is in order.
+        type: object
+        required: [type, remainingSeconds]
+        properties:
+          type: { const: connected }
+          remainingSeconds: { type: number, minimum: 0 }
+      - title: problem
+        description: Something you sent got no further. The session goes on.
+        type: object
+        required: [type, problem]
+        properties:
+          type: { const: problem }
+          idempotencyKey: { type: string, maxLength: 255, description: "If it was an `action`." }
+          retryAfterSeconds: { type: integer, minimum: 0 }
+          problem: { $ref: './core.yaml#/$defs/Problem' }
+      - title: ended
+        description: The last message. The visit goes on, unless it is what ended.
+        type: object
+        required: [type, reason, text]
+        properties:
+          type: { const: ended }
+          reason: { type: string, enum: [stopped, visit_ended, time_limit, replaced, flooded] }
           text: { type: string, maxLength: 300 }

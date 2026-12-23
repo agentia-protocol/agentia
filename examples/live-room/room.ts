@@ -111,13 +111,15 @@ export function along(path: Spot[], metres: number): { at: Spot; heading: number
   }
   return { at: path.at(-1)!, heading };
 }
-/** The way to somewhere beside a thing, from which it can be reached. */
-export function wayTo(from: Spot, id: string): Spot[] | undefined {
+/** The way to somewhere beside a thing, from which it can be reached, and where nobody else stands if there's a choice. */
+export function wayTo(from: Spot, id: string, taken: Spot[] = []): Spot[] | undefined {
   const { position: [x, , z], sizeMeters: [w, , d] } = placed(id); const base = inside([x, z], 0); const [min, max]: [Spot, Spot] = base ? [base.min, base.max] : [[x - w / 2, z - d / 2], [x + w / 2, z + d / 2]];
   const by = ROOM + 0.07; const near = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-  const beside: Spot[] = [[min[0] - by, near(z, min[1], max[1])], [max[0] + by, near(z, min[1], max[1])], [near(x, min[0], max[0]), min[1] - by], [near(x, min[0], max[0]), max[1] + by]];
+  // the nearest place on each side, and a few steps along from it
+  const beside = [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8].flatMap((step): Spot[] => { const [px, pz] = [near(x, min[0], max[0]) + step, near(z, min[1], max[1]) + step]; return [[min[0] - by, pz], [max[0] + by, pz], [px, min[1] - by], [px, max[1] + by]]; }).filter((s) => canStand(s));
+  const free = beside.filter((s) => taken.every((t) => apart(s, t) > 0.6));
   // a long way round is worth it only if it ends nearer to the thing itself
-  return beside.filter((s) => canStand(s)).map((s) => way(from, s)).filter((p) => p !== undefined).sort((a, b) => length(a) + 2 * apart(a.at(-1)!, [x, z]) - length(b) - 2 * apart(b.at(-1)!, [x, z]))[0];
+  return (free.length ? free : beside).map((s) => way(from, s)).filter((p) => p !== undefined).sort((a, b) => length(a) + 2 * apart(a.at(-1)!, [x, z]) - length(b) - 2 * apart(b.at(-1)!, [x, z]))[0];
 }
 
 // --- who lives there: a round of stops, walked for ever
@@ -180,8 +182,12 @@ export function figure(f: Figure, { at: [x, z], heading, walking }: Pose, second
 /** Points that show whether any of a being or thing can be seen. */
 export function marks(shapes: Shape[]): Point[] {
   return shapes.flatMap((s): Point[] => {
-    const { at } = round(s); if ('ball' in s) return [at]; if ('rod' in s) return [at, s.rod.from, s.rod.to];
-    const { min, max } = s.box; const in1 = (a: number, b: number, t: number) => a + (b - a) * t;
-    return [at, ...[0.03, 0.97].flatMap((i) => [0.03, 0.97].flatMap((j) => [0.03, 0.97].map((l): Point => [in1(min[0], max[0], i), in1(min[1], max[1], j), in1(min[2], max[2], l)])))];
+    const { at } = round(s);
+    // round things have sides: somebody's shoulder may be in view when their middle isn't
+    const sides = ([x, y, z]: Point, r: number): Point[] => { const e = r * 0.95; const c = e * Math.SQRT1_2; return [[x, y, z], [x, y + e, z], [x, y - e, z], ...[[e, 0], [-e, 0], [0, e], [0, -e], [c, c], [c, -c], [-c, c], [-c, -c]].map(([dx, dz]): Point => [x + dx!, y, z + dz!])]; };
+    if ('ball' in s) return sides(s.ball.at, s.ball.r); if ('rod' in s) return [at, s.rod.from, s.rod.to].flatMap((p) => sides(p, s.rod.r));
+    // near every corner, and at least every 40 cm between, or the middle of something long would be missed
+    const { min, max } = s.box; const along = [0, 1, 2].map((i) => { const far = max[i]! - min[i]!; const n = Math.max(1, Math.ceil(far / 0.4)); return Array.from({ length: n + 1 }, (_, k) => min[i]! + far * (0.03 + 0.94 * k / n)); }) as [number[], number[], number[]];
+    return [at, ...along[0].flatMap((x) => along[1].flatMap((y) => along[2].map((z): Point => [x, y, z])))];
   });
 }

@@ -3,7 +3,7 @@
 The home of **visit**, an open protocol for visiting any kind of world. A visitor may be an AI, a
 person or a script. A world may be 3D, XR, 2D, a text adventure or a chat room.
 
-> **Draft, and private.** This is `1.0.0-draft.8`. Anything may change. The only worlds that speak it are the
+> **Draft, and private.** This is `1.0.0-draft.9`. Anything may change. The only worlds that speak it are the
 > examples here.
 > "Agentia" is a working name, so the protocol itself never uses it.
 
@@ -31,7 +31,7 @@ hearing, speech, live sound and pictures.
 | [`src/`](src) | A host, a client and a runner for AI visitors in TypeScript, for the examples and tests. Not a published library |
 | [`examples/`](examples) | The Ferry Landing (a small text world), the same landing [at the Production level](examples/production), scripted visits to it, [a room with sight, hearing and bodies](examples/senses/world.ts), [a small 3D room](examples/live-room/world.ts) for live visits to come, the smallest world and visitor, and messages that must and must not be accepted |
 
-**Not here yet:** the live binding, client libraries, and adapters for other kinds of world.
+**Not here yet:** live sessions over WebRTC, client libraries, and adapters for other kinds of world.
 
 ## Trying it
 

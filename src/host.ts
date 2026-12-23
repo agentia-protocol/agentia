@@ -4,6 +4,7 @@
  * Without them it is a Basic host that forgets everything when it stops.
  */
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { LiveSessions, type LiveLimits, type LiveSessionRequest, type LiveWorld } from './live.ts';
 import { faults, vocabulary } from './schemas.ts';
 import type { Item, Store } from './store.ts';
 import type { Action, AuditRecord, Being, Body, BodyFit, Call, Effect, Event, Invitation, MenuAction, MenuItem, Modules, Perception, Placement, Problem, Recap, Reply, Scene, Service, Span, Thing, Verb, VerbAction, Visit, VisitRequest, Words, World } from './types.ts';
@@ -52,6 +53,8 @@ export interface Game {
   /** The referee for `try`, for a world whose `kinds` list it. It changes nothing, and gives the words to nobody else. */
   attempt?(guest: Guest, text: string): Attempt;
   leave(guest: Guest, stage: Stage): Pick<Recap, 'text' | 'keepsake'> & { mentions?: string[] };
+  /** Eyes and ears, for a world with the `live` module. */
+  live?: LiveWorld;
   /** Everything it has to remember, as JSON. With both of these, visits carry on after a restart. */
   save?(): unknown;
   restore?(state: unknown): void;
@@ -74,6 +77,8 @@ export interface HostOptions {
   eventsKept?: number;
   /** How often a standing intent is done again. */
   keepEverySeconds?: number;
+  /** For worlds with the `live` module. */
+  live?: Partial<LiveLimits>;
   log?: (line: string) => void;
   onSpan?: (span: Span) => void;
 }
@@ -147,6 +152,7 @@ function placed<T extends { status: number; body?: any }>(r: T, { operation, bas
     case 'listWorlds': return { ...r, body: items(world) };
     case 'getVisit': return { ...r, body: visit(body) };
     case 'listVisits': return { ...r, body: items(visit) };
+    case 'createLiveSession': return { ...r, body: { ...body, webSocketUrl: `${base.replace(/^http/, 'ws')}/live` } };
     case 'createVisit': case 'getVisitRecord': return { ...r, body: { ...body, visit: visit(body.visit) } };
     default: return r;
   }
@@ -172,7 +178,7 @@ interface Follower { event(e: Event): void; ended(): void }
 interface Actor { role: AuditRecord['actor']['role']; id?: string }
 
 /** Calls that change something. Reads by anyone but the visitor are recorded too, and so is every bad credential. */
-const CHANGES = new Set(['createVisit', 'endVisit', 'createAction', 'stopAction', 'eraseVisitRecord', 'createInvitation', 'revokeInvitation', 'createInvitationKey']);
+const CHANGES = new Set(['createVisit', 'endVisit', 'createAction', 'stopAction', 'eraseVisitRecord', 'createInvitation', 'revokeInvitation', 'createInvitationKey', 'createLiveTicket', 'createLiveSession', 'endLiveSession']);
 const PRIVATE = new Set(['getVisitRecord', 'listVisits', 'listInvitations', 'getInvitation', 'listAuditRecords']);
 
 export class Host {
@@ -197,6 +203,8 @@ export class Host {
   readonly #limits: Service['limits'];
   readonly #retention: Service['retention'];
   readonly service?: Service;
+  /** Live sessions, if any world here has them. A connection hands its messages to this. */
+  readonly live?: LiveSessions;
 
   constructor(games: Game[], options: HostOptions = {}) {
     this.#o = { now: Date.now, eventsKept: 200, keepEverySeconds: 20, log: () => {}, ...options };
@@ -209,8 +217,14 @@ export class Host {
     for (const g of games) {
       const wrong = faults('core#World', { ...g.world, url: `${NOWHERE}/worlds/${g.world.id}` });
       if (wrong.length) throw new Error(`${g.world.id}: ${JSON.stringify(wrong)}`);
+      if (!!g.world.modules.live !== !!g.live) throw new Error(`${g.world.id}: the live module and \`live\` go together`);
       this.#games.set(g.world.id, g);
     }
+    if (games.some((g) => g.live)) this.live = new LiveSessions({
+      now: this.#o.now, log: this.#o.log, world: (id) => this.#games.get(id)!.live!, problem: (code, detail, wait) => problem(new CallError(code, detail, {}, wait), newRequestId()),
+      act: (visit, body, idempotencyKey) => this.call({ operation: 'createAction', world: this.#stays.get(visit)?.kept.visit.worldId ?? '', visit, live: visit, body, ...(idempotencyKey === undefined ? {} : { idempotencyKey }) }),
+      follow: (visit, cursor, to) => { const k = this.#stays.get(visit)?.kept; return this.follow({ operation: 'listEvents', world: k?.visit.worldId ?? '', visit, live: visit, cursor: cursor ?? `evt_${(k?.nextEvent ?? 1) - 1}` }, to); },
+    }, options.live);
     const carriesOn = !!options.store && games.every((g) => g.save && g.restore);
     if (options.about) {
       if (!options.store) throw new Error('A host that makes promises needs a store to keep them');
@@ -319,6 +333,16 @@ export class Host {
         if (s.kept.standing?.actionId === a.id) this.#stopStanding(s, 'You stop.');
         return { status: 200, body: a, rate };
       }
+      case 'createLiveTicket': {
+        const { s, rate } = this.#here(c); this.#liveHere(s);
+        return { status: 201, body: this.live!.ticket(s.kept.visit.id), rate };
+      }
+      case 'createLiveSession': return this.#goLive(c);
+      case 'endLiveSession': {
+        const { s } = this.#stay(c, 'visits:end', false);
+        if (!this.live?.stop(s.kept.visit.id, c.session ?? '')) throw new CallError('not_found', 'There is no such live session, or it is over.');
+        return { status: 204 };
+      }
       case 'getVisitRecord': {
         const { s, rate } = this.#stay(c, 'records:read'); const { visit, guest, actions, events, recap } = s.kept;
         return { status: 200, body: { visit, request: guest.request, actions: actions.map(({ request, action }) => ({ request, action })), events, ...(recap ? { recap } : {}), exportedAt: this.#iso() }, rate };
@@ -404,6 +428,10 @@ export class Host {
   /** The visit, over or not: with its own token, or with the scope if this call has one. */
   #stay(c: Call, scope?: string, limited = true): { s: Stay; rate: Reply['rate'] } {
     this.#game(c); let rate: Reply['rate'];
+    if (c.live !== undefined) {
+      const s = this.#stays.get(c.live); if (!s || c.live !== c.visit) throw new CallError('not_found', 'There is no such visit.');
+      this.#actor = { role: 'visitor', id: c.live }; return { s, rate: limited ? this.#spend(`visit ${c.live}`, this.#limits.visitCallsPerMinute) : undefined };
+    }
     if (c.principal) {
       if (!scope) this.#stranger(c, "This needs the visit's token.", limited);
       this.#scoped(c, scope!, limited);
@@ -423,6 +451,27 @@ export class Host {
     const r = this.#stay(c, scope);
     if (r.s.kept.recap) throw new CallError('visit_ended', undefined, { endReason: r.s.kept.visit.endReason });
     return r;
+  }
+
+  // --- live
+  #liveHere(s: Stay) {
+    if (!s.game.live) throw new CallError('not_found', "This world isn't live.");
+    if (!s.kept.visit.modules.live || s.kept.visit.role === 'audience') throw new CallError('module_required', 'A live session takes a visitor whose visit has the live module.');
+  }
+  #goLive(c: Call) {
+    const { world } = this.#game(c); const s = this.#stays.get(c.visit ?? ''); if (!s || s.game.world.id !== world.id) { this.#public(c); throw new CallError('not_found', 'There is no such visit.'); }
+    const k = s.kept; const { id, modules } = k.visit; if (c.credential === undefined || !this.live?.knows(id, c.credential)) this.#stranger(c, "That is not a ticket for this visit, or it was used, or it has run out.");
+    this.#actor = { role: 'visitor', id }; if (k.recap) throw new CallError('visit_ended', undefined, { endReason: k.visit.endReason });
+    const rate = this.#spend(`visit ${id}`, this.#limits.visitCallsPerMinute); this.#valid('live#LiveSessionRequest', c.body); const r = c.body as LiveSessionRequest;
+    const no = (pointer: string, detail: string): never => { throw new CallError('invalid_request', undefined, { errors: [{ pointer, detail }] }); };
+    if (r.transport !== 'websocket') no('/transport', 'this host only has websocket');
+    if (r.listening.provider !== undefined && !plain(r.listening.provider)) no('/listening/provider', 'must be plain words on one line');
+    // nobody is told they are left out until that is so
+    if (r.excludeFromModels) no('/excludeFromModels', "this host can't do that yet, so don't speak here if it matters to you");
+    if (r.listening.listener === 'model' && !(world.ruleCard.live as { modelsMayListen?: boolean } | undefined)?.modelsMayListen) throw new CallError('mind_not_allowed', 'No model may listen live here.');
+    const session = this.live!.start({ visit: id, world: world.id, sight: !!modules.sight, hearing: !!modules.hearing }, r); this.#alive(s);
+    if (!session) throw new CallError('unauthorized', "That session can't be resumed. Start another with a new ticket.");
+    return { status: 201, location: `/worlds/${world.id}/visits/${id}/live-sessions/${session.id}`, body: session, rate };
   }
 
   // --- retries
@@ -511,7 +560,8 @@ export class Host {
       menu: { ...menu, ...(items.length ? {} : { emptyReason: audience ? k.visit.appearance : 'There is nothing to do just now.' }) },
       self: { ...(audience ? { location: 'watching' } : trim([g.self])[0]), ...(k.standing ? { standingActionId: k.standing.actionId } : {}) },
     };
-    const full = { beings: trim(g.beings), things: trim(g.things) }; const seen = { beings: digest(canonical(full.beings)), things: digest(canonical(full.things)) };
+    const heard = (b: Being): Being => { const listening = this.live?.listening(b.id); return listening ? { ...b, listening } : b; };
+    const full = { beings: trim(g.beings.map(heard)), things: trim(g.things) }; const seen = { beings: digest(canonical(full.beings)), things: digest(canonical(full.things)) };
     if (agent.detail === 'full') {
       const unchanged = (['beings', 'things'] as const).filter((l) => agent.changesOnly && k.sent?.[l] === seen[l]);
       for (const l of ['beings', 'things'] as const) if (!unchanged.includes(l)) (scene as unknown as Record<string, unknown>)[l] = full[l];
@@ -752,6 +802,7 @@ export class Host {
     delete k.visit.expiresAt;
     Object.assign(k.visit, { status: 'ended', endedAt: now, endReason: why });
     for (const f of s.followers) this.#outbox.push(() => f.ended());
+    this.#outbox.push(() => this.live?.over(id));
     s.followers.clear(); this.#changed(s);
   }
 

@@ -36,7 +36,7 @@
       hearing: { version: '0.1' }
       speech: { version: '0.1', answers: The keeper answers when she isn't busy, maxLines: 20 }
       intents: { version: '0.1', kinds: [look, keep] }
-      live: { version: '0.1' }
+      live: { version: '0.2' }
       com.example/tides: { version: '0.1' }
     ruleCard:
       appearanceChanges: always
@@ -191,10 +191,29 @@
   value: { type: 'https://visit.example/problems/visit-ended', title: This visit has ended, status: 410, code: visit_ended, endReason: idle_timeout, requestId: req_9f3k }
 - name: A live model asks for one picture a second
   shape: live#LiveSessionRequest
-  value: { sdpOffer: 'v=0', listening: { listener: model, provider: Example AI }, video: { framesPerSecond: 1, size: { width: 640, height: 360 } }, audioLayouts: [mono], speech: true, controls: [target] }
+  value: { transport: websocket, listening: { listener: model, provider: Example AI }, video: { framesPerSecond: 1, size: { width: 640, height: 360 } }, audioLayouts: [mono], audioSampleRate: 16000, controls: [target] }
 - name: A person who doesn't want models to hear them
   shape: live#LiveSessionRequest
-  value: { sdpOffer: 'v=0', listening: { listener: person }, audioLayouts: [binaural], speech: true, controls: [pose, focus], excludeFromModels: true }
+  value: { transport: webrtc, sdpOffer: 'v=0', listening: { listener: person }, audioLayouts: [binaural], speech: true, controls: [pose, focus], excludeFromModels: true }
+- name: A session over WebSocket
+  shape: live#LiveSession
+  value:
+    id: live_Qm8xV2c7Lr0p
+    transport: websocket
+    webSocketUrl: wss://host.example/v1/live
+    connectToken: b7Jt0cXq2WmPz5RkY8nEvA4s
+    video: { framesPerSecond: 1, size: { width: 640, height: 360 } }
+    audioTracks: [{ trackId: ears, layout: mono, sampleRate: 16000 }]
+    controls: [target]
+    limits: { maxSeconds: 900, warningSeconds: 30, resumeSeconds: 30 }
+    resumeToken: Hf3uL9aTqX6dNs1GyB0wZr5e
+    createdAt: '2026-12-22T02:40:11Z'
+- name: The first message over WebSocket
+  shape: live#FromVisitor
+  value: { type: connect, connectToken: b7Jt0cXq2WmPz5RkY8nEvA4s, lastEventId: evt_12 }
+- name: The last message
+  shape: live#FromWorld
+  value: { type: ended, reason: time_limit, text: 'That was 15 minutes. Your visit goes on.' }
 - name: What a person is looking at
   shape: live#FromVisitor
   value: { type: focus, target: keeper }

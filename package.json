@@ -11,6 +11,7 @@
     "room": "bun examples/live-room/world.ts",
     "room:look": "bun examples/live-room/look.ts",
     "room:hear": "bun examples/live-room/hear.ts",
+    "room:visit": "bun examples/live-room/visitor.ts",
     "room:record": "bun examples/live-room/record.ts",
     "production": "bun examples/production/check.ts",
     "breaking": "bun scripts/breaking.ts",

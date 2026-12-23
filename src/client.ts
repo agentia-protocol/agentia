@@ -49,7 +49,7 @@ export class HttpConnection implements Connection {
   request(c: Call, more: Record<string, string> = {}, signal?: AbortSignal): Promise<Response> {
     const o = operations.find((x) => x.id === c.operation);
     if (!o) throw new Error(`no such operation: ${c.operation}`);
-    const path = o.path.replace(/\{(\w+)\}/g, (_, k: 'world' | 'visit' | 'action' | 'invitation') => encodeURIComponent(c[k] ?? '')); const q = new URLSearchParams();
+    const path = o.path.replace(/\{(\w+)\}/g, (_, k: 'world' | 'visit' | 'action' | 'invitation' | 'session') => encodeURIComponent(c[k] ?? '')); const q = new URLSearchParams();
     for (const k of ['cursor', 'status', 'visitId', 'invitationId'] as const) if (c[k] !== undefined) q.set(k, c[k]);
     if (c.limit !== undefined) q.set('limit', String(c.limit));
     return fetch(`${this.url}${path}${q.size ? `?${q}` : ''}`, {
@@ -104,11 +104,11 @@ export class WebSocketConnection implements Connection {
     });
   }
   #send(id: string, c: Call, follow = false): Promise<Reply> {
-    const { operation, world, visit, action, invitation, cursor, limit, status, visitId, invitationId, ...rest } = c;
+    const { operation, world, visit, action, invitation, session, cursor, limit, status, visitId, invitationId, ...rest } = c;
     return new Promise((ok, no) => {
       const late = setTimeout(() => { this.#waiting.delete(id); no(new Error(`${operation} got no reply`)); }, 30_000);
       this.#waiting.set(id, { ok: (r) => { clearTimeout(late); ok(r); }, no: (e) => { clearTimeout(late); no(e); } });
-      this.ws.send(JSON.stringify({ type: 'call', id, operation, path: { world, visit, action, invitation }, query: { cursor, limit, status, visitId, invitationId }, ...(follow ? { follow } : {}), ...rest }));
+      this.ws.send(JSON.stringify({ type: 'call', id, operation, path: { world, visit, action, invitation, session }, query: { cursor, limit, status, visitId, invitationId }, ...(follow ? { follow } : {}), ...rest }));
     });
   }
   call(c: Call) { return this.#send(String(++this.#n), c); }

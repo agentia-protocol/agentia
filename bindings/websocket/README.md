@@ -27,3 +27,34 @@ A host that offers it says where in `/.well-known/visit`, as `webSocketUrl`. Con
 - **After a break,** connect again and follow from the last event you had.
 - **A visitor that can't keep up is disconnected** (close code 1013), not sent less. It loses nothing, because
   it can follow again from where it was.
+
+## Live sessions
+
+A [live session](../../modules/live.md) has a connection of its own. The answer to `createLiveSession` says where, as
+`webSocketUrl`. Connect with the subprotocol `visit.live.1`.
+
+```text
+→ { "type": "connect", "connectToken": "<from the answer>", "lastEventId": "evt_12" }
+← { "type": "connected", "remainingSeconds": 900 }
+→ { "type": "action", "idempotencyKey": "6f1c2a9e", "action": { "verb": "go", "target": "radio" } }
+← { "type": "action", "idempotencyKey": "6f1c2a9e", "action": { "id": "act_4", "status": "pending", ... } }
+← (binary: 20 ms of sound)
+← { "type": "event", "event": { ... } }
+← (binary: a picture)
+```
+
+- **The first message is `connect`**, within 10 seconds. Nothing secret is in the address.
+- **Text frames** are the messages in [`live.yaml`](../../spec/schema/live.yaml): `FromVisitor` one way and `FromWorld`
+  the other.
+- **Binary frames** are sound and pictures, and only the world sends them. Each has 8 bytes in front:
+
+| Bytes | What |
+|---|---|
+| 0 | 1 for sound, 2 for a picture. Skip any other |
+| 1 to 3 | Zero |
+| 4 to 7 | When it is from, in milliseconds since the session's `createdAt`. An unsigned integer, lowest byte first |
+| 8 on | Sound: 16-bit samples, lowest byte first, left then right if there are two channels, at the track's `sampleRate`. A picture: a JPEG |
+
+- **Sound comes as it happens,** 20 ms at a time. If its times jump, some was left out.
+- **A visitor that falls behind** misses sound and pictures, never messages. If messages pile up too, it is disconnected
+  and can resume.

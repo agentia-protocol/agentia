@@ -4,9 +4,11 @@
  */
 import { Host, plain, type Game, type GameScene, type Guest, type Offer, type Outcome, type Stage } from '../../src/host.ts';
 import { serve } from '../../src/http.ts';
-import type { Being, Perception, Placement, Point, Thing, VerbAction } from '../../src/types.ts';
+import type { Being, Perception, Placement, Point, Source as Who, Thing, VerbAction } from '../../src/types.ts';
 import { fit, type Rig } from '../senses/world.ts';
-import { draw, WIDEST, type Picture } from './picture.ts';
+import type { Hearing, LiveWorld } from '../../src/live.ts';
+import { drawApart } from './drawing.ts';
+import { draw, WIDEST, type Camera, type Picture } from './picture.ts';
 import { along, ANSWERS, apart, BOUNDS, canStand, DOOR, figure, FIXED, headingTo, length, marks, placed, resident, RESIDENTS, shapesOf, TALK, THINGS, tidy, turned, way, wayTo, type Figure, type Pose, type Resident, type Spot } from './room.ts';
 import { BLOCK, earsOf, Mixer, RATE, type Clip, type Layout, type Source } from './sound.ts';
 import { radio, voice } from './voices.ts';
@@ -24,6 +26,7 @@ export interface RoomOptions {
   pace?: number;
 }
 export interface Radio extends Game {
+  live: LiveWorld;
   /** What this visitor sees now. It is nobody else's to ask for. */
   picture(guest: string, width?: number, height?: number): Picture | undefined;
   /** This visitor's ears, from now on. Nothing for somebody who didn't agree to `hearing`. One ear always gets one channel, or it would tell where a voice comes from. */
@@ -31,7 +34,6 @@ export interface Radio extends Game {
   /** Where somebody is now. */
   pose(id: string): Pose | undefined;
 }
-export interface Hearing { channels: 1 | 2; /** The next 10 ms, or nothing if that hasn't happened yet. */ next(): Float32Array[] | undefined }
 
 export function radioRoom({ now = Date.now, pace = 1 }: RoomOptions = {}): Radio {
   interface Here { guest: Guest; name: string; rig: Rig; figure: Figure; from: number; path: Spot[]; look?: { heading: number; pitch: number }; doing: string; trip: number; lines: number; did: string[]; hears: boolean }
@@ -80,11 +82,17 @@ export function radioRoom({ now = Date.now, pace = 1 }: RoomOptions = {}): Radio
   function listen(id: string, layout?: Layout): Hearing | undefined {
     const h = guests.get(id); if (!h?.hears) return undefined;
     const mixer = new Mixer(earsOf(h.guest.body, h.figure.height), layout); const start = clock(); let blocks = 0; let heading = poseOf(h).heading;
-    return { channels: mixer.channels, next() {
+    return { channels: mixer.channels, talking: () => aloud.filter((a) => a.who !== id && pose(a.who) && clock() >= a.began && clock() < a.began + a.clip.length / RATE).map(({ who }): Who => ({ role: 'resident', id: who, name: nameOf(who)! })), next() {
       const from = start + blocks * BLOCK / RATE; const to = from + BLOCK / RATE; if (to > clock() + 1e-6 || !guests.has(id)) return undefined; blocks++;
       // a head takes a moment to turn, even when its owner only said which way
       const p = poseOf(h, to); heading = turned(heading + Math.max(-4, Math.min(4, turned(p.heading - heading)))); return mixer.next(from, { listener: { at: [p.at[0], 0, p.at[1]], heading }, sources: heardAt(to) });
     } };
+  }
+
+  /** What there is to draw for this visitor's eyes, and from where. */
+  function view(id: string): { shapes: Shape[]; camera: Camera } | undefined {
+    const me = guests.get(id); if (!me) return undefined;
+    const { at, heading, pitch } = poseOf(me); return { shapes: [...FIXED, ...[...people(id).values()].flat()], camera: { at: [at[0], me.rig.eye, at[1]], heading, pitch, across: Math.min(me.rig.view, WIDEST) } };
   }
 
   // --- the residents talk while anybody is there to hear it
@@ -105,7 +113,7 @@ export function radioRoom({ now = Date.now, pace = 1 }: RoomOptions = {}): Radio
     const { at } = poseOf(me); const being = pose(id); let path: Spot[] | undefined;
     if (being) {
       const whole = way(at, being.at); if (whole) { const far = length(whole); path = far <= BESIDE ? [at, at] : cut(whole, far - BESIDE); }
-    } else path = wayTo(at, id);
+    } else path = wayTo(at, id, [...RESIDENTS.flatMap((r) => r.stops.map((s) => s.at)), ...[...guests.values()].filter((h) => h !== me).map((h) => h.path.at(-1)!)]);
     if (!path) return no('out_of_reach', `There's no way through to ${nameOf(id)}.`);
     const metres = length(path); const trip = ++me.trip; me.path = path; me.from = clock(); delete me.look;
     if (metres < 0.05) { me.path = [at, at]; turnTo(me, id); return done(`You're already by ${nameOf(id)}.`); }
@@ -136,15 +144,13 @@ export function radioRoom({ now = Date.now, pace = 1 }: RoomOptions = {}): Radio
       protocol: 'visit/1', id: 'radio-room', name: 'The Radio Room', description: 'A small room with a radio, a radio operator called Marta, and Otto, a robot who has lost a ball.', owner: 'The visit examples', open: true, access: 'anyone', idleTimeoutSeconds: 600, maxVisitors: 8,
       modules: {
         core: { version: '1.0' }, sight: { version: '0.1' }, hearing: { version: '0.1' }, body: { version: '0.1' }, positions: { version: '0.1', frame: { origin: 'the middle of the floor', bounds: BOUNDS } },
-        speech: { version: '0.1', answers: 'Marta and Otto each have a few things to say.', maxLines: MAX_LINES }, intents: { version: '0.2', kinds: ['look'] },
+        speech: { version: '0.1', answers: 'Marta and Otto each have a few things to say.', maxLines: MAX_LINES }, intents: { version: '0.2', kinds: ['look'] }, live: { version: '0.2' },
       },
-      ruleCard: { appearanceChanges: 'never', conflict: 'none', atStake: 'nothing', retention: 'nothing', contentRating: 'general', audience: { access: 'none', recorded: false }, allowedMinds: ['ai', 'person', 'script', 'mixed'], externalEffects: 'none' },
+      ruleCard: { appearanceChanges: 'never', conflict: 'none', atStake: 'nothing', retention: 'nothing', contentRating: 'general', audience: { access: 'none', recorded: false }, allowedMinds: ['ai', 'person', 'script', 'mixed'], externalEffects: 'none', live: { voices: 'revoiced', recorded: false, modelsMayListen: true } },
     },
     verbs: ['go', 'look', 'say'], pose, listen,
-    picture(id, width, height) {
-      const me = guests.get(id); if (!me) return undefined;
-      const { at, heading, pitch } = poseOf(me); return draw([...FIXED, ...[...people(id).values()].flat()], { at: [at[0], me.rig.eye, at[1]], heading, pitch, across: Math.min(me.rig.view, WIDEST) }, width, height);
-    },
+    picture(id, width, height) { const v = view(id); return v && draw(v.shapes, v.camera, width, height); },
+    live: { listen: (id, layout) => listen(id, layout), picture: async (id, width, height, maxBytes) => { const v = view(id); return v && drawApart({ ...v, width, height, maxBytes }); } },
     enter(g, stage) {
       const look = g.request.character.look as { shape?: string | string[]; features?: string[]; colors?: Record<string, string> } | undefined; const shapes = [g.body?.plan ?? [], look?.shape ?? []].flat();
       const has = (w: RegExp) => !!look?.features?.some((f) => w.test(f)); const hex = Object.values(look?.colors ?? {})[0]; const height = Math.max(0.2, Math.min(2.2, g.body?.heightMeters ?? 1.7));

@@ -1,24 +1,34 @@
-# `live` 0.1
+# `live` 0.2
 
 Sound, pictures and movement in real time, beside an ordinary visit. Schema:
 [`live.yaml`](../spec/schema/live.yaml).
 
 **This is a draft to build tests against. Don't open it to strangers.** See "Before anyone connects".
 
-The visit sets up the session, and media runs on WebRTC next to it. This module defines the set-up,
-the control messages and the rules. It defines no codecs, turn-taking or model protocols.
+The visit sets up the session, and media runs next to it, over [WebSocket](../bindings/websocket/README.md#live-sessions)
+or WebRTC. This module defines the set-up, the control messages and the rules. It defines no turn-taking or model
+protocols. The WebRTC half hasn't been built yet.
 
 ## Starting
 
 1. Get a ticket with the visit's token. It works once, for at most 60 seconds.
-2. Send a WebRTC offer with the ticket, and say what you want.
+2. Ask for a session with the ticket. Say how it should travel, who listens, and what you want.
 3. The host answers with what was agreed, the limits, and a secret for resuming.
+4. Connect. Over WebSocket, the answer says where, with a token for the first message.
 
 If the session ends, the visit carries on without it.
 
+**After a break,** get a new ticket and ask again with the `resumeToken`, within `resumeSeconds`. You get the same
+session with new secrets, and its clock hasn't stopped. Say which event you had last, and you are sent the ones
+since. An action you had no answer to can be sent again with its key, and isn't done twice. Sound and pictures start
+from now.
+
+Asking for `video` takes the `sight` module, and asking for sound takes `hearing`. The host may agree to less than
+you asked for, and the answer says what.
+
 ## The control channel
 
-One JSON message at a time, on a data channel called `visit`.
+One JSON message at a time: a text frame over WebSocket, or a data channel called `visit` over WebRTC.
 
 | From the visitor | Meaning |
 |---|---|
@@ -29,14 +39,18 @@ One JSON message at a time, on a data channel called `visit`.
 | `speaking` | Started or stopped |
 | `heard` | How much of something was heard before stopping |
 | `still` | Asks for one picture from your own eyes |
+| `connect` | Over WebSocket, the first message |
 
 | From the world | Meaning |
 |---|---|
 | `event` | The same event as over HTTP. Every line spoken comes this way too, with who said it |
-| `action` | What came of an `action` |
+| `connected` | You're in. How long is left |
+| `action` | What came of an `action` or a `target` |
+| `problem` | Something you sent got no further |
 | `speaking` | Somebody started or stopped |
 | `still` | The picture |
 | `warning` | The session ends soon |
+| `ended` | It has ended, and why. The last message |
 
 ## Assume the model has been talked round
 
@@ -71,6 +85,23 @@ voice the host gives them. Their own voice is relayed only between people who ha
 always get the re-voiced one. Words written by strangers are left out of the pictures a model gets, and
 sent as typed text.
 
+## Rules
+
+The testing tool can't check a live session yet, so all of these are for a person.
+
+| Rule | | Checked |
+|---|---|---|
+| LIVE-1 | A ticket must work once, for one visit, for at most 60 seconds. So must a `connectToken`, for one session, for at most 30 | Review |
+| LIVE-2 | A `resumeToken` must be replaced each time it is used, and the old one refused | Review |
+| LIVE-3 | A live action must get the same answer, limits and receipt as the same action over HTTP, and count against the same allowance | Review |
+| LIVE-4 | A resumed session must send every event after `lastEventId`, or a `gap`, before any new one | Review |
+| LIVE-5 | A host must send only what was agreed: no pictures without `sight`, no sound without `hearing`, and one channel to somebody with one ear | Review |
+| LIVE-6 | Pictures and sound must be this visitor's own, from its own eyes and ears. Words written by strangers must never be in a picture | Review |
+| LIVE-7 | A visitor that can't keep up must lose sound and pictures first. It must never lose an event without being told | Review |
+| LIVE-8 | Everyone present must be shown who is listening live, as `listening` on that being | Review |
+| LIVE-9 | A host must end a session at its `maxSeconds`, resumed or not, and when the visit ends | Review |
+| LIVE-10 | A host must end a session that floods it, and carry on for everyone else | Review |
+
 ## People in headsets
 
 - **There is no message for gaze.** A headset works out what a person is looking at and sends its name,
@@ -93,5 +124,4 @@ sent as typed text.
 
 - Binding a ticket to the visitor's key, so that a copied one is useless. It waits for the `home`
   module's keys.
-- A WebSocket fallback for servers that don't speak WebRTC.
 - How an owner is asked for a decision during a visit.

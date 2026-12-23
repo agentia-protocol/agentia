@@ -14,7 +14,7 @@ it belongs to that world.
 | 1 | First visits | ✅ Done 2026-12-21: `1.0.0-draft.3` |
 | 2 | A world we didn't build | ✅ Closed 2026-12-22, as `1.0.0-draft.4` and `draft.7`. People we don't work with have visited the apartment over v1. An outside *world* on v1 is still to come, and is checked at 6 |
 | 3 | AI visitors | 🟡 Built, as `1.0.0-draft.5` and `draft.6`. No real model has visited yet |
-| 4 | Live | 🟡 Step 1 of 7 built 2026-12-22, as `1.0.0-draft.8`: the room, pictures from a visitor's own eyes, and positions. Step 2, sound, is built and waits for somebody to listen |
+| 4 | Live | 🟡 Steps 1 to 3 of 7 built 2026-12-22, as `1.0.0-draft.9`: the room, positions, sound, and live sessions over WebSocket. Somebody still has to listen to the sound. Next is the hostile script |
 | 5 | Carrying things between worlds | ⬜ |
 | 6 | Public 1.0 | ⬜ |
 
@@ -113,7 +113,7 @@ apartment, through the official MCP client. No AI app and no model has.
 
 ## 4. Live
 
-A small 3D room, over WebRTC. The security stages are in [`modules/live.md`](modules/live.md), and the steps in
+A small 3D room, over WebSocket and then WebRTC. The security stages are in [`modules/live.md`](modules/live.md), and the steps in
 [the plan](plans/live.md).
 
 - The body in use: eye height, ears, hands and a picture from your own eyes.

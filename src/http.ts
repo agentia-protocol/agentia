@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { CallError, newRequestId, problem, type Host } from './host.ts';
 import { SCOPES, type Authorizer } from './oauth.ts';
 import { faults, operations } from './schemas.ts';
+import { pack, type Channel, type LiveSessions } from './live.ts';
 import type { Call, Reply } from './types.ts';
 
 const routes = operations.filter((o) => !o.path.startsWith('/.well-known')).map((o) => ({ ...o, match: new RegExp(`^${o.path.replace(/\{(\w+)\}/g, '(?<$1>[A-Za-z0-9._~-]{1,128})')}$`) }));
@@ -12,11 +13,13 @@ const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Header
 const OPEN = new Set(['getHost', 'listWorlds', 'getWorld']);
 const METADATA = '/.well-known/oauth-protected-resource';
 
-interface Socket { follows: Map<string, () => void>; from: string; base: string }
+/** A socket for calls, or for one live session. */
+type Socket = { kind: 'calls'; follows: Map<string, () => void>; from: string; base: string } | { kind: 'live'; late?: Timer; session?: ReturnType<LiveSessions['connect']> };
+type Calls = Extract<Socket, { kind: 'calls' }>;
 export interface Served { url: string; port: number; stop(): Promise<void> }
 
 /** What the bindings need. `Host` is one. */
-export type Hosting = Pick<Host, 'call' | 'follow' | 'tick' | 'service'>;
+export type Hosting = Pick<Host, 'call' | 'follow' | 'tick' | 'service' | 'live'>;
 export interface ServeOptions {
   port?: number; hostname?: string; tickMs?: number;
   /** To serve HTTPS itself. Otherwise something in front has to (SECURE-1). */
@@ -44,8 +47,12 @@ export function serve(host: Hosting, o: ServeOptions = {}): Served {
       if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...CORS, 'Access-Control-Allow-Methods': 'GET, POST, DELETE', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, Idempotency-Key, If-None-Match, Last-Event-ID, traceparent', 'Access-Control-Max-Age': '86400' } });
       if (url.pathname === '/v1/connect') {
         const offered = (req.headers.get('sec-websocket-protocol') ?? '').split(',').map((s) => s.trim());
-        if (offered.includes('visit.1') && srv.upgrade(req, { data: { follows: new Map(), from, base: `${site.root(req)}/v1` }, headers: { 'Sec-WebSocket-Protocol': 'visit.1' } })) return undefined;
+        if (offered.includes('visit.1') && srv.upgrade(req, { data: { kind: 'calls', follows: new Map(), from, base: `${site.root(req)}/v1` }, headers: { 'Sec-WebSocket-Protocol': 'visit.1' } })) return undefined;
         return respond(site, problem(new CallError('invalid_request', 'This is a WebSocket address, for the subprotocol visit.1.'), newRequestId()), req);
+      }
+      if (url.pathname === '/v1/live' && host.live) {
+        if ((req.headers.get('sec-websocket-protocol') ?? '').split(',').some((s) => s.trim() === 'visit.live.1') && srv.upgrade(req, { data: { kind: 'live' }, headers: { 'Sec-WebSocket-Protocol': 'visit.live.1' } })) return undefined;
+        return respond(site, problem(new CallError('invalid_request', 'This is a WebSocket address, for the subprotocol visit.live.1.'), newRequestId()), req);
       }
       // somebody who sends half a call and waits doesn't get to hold the line
       const stream = req.headers.get('accept')?.includes('text/event-stream');
@@ -54,8 +61,10 @@ export function serve(host: Hosting, o: ServeOptions = {}): Served {
     },
     websocket: {
       maxPayloadLength: maxBytes, backpressureLimit: 1_048_576, closeOnBackpressureLimit: true, idleTimeout: 120, sendPings: true,
-      message: (ws, data) => { void hear(site, ws, data); },
-      close: (ws) => { for (const stop of ws.data.follows.values()) stop(); },
+      // nothing is known about a live socket until it says who it is, and it has 10 seconds for that
+      open: (ws) => { const d = ws.data; if (d.kind === 'live') d.late = setTimeout(() => ws.close(1008, 'no connect message'), 10_000); },
+      message: (ws, data) => { if (ws.data.kind === 'calls') void hear(site, ws as ServerWebSocket<Calls>, data); else live(site, ws, ws.data, data); },
+      close: (ws) => { const d = ws.data; if (d.kind === 'calls') for (const stop of d.follows.values()) stop(); else { clearTimeout(d.late); d.session?.lost(); } },
     },
   });
   const url = o.publicUrl ?? `${o.tls ? 'https' : 'http'}://${server.hostname}:${server.port}`; const oauth = o.oauth?.(`${url}/v1`);
@@ -65,8 +74,8 @@ export function serve(host: Hosting, o: ServeOptions = {}): Served {
     root: (req) => (o.publicUrl || oauth ? url : new URL(req.url).origin), ...(o.retiring ? { retiresAt: o.retiring.retiresAt.toISOString() } : {}),
     always: { ...CORS, ...(o.retiring ? { Deprecation: `@${Math.floor(o.retiring.deprecatedAt.getTime() / 1000)}`, Sunset: o.retiring.retiresAt.toUTCString(), Link: `<${o.retiring.moreUrl}>; rel="deprecation"; type="text/html"` } : {}) },
   };
-  const timer = setInterval(() => host.tick(), o.tickMs ?? 250);
-  return { url, port: server.port!, stop: async () => { clearInterval(timer); await server.stop(true); } };
+  const timer = setInterval(() => host.tick(), o.tickMs ?? 250); const quick = host.live && setInterval(() => host.live!.tick(), 20);
+  return { url, port: server.port!, stop: async () => { clearInterval(timer); clearInterval(quick); await server.stop(true); } };
 }
 
 /** Finds out who an access token speaks for. One that is no good stays an unknown credential. */
@@ -149,7 +158,7 @@ function stream(site: Site, call: Call, req: Request, requestId: string): Respon
 }
 
 // --- WebSocket
-async function hear(site: Site, ws: ServerWebSocket<Socket>, data: string | Buffer) {
+async function hear(site: Site, ws: ServerWebSocket<Calls>, data: string | Buffer) {
   const requestId = newRequestId(); let m: any;
   const reply = (id: string, { body, status, location, retryAfterSeconds, requestId: r }: Reply) => ws.send(JSON.stringify({ type: 'reply', id, status, requestId: r, ...(location ? { location } : {}), ...(retryAfterSeconds === undefined ? {} : { retryAfterSeconds }), ...(body === undefined ? {} : { body }) }));
   try { m = JSON.parse(String(data)); } catch { m = undefined; }
@@ -157,8 +166,8 @@ async function hear(site: Site, ws: ServerWebSocket<Socket>, data: string | Buff
   if (wrong.length) return void reply(typeof m?.id === 'string' && m.id ? m.id.slice(0, 64) : 'unknown', problem(new CallError('invalid_request', undefined, { errors: wrong }), requestId));
   if (m.type === 'unfollow') { ws.data.follows.get(m.callId)?.(); ws.data.follows.delete(m.callId); return; }
   // only what the schema names, so that nobody can say who they are
-  const { world, visit, action, invitation } = m.path ?? {}; const { cursor, limit, status, visitId, invitationId } = m.query ?? {}; const { operation, credential, idempotencyKey, traceparent, body } = m;
-  let call = Object.fromEntries(Object.entries({ operation, world, visit, action, invitation, cursor, limit, status, visitId, invitationId, credential, idempotencyKey, traceparent, body, from: ws.data.from, base: ws.data.base }).filter(([, v]) => v !== undefined)) as unknown as Call;
+  const { world, visit, action, invitation, session } = m.path ?? {}; const { cursor, limit, status, visitId, invitationId } = m.query ?? {}; const { operation, credential, idempotencyKey, traceparent, body } = m;
+  let call = Object.fromEntries(Object.entries({ operation, world, visit, action, invitation, session, cursor, limit, status, visitId, invitationId, credential, idempotencyKey, traceparent, body, from: ws.data.from, base: ws.data.base }).filter(([, v]) => v !== undefined)) as unknown as Call;
   // an ordinary call is answered at once, so that calls sent together are done in order
   if (site.oauth && credential?.split('.').length === 3) try { call = await identify(site, call); } catch (e) { return void reply(m.id, problem(e instanceof CallError ? e : new CallError('host_failed'), requestId)); }
   if (m.follow && operation === 'listEvents') {
@@ -173,4 +182,11 @@ async function hear(site: Site, ws: ServerWebSocket<Socket>, data: string | Buff
   }
   const r = site.host.call(call, requestId);
   reply(m.id, r.location ? { ...r, location: `/v1${r.location}` } : r);
+}
+function live(site: Site, ws: ServerWebSocket<Socket>, d: Extract<Socket, { kind: 'live' }>, data: string | Buffer) {
+  if (d.session) return d.session.receive(data);
+  clearTimeout(d.late); if (ws.readyState !== WebSocket.OPEN) return;
+  const channel: Channel = { send: (m) => { ws.sendText(JSON.stringify(m)); }, media: (kind, at, bytes) => { ws.sendBinary(pack(kind, at, bytes)); }, waiting: () => ws.getBufferedAmount(), close: () => ws.close(1000) };
+  d.session = site.host.live!.connect(channel, data);
+  if (!d.session) ws.close(1008, 'that token is not one of ours, or was used');
 }

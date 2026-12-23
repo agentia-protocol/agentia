@@ -2,20 +2,19 @@
  * What reaches somebody's ears. A voice gets to the nearer ear sooner and louder, and the head shades the other one. It is
  * worked out from where the ears are, so a raccoon's come out closer together than a person's. Nothing here knows the room.
  */
+import { BLOCK, RATE, type Layout } from '../../src/live.ts';
 import type { Body, Point } from '../../src/types.ts';
 import { add, dot, long, minus, unit } from './shapes.ts';
 import { ahead, right } from './room.ts';
 
-export const RATE = 48_000;
-/** Samples in a block: 10 ms. */
-export const BLOCK = 480;
+export { BLOCK, RATE };
 const SPEED = 343;
 
 /** One channel, 48,000 samples a second. */
 export type Clip = Float32Array;
 export interface Source { /** The same from block to block. */ id: string; at: Point; clip: Clip; /** When it began, in seconds. */ began: number; loops?: boolean; level?: number }
 export interface Listener { at: Point; heading: number }
-export type Layout = 'mono' | 'binaural';
+export type { Layout };
 /** From the floor under the body, when it faces +Z. */
 export interface Ears { left: Point; right: Point }
 

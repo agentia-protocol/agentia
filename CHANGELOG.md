@@ -1,9 +1,22 @@
 # Changelog
 
-## Unreleased
+## 1.0.0-draft.9 (2026-12-22)
 
-The second step of [Live](plans/live.md): sound. The spec doesn't change, and nothing is sent to visitors yet.
+The second and third steps of [Live](plans/live.md): sound, and live sessions over WebSocket. **This breaks `live`**, which
+our host never served before. Nothing else changes for anyone on draft 8.
 
+- **[`live` 0.2](modules/live.md) works over [WebSocket](bindings/websocket/README.md#live-sessions).** A request says its
+  `transport`, and only WebRTC needs an `sdpOffer`. The answer says where to connect, with a `connectToken` that works once.
+  Sound and pictures come in binary frames that say when they are from.
+- **A session outlives its connection.** A visitor that is cut off resumes it, is sent the events it missed, and can send an
+  unanswered action again without doing it twice.
+- New messages: `connect`, `connected`, `problem` and `ended`. Ten rules, LIVE-1 to LIVE-10, which a person checks for now.
+- **The example host serves it** ([`src/live.ts`](src/live.ts)), and the Radio Room offers it, drawing on a thread of its own.
+  `bun run room:visit` sends a scripted visitor round, which is cut off half way and picks up again.
+- Not built yet: WebRTC, visitors' own words said aloud, and `excludeFromModels`, which this host refuses, so that nobody
+  thinks they are left out when they aren't.
+- **Fixed in the Radio Room:** visitors stood inside residents and each other when they went to the same thing. Somebody
+  whose shoulder was in the picture could be said to be out of view.
 - **Sound in [the Radio Room](examples/live-room/world.ts):** a mix for each visitor, from where its ears are. Two ears
   get left and right, and one ear, or an AI, gets one channel that doesn't tell where a voice comes from. The residents'
   lines are [recorded](examples/live-room/voices/README.md).

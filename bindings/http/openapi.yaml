@@ -1,7 +1,7 @@
 openapi: 3.2.0
 info:
   title: visit
-  version: 1.0.0-draft.8
+  version: 1.0.0-draft.9
   summary: An open protocol for visiting any kind of world.
   description: |
     The HTTP binding, and the one that defines the protocol. The messages are in `spec/schema`, what
@@ -602,7 +602,7 @@ paths:
       summary: "Get a ticket for one live session"
       description: |
         For handing to a headset, a browser or a runner, so that the visit's own token stays where it is. It
-        works once, for this visit, for at most 60 seconds.
+        works once, for this visit, for at most 60 seconds. Getting another cancels the one before.
       x-level: basic
       security: [{ visit: [] }]
       responses:
@@ -632,8 +632,11 @@ paths:
       operationId: createLiveSession
       summary: "Start or resume a live session"
       description: |
-        WebRTC, with the offer in the request and the answer in the response. The host only answers
-        connection checks. It never contacts an address in the offer.
+        Over WebSocket, the answer says where to connect and gives a token for the first message. See
+        `bindings/websocket`. Over WebRTC, the offer is in the request and the answer in the response. The host
+        only answers connection checks, and never contacts an address in the offer.
+
+        A visit has one live session at a time. Starting another without `resumeToken` ends the one before.
       x-level: basic
       security: [{ ticket: [] }]
       requestBody:

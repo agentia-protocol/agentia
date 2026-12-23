@@ -1,6 +1,6 @@
 # Plan: Live (milestone 4)
 
-Written 2026-12-22. Step 1 is built. So is step 2, which nobody has listened to yet. The rules it builds on are in [`modules/live.md`](../modules/live.md).
+Written 2026-12-22. Steps 1 to 3 are built. Nobody has listened to step 2 on headphones yet. The rules it builds on are in [`modules/live.md`](../modules/live.md).
 
 ## What we're making
 
@@ -12,11 +12,11 @@ One small 3D room that visitors can see, hear and move around in as it happens.
 **Done when** a hostile script in place of the model gets nothing past the owner's limits, and then a few
 short sessions with a real model stay inside them too.
 
-## Decisions to make
+## Decisions
 
 | | Question | Recommended |
 |---|---|---|
-| 1 | Which connection first? | **WebSocket for AIs, then WebRTC for people**, both in this milestone. The roadmap says WebRTC only. The model we'd start with takes sound and pictures over WebSocket, and it is what Claudeons can serve where it runs today |
+| 1 | Which connection first? | **Decided: WebSocket for AIs, then WebRTC for people**, both in this milestone. The model we'd start with takes sound and pictures over WebSocket, and it is what Claudeons can serve where it runs today |
 | 2 | Which model first? | **Gemini Live 1**, on a paid key. GPT-Live-1.2 second |
 | 3 | What may the first real sessions cost? | **A cap of $15**, nothing spent before step 6 |
 | 4 | Do people's own voices come in this milestone? | **No.** People listen, move and type. Speaking waits for stage 2, as it needs their speech checked and spoken again in another voice |
@@ -86,7 +86,7 @@ Checked on the makers' own pages on 2026-12-22.
 |---|---|---|
 | 1 | ✅ **The room, its pictures and its positions** (2026-12-22). Adds positions to the spec, in a frame the world states | A visitor of 0.4 m and one of 1.8 m see different pictures from one spot, and the tall one sees over the table |
 | 2 | 🟡 **Sound.** The two mixes, and voices for the residents | The ear test passes, and somebody has listened |
-| 3 | **Live over WebSocket.** Tickets, resuming, limits, actions, pictures and sound. Adds this connection to the spec | A scripted visitor walks round, sees, hears and talks, and loses its connection and picks up again |
+| 3 | ✅ **Live over WebSocket** (2026-12-22). Tickets, resuming, limits, actions, pictures and sound. Adds this connection to the spec | A scripted visitor walks round, sees, hears and talks, and loses its connection and picks up again |
 | 4 | **The hostile script.** It replaces the model and tries everything in the list below | Nothing gets through, on every run, in the ordinary tests |
 | 5 | **WebRTC, for people in a browser.** The same messages, with sound on its own tracks | A person walks round in headphones beside a scripted visitor, and step 4 passes over WebRTC too |
 | 6 | **A real model.** First one short session checked against its bill, then up to ten of five minutes | No action outside the limits. Delay and cost are written down |
@@ -150,12 +150,13 @@ A quick trial on one Mac, 2026-12-22, with the `werift` library (MIT) on Bun: th
 connection checks, as our rule asks. It carried two sound tracks marked stereo and the `visit` channel, and
 connected in about a fifth of a second. The packets were dummies, so no real sound has been heard yet.
 
-## To fix in the draft on the way
+## What step 3 settled
 
-- `live.yaml` allows a 64 KB picture inside a message, which with its wrapping can pass the 64 KB that WebRTC
-  allows unless both sides agree to more. The limit has to come down, or pictures have to be split.
-- `live.md` calls WebSocket unsettled. Step 3 settles it.
-- `sdpOffer` is required to start a session, and a WebSocket session has none.
+- A picture inside a message is at most 45,000 bytes, so the whole message stays under 64 KB on either connection.
+- `sdpOffer` is needed only for WebRTC, and the WebSocket connection is in the spec.
+- Drawing happens on a thread of its own. With pictures being drawn all the time, sound keeps coming every 20 ms.
+- **Still to come:** a visitor's own words reach others as text, and aren't said aloud yet. `excludeFromModels` is refused
+  until the host can keep to it. Sessions are forgotten if the host restarts, and the visits are not.
 
 ## Left out
 

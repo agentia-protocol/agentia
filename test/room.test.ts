@@ -85,6 +85,10 @@ describe('walking', () => {
     pass(8); const e = v.events().find((x) => x.type === 'action_updated'); expect([e?.actionId, e?.actionStatus]).toEqual([a.id, 'done']); const s = v.scene(); const radio = s.things!.find((t) => t.id === 'radio')!; expect(radio.perception).toMatchObject({ distance: 'close', visibility: 'in_view', direction: 'ahead' }); expect(Math.abs(turned(headingTo(v.at().at, [3.1, 2.7]) - s.self!.placement!.headingDegrees!))).toBeLessThan(5);
   });
   test('changing your mind on the way ends the first walk', () => { const { come, pass } = open(); const v = come(); const a = v.act({ verb: 'go', target: 'radio' }); pass(1); const b = v.act({ verb: 'go', target: 'chair' }); pass(12); const ends = Object.fromEntries(v.events().filter((e) => e.type === 'action_updated').map((e) => [e.actionId, e.actionStatus])); expect(ends).toEqual({ [a.id]: 'refused', [b.id]: 'done' }); });
+  test('nobody goes and stands where somebody else does', () => {
+    for (const t of THINGS) { const { come, pass } = open(); const all = ['Ann', 'Bo', 'Cy'].map((name) => come({ name })); for (const v of all) { v.act({ verb: 'go', target: t.id }); pass(0.25); } pass(9); const at = all.map((v) => v.at().at); const near = (a: Spot, b: Spot) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+      at.forEach((a, i) => { expect([t.id, near(a, [placed(t.id).position[0], placed(t.id).position[2]]) < 2.2]).toEqual([t.id, true]); for (const b of at.slice(i + 1)) expect([t.id, near(a, b) > 0.45]).toEqual([t.id, true]); for (const r of RESIDENTS) for (const s of r.stops) expect([t.id, r.id, near(a, s.at) > 0.45]).toEqual([t.id, r.id, true]); }); }
+  });
   test('walking up to somebody stops short of them', () => { const { come, pass } = open(); const v = come(); expect(v.act({ verb: 'go', target: 'marta' }).status).toBe('pending'); pass(6); const m = resident(RESIDENTS[0]!, 6).at; const { at } = v.at(); expect(Math.hypot(at[0] - m[0], at[1] - m[1])).toBeGreaterThan(0.7); });
 });
 

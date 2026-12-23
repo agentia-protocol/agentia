@@ -8,7 +8,7 @@ binding then says how it does it.
 | 1 | **Ask and answer.** Every call gets one reply, and is safe to send again | Yes | Yes | During a live session |
 | 2 | **Events, in order.** None lost without the visitor being told | Yes | Yes | During a live session |
 | 3 | **Newest wins.** Movement, where a late update is thrown away | No | No | Yes |
-| 4 | **Media.** Sound and pictures | No | No | Yes |
+| 4 | **Media.** Sound and pictures | No | During a live session | Yes |
 
 - **Every host offers [HTTP](http/README.md)**, so any visitor can enter any world.
 - **[MCP](mcp/README.md) is not one of these.** It is how an AI app uses a program that visits over HTTP for it.

@@ -33,3 +33,11 @@
   shape: positions#Frame
   value: { bounds: { min: [-4, 0, -3], max: [4, 2.7, 3] } }
   fails: required
+- name: A WebRTC session without an offer
+  shape: live#LiveSessionRequest
+  value: { transport: webrtc, listening: { listener: person } }
+  fails: required
+- name: A WebSocket session that doesn't say where to connect
+  shape: live#LiveSession
+  value: { id: live_1, transport: websocket, controls: [], limits: { maxSeconds: 900, warningSeconds: 30, resumeSeconds: 30 }, resumeToken: Hf3uL9aTqX6dNs1GyB0wZr5e, createdAt: '2026-12-22T02:40:11Z' }
+  fails: required

@@ -39,7 +39,7 @@ export interface MenuItem { number: number; text: string; action?: VerbAction; h
 /** How far an action goes: a word from vocab/effects.yaml. */
 export type Effect = 'external_effects' | 'irreversible' | 'stakes';
 export interface Verb { verb: string; description?: string; argumentsSchema?: Record<string, unknown>; hints?: Hints; undo?: string; stakes?: string }
-export interface Being { id: string; name: string; role: 'resident' | 'visitor'; kind?: Words; owner?: string; description?: string; location?: string; activity: string; perception?: Perception; placement?: Placement; verbs?: Verb[] }
+export interface Being { id: string; name: string; role: 'resident' | 'visitor'; kind?: Words; owner?: string; description?: string; location?: string; activity: string; perception?: Perception; placement?: Placement; /** How they are listening live, if they are. */ listening?: { listener: 'person' | 'model'; provider?: string }; verbs?: Verb[] }
 export interface Thing { id: string; name: string; kind?: Words; description: string; location?: string; perception?: Perception; placement?: Placement; verbs?: Verb[] }
 export interface Scene {
   lastEventId: string; createdAt: string; summary: string; missed?: string; menu: { id: string; items: MenuItem[]; emptyReason?: string };
@@ -59,10 +59,12 @@ export interface Problem { type: string; title: string; status: number; code: st
 
 /** One call, whichever connection it came by. */
 export interface Call {
-  operation: string; world?: string; visit?: string; action?: string; invitation?: string; credential?: string; idempotencyKey?: string;
+  operation: string; world?: string; visit?: string; action?: string; invitation?: string; session?: string; credential?: string; idempotencyKey?: string;
   cursor?: string; limit?: number; status?: string; visitId?: string; invitationId?: string; traceparent?: string; body?: unknown;
   /** Set by the connection, never by the caller: who an access token speaks for, and the address the call came from. */
   principal?: Principal; from?: string;
+  /** Set by a live session, never by the caller: the visit it belongs to. */
+  live?: string;
   /** Set by the connection: the address of the API this came to, without a slash at the end. */
   base?: string;
 }
