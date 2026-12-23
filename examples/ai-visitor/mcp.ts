@@ -1,13 +1,14 @@
 /**
  * Lets an AI app visit a world: an MCP server on standard input and output.
  *
- *   bun run mcp <address, invitation link or visitor file> [--record <file>] [--keys <file>] [--seal <file>]
+ *   bun run mcp <address, invitation link or visitor file> [--record <file>] [--keys <file>] [--seal <file>] [--local]
  *
  * With an address alone, the visitor has the strictest limits. A visitor file (see visitor.yaml) says who they are
  * and what they may do. An invitation is a link, or a key. It can also come from the environment: VISIT_INVITATION. So
  * does what to answer at its door, as JSON by the name of each field: VISIT_DOOR_ANSWERS. With --keys, a door that has opened
  * once is remembered in that file, which is a secret. With --seal, worlds that take seals know the visitor as the one who came
  * before (modules/seal.md). The file is made if it isn't there. Whoever has it is this visitor, so keep it, and keep a copy.
+ * If it may `wander`, it goes only to public addresses that way. With --local, also to ones on this machine, to try things out.
  */
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
@@ -21,9 +22,9 @@ import { newSeal } from 'visit/seal';
 const stop = (why: string): never => { console.error(why); process.exit(2); };
 let runner!: Runner;
 try {
-  const { values: { record, keys, seal }, positionals: [from] } = parseArgs({ args: process.argv.slice(2), allowPositionals: true, options: { record: { type: 'string' }, keys: { type: 'string' }, seal: { type: 'string' } } });
+  const { values: { record, keys, seal, local }, positionals: [from] } = parseArgs({ args: process.argv.slice(2), allowPositionals: true, options: { local: { type: 'boolean' }, record: { type: 'string' }, keys: { type: 'string' }, seal: { type: 'string' } } });
   const { VISIT_INVITATION: invitation } = process.env;
-  if (!from && !invitation) stop('usage: bun run mcp <address, invitation link or visitor file> [--record <file>] [--keys <file>] [--seal <file>]');
+  if (!from && !invitation) stop('usage: bun run mcp <address, invitation link or visitor file> [--record <file>] [--keys <file>] [--seal <file>] [--local]');
   const said = !from ? {} : /^https?:/.test(from) ? { address: from } : parse(readFileSync(from, 'utf8'));
   if (said?.invitation || (!/^https?:/.test(from ?? '') && String(said?.address).includes('#'))) stop('An invitation is a key. Take it out of the file, and put it in VISIT_INVITATION');
   if (said?.door?.answers) stop('What opens a door is a secret. Take it out of the file, and put it in VISIT_DOOR_ANSWERS');
@@ -34,6 +35,7 @@ try {
   if (record) appendFileSync(record, '', { mode: 0o600 });
   runner = new Runner(checkVisitor({ ...said, ...(invitation ? { invitation } : {}), ...(answers ? { door: { ...said.door, answers } } : {}) }), {
     ...(record ? { record: (e) => appendFileSync(record, `${JSON.stringify(e)}\n`) } : {}),
+    ...(local ? { reach: { allowLocal: true } } : {}),
     ...(seal ? { seal: readFileSync(seal, 'utf8') } : {}),
     ...(keys ? { keys: { load: () => (existsSync(keys) ? JSON.parse(readFileSync(keys, 'utf8')) : {}), save: (all) => writeFileSync(keys, JSON.stringify(all), { mode: 0o600 }) } } : {}),
   });

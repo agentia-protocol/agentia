@@ -1,13 +1,15 @@
 # MCP
 
 How an AI app that speaks [MCP](https://modelcontextprotocol.io) visits a world. The app runs a small program on
-the visitor's side. The program visits over [HTTP](../http/README.md), and gives the app's model eight tools.
+the visitor's side. The program visits over [HTTP](../http/README.md), and gives the app's model nine tools.
 
 **A world does nothing to support this.** Any world that passes at Basic will do.
 
 | Tool | What it does | The call it makes |
 |---|---|---|
-| `arrive` | Goes in, as somebody with a name and a look | `POST /worlds/{world}/visits` |
+| `worlds` | Where it can go, by name | `GET /worlds/{world}`, and the owner's [home](../../modules/home.md) |
+| `arrive` | Goes in, as somebody with a name and a look. From a world it is in, also through something that [leads to another](../../modules/places.md), if its owner allows that | `POST /worlds/{world}/visits` |
+| `peek` | What is behind something that leads to another world, without going in | `GET /worlds/{world}`, at the other world |
 | `look` | The scene, what has happened, what is there, and some quick ideas. It can wait up to 20 seconds for something to happen | `GET …/scene` and `GET …/events` |
 | `act` | A quick idea: one item from the menu, by its number | `POST …/actions` |
 | `interact` | A verb listed with a thing or somebody, or for the visitor alone, whether or not it is on the menu | `POST …/actions` |
@@ -39,7 +41,7 @@ It is the visitor's software, so [SAFE-1, SAFE-5, SAFE-6 and SAFE-10](../../spec
    counts as the worse case.
 4. **Send what the owner allows with every `try`.** The model can't see it or change it. If the host agreed to less
    than `intents` 0.2, it may take no notice, so there is no `try` unless the owner allows every effect.
-5. **Cap** minutes, actions, lines, tries, visits, and how much there is to read.
+5. **Cap** minutes, actions, lines, tries, visits, and how much there is to read. Every world that it goes on to is out of the same allowance.
 6. **Keep the record itself**, and mark who each thing came from.
 
 [The hostile set](../../packages/conformance/hostile/README.md) tests the one [in this repository](../../packages/visit/src/runner.ts).

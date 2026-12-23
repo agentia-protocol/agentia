@@ -46,7 +46,7 @@ export interface MenuItem { number: number; text: string; action?: VerbAction; h
 export type Effect = 'external_effects' | 'irreversible' | 'stakes';
 export interface Verb { verb: string; description?: string; argumentsSchema?: Record<string, unknown>; hints?: Hints; undo?: string; stakes?: string }
 export interface Being { id: string; name: string; role: 'resident' | 'visitor'; kind?: Words; owner?: string; /** The host fills it in. */ ownerVerified?: boolean; description?: string; location?: string; activity: string; perception?: Perception; placement?: Placement; /** How they are listening live, if they are. */ listening?: { listener: 'person' | 'model'; provider?: string }; verbs?: Verb[] }
-export interface Thing { id: string; name: string; kind?: Words; description: string; location?: string; perception?: Perception; placement?: Placement; verbs?: Verb[] }
+export interface Thing { id: string; name: string; kind?: Words; description: string; location?: string; perception?: Perception; placement?: Placement; /** The `places` module: the world it is a way to. */ leadsTo?: { url: string }; verbs?: Verb[] }
 export interface Scene {
   lastEventId: string; createdAt: string; summary: string; missed?: string; menu: { id: string; items: MenuItem[]; emptyReason?: string };
   self?: { location?: string; activity?: string; facing?: string; placement?: Placement; standingActionId?: string; verbs?: Verb[] }; beings?: Being[]; things?: Thing[]; unchanged?: string[];

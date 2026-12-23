@@ -396,6 +396,7 @@ $defs:
       location: { type: string, maxLength: 120 }
       perception: { $ref: './senses.yaml#/$defs/Perception' }
       placement: { $ref: './positions.yaml#/$defs/Placement' }
+      leadsTo: { $ref: './places.yaml#/$defs/LeadsTo' }
       verbs:
         type: array
         description: What can be done with it.

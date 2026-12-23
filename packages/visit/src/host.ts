@@ -126,9 +126,10 @@ const words = (w: Words) => (Array.isArray(w) ? w : [w]);
 const agreed = (v: Pick<Visit, 'modules'>, verb: string) => { const m = vocabulary.verbs[verb]?.module; if (!m) return true; const kinds = v.modules[m]?.kinds; return !!v.modules[m] && (m !== 'intents' || !Array.isArray(kinds) || kinds.includes(verb)); };
 /**
  * Only what the visit's modules cover: `visibility` is from `sight`, `audibility` from `hearing`, and the rest from either.
- * A `placement` is from `positions`, and never of what the game says can't be seen (POSITIONS-3).
+ * A `placement` is from `positions`, and never of what the game says can't be seen (POSITIONS-3). What it `leadsTo` is from `places` (PLACES-1).
  */
-const felt = <T extends { perception?: Perception; placement?: Placement }>(v: Pick<Visit, 'modules'>, y: T): T => {
+const felt = <T extends { perception?: Perception; placement?: Placement; leadsTo?: Thing['leadsTo'] }>(v: Pick<Visit, 'modules'>, all: T): T => {
+  const { leadsTo, ...plain } = all; const y = (leadsTo && !v.modules.places ? plain : all) as T;
   const { placement, ...bare } = y; const hidden = (y.perception?.visibility ?? 'in_view') !== 'in_view';
   const x = (!placement || (v.modules.positions && !hidden) ? y : bare) as T;
   if (!x.perception) return x;

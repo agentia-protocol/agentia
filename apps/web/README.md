@@ -71,7 +71,7 @@ this, only a mark that can't be turned back into it. After 38 days without a vis
 |---|---|
 | Copies the database | Signing keys are locked with `SITE_SECRET`. They do learn who is friends with whom |
 | Gets into the server | **They can enter every world of everybody here.** Nothing on this page stops that |
-| Types in an address inside our network | Each address is looked up once and checked, and only that one is connected to. No redirects ([reach.ts](server/reach.ts)) |
+| Types in an address inside our network | Each address is looked up once and checked, and only that one is connected to. No redirects ([reach.ts](../../packages/visit/src/reach.ts)) |
 | Adds somebody else's world | It has to take this home's word before it can be shared |
 | Guesses at a door's code | Five tries a knock, 300 an hour for a world. They can use those up, and hold up others who need to type something |
 | Sends somebody the page of their own knock | The page shows a code, and whoever opens it has to compare it. For a friend's page on this site, it opens only for that friend |

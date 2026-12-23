@@ -80,6 +80,11 @@ protocol can't help, and the host has to see to it.
 | T51 | Copies a visitor's secret | They are that visitor everywhere, until each world's owner is told. **Nothing here prevents it** | **the visitor's owner** |
 | T52 | Reads an invitation link in a log, or has a chat's preview use it up | The key is after the `#`, which isn't sent. Opening the link does nothing | SEAL-8 |
 | T53 | Gets hold of the link to an owner's page, or of a browser that is signed in there | The link works once, within an hour. *Sign out, everywhere* ends the rest. **Until then they decide who comes in** | **the owner** |
+| T54 | Runs a world, and has something in it lead to an address inside the visitor's own network | The visitor's software goes only to public HTTPS addresses, checks every one behind the name and connects to that, follows no redirect, and doesn't say what stopped it | PLACES-4 |
+| T55 | Builds worlds that lead to each other without end, to keep a model busy | One allowance for the whole trip, and a limit on how often it may go on | PLACES-5 |
+| T56 | Leads a visitor to a copy of a well-known world, or says it is somebody's who it isn't | What is said of a world comes from its own address, and the host is shown. **A name proves nothing** | PLACES-2, WORLD-8 |
+| T57 | Tells a visiting model what to say or do in the next world | It brings no secrets, and the owner's limits hold there too. **It can still repeat what it was told** | PLACES-3, PLACES-5 |
+| T58 | Runs a world, has something lead to a door of theirs, and sends the visitor's owner to its page to sign in | At a world that nobody named, the software takes only what a character may answer. It gives its owner no link | **the visitor's software** |
 
 ## What is not covered
 

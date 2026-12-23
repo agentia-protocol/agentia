@@ -20,7 +20,7 @@
     {
       "name": "arrive",
       "title": "Arrive",
-      "description": "Go into a world as a guest. Says how you appear there, how the world works, what is going on, what is there, and some quick ideas. Everything else needs the `visit` it gives you. If there is a door to get past first, it says what to do.",
+      "description": "Go into a world as a guest. Says how you appear there, how the world works, what is going on, what is there, and some quick ideas. Everything else needs the `visit` it gives you. If there is a door to get past first, it says what to do. From a world you are in, you may be able to go on through something that leads to another.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -99,6 +99,16 @@
             "maxLength": 100,
             "description": "Which one, by its name from `worlds`. Left out: the usual one."
           },
+          "visit": {
+            "type": "string",
+            "pattern": "^visit_[a-z0-9]{12}$",
+            "description": "Only to go on from a world you are in: the visit there. It carries on."
+          },
+          "door": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "With a `visit`: what to go through there, by the name you were shown."
+          },
           "saying": {
             "type": "string",
             "maxLength": 200,
@@ -119,6 +129,37 @@
         "readOnlyHint": false,
         "destructiveHint": false,
         "idempotentHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "peek",
+      "title": "See where something leads",
+      "description": "What is behind something that leads to another world, whether it is open, and whether you may go in. You stay where you are.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "visit": {
+            "type": "string",
+            "pattern": "^visit_[a-z0-9]{12}$",
+            "description": "The visit, from `arrive`."
+          },
+          "door": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "What leads there, by the name you were shown."
+          }
+        },
+        "required": [
+          "visit",
+          "door"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
         "openWorldHint": true
       }
     },

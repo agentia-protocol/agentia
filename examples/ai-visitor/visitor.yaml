@@ -24,3 +24,10 @@ limits:
   visits: 5                      # in 24 hours
   answerCharacters: 5000         # read at one time
   visitCharacters: 100000        # read in a visit
+  # Whether it may go on through what leads to other worlds, which nobody has named. All of it is out of the one visit's allowance:
+  #   no      it stays where you sent it
+  #   look    it sees where a way leads, and can tell you
+  #   open    it also goes into worlds that are open to anyone
+  #   knock   it also knocks where it is locked, and answers what a character may answer
+  wander: no
+  doors: 10                      # how often it may go on, or knock, in a visit

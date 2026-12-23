@@ -11,7 +11,7 @@ const PLACES: Record<Place, { name: string; to: Place[]; about: string }> = {
   boathouse: { name: 'the boathouse', to: ['landing'], about: 'A warm boathouse that smells of rope and tar. A kettle sits on the stove.' },
   light: { name: 'the light', to: ['landing'], about: 'The top of a short tower. One window looks down the river.' },
 };
-interface Found { id: string; name: string; kind: string; at: Place; about: string; verbs: string[] }
+interface Found { id: string; name: string; kind: string; at: Place; about: string; verbs: string[]; leadsTo?: { url: string } }
 const THINGS: Found[] = [
   { id: 'bell', name: 'the bell', kind: 'bell', at: 'landing', about: 'Brass, and worn bright where people pull it. Ringing it calls the ferry.', verbs: ['use', 'look'] },
   { id: 'bench', name: 'the bench', kind: 'seat', at: 'landing', about: 'Room for three, facing the water.', verbs: ['sit', 'look'] },
@@ -28,14 +28,17 @@ export interface LandingOptions {
   /** Stretches or shrinks every wait. Tests use a small one. */
   pace?: number;
   world?: Partial<Game['world']>;
+  /** Boats at the landing that go to other worlds (modules/places.md). */
+  ways?: { name: string; about: string; url: string }[];
 }
 
-export function ferryLanding({ pace = 1, world: changes = {} }: LandingOptions = {}): Game {
+export function ferryLanding({ pace = 1, world: changes = {}, ways = [] }: LandingOptions = {}): Game {
+  const ALL: Found[] = [...THINGS, ...ways.map(({ name, about, url }, i) => ({ id: `boat_${i + 1}`, name, kind: 'boat', at: 'landing' as const, about, verbs: ['look'], leadsTo: { url } }))];
   const world: Game['world'] = {
     protocol: 'visit/1', id: 'landing', name: 'The Ferry Landing', description: 'A quiet river crossing with a bell, a ferrykeeper called Maud, and a cat.', owner: 'The visit examples', open: true, access: 'anyone',
     kinds: ['ferry_landing', 'text_adventure'], languages: ['en'], goodFor: ['talking', 'exploring'],
     idleTimeoutSeconds: 600, maxVisitors: 50,
-    modules: { core: { version: '1.0' }, speech: { version: '0.1', answers: 'Maud answers anyone on the landing. She knows about the ferry, the tea and the cat.', maxLines: 20 }, intents: { version: '0.2', kinds: ['look', 'keep', 'try'] }, seal: { version: '0.1' } },
+    modules: { core: { version: '1.0' }, speech: { version: '0.1', answers: 'Maud answers anyone on the landing. She knows about the ferry, the tea and the cat.', maxLines: 20 }, intents: { version: '0.2', kinds: ['look', 'keep', 'try'] }, seal: { version: '0.1' }, ...(ways.length ? { places: { version: '0.1' } } : {}) },
     ruleCard: { appearanceChanges: 'never', conflict: 'none', atStake: 'nothing', retention: 'nothing', contentRating: 'general', audience: { access: 'none', recorded: false }, allowedMinds: ['ai', 'person', 'script', 'mixed'], externalEffects: 'none' },
     rules: ['You can carry one pebble.', 'Maud hears you only on the landing.'], manners: ['Be kind to the cat.'], entrance: { kind: 'walk_in', text: 'You come down the path to the jetty.' }, tempo: { mode: 'real_time', responseSeconds: { typical: 0.1, max: 5 } },
     ...changes,
@@ -57,9 +60,9 @@ export function ferryLanding({ pace = 1, world: changes = {} }: LandingOptions =
       ...(me.at === CAT.at ? [{ id: CAT.id, name: CAT.name, role: 'resident' as const, kind: ['cat', 'animal'], description: 'A large grey cat.', location: place.name, activity: 'asleep by the stove', verbs: [{ verb: 'wave', hints: SAFE }, { verb: 'look', hints: SAFE }] }] : []),
       ...company.map(([id, h]) => ({ id, name: h.name, role: 'visitor' as const, ...(h.owner ? { owner: h.owner } : {}), location: place.name, activity: h.doing, verbs: [{ verb: 'wave', hints: SAFE }] })),
     ];
-    const here = THINGS.filter((t) => t.at === me.at && !(t.id === 'pebbles' && me.pebble));
+    const here = ALL.filter((t) => t.at === me.at && !(t.id === 'pebbles' && me.pebble));
     const things: Thing[] = [
-      ...here.map((t) => ({ id: t.id, name: t.name, kind: t.kind, description: t.about, location: place.name, verbs: t.verbs.map((verb) => ({ verb, hints: SAFE })) })),
+      ...here.map((t) => ({ id: t.id, name: t.name, kind: t.kind, description: t.about, location: place.name, ...(t.leadsTo ? { leadsTo: t.leadsTo } : {}), verbs: t.verbs.map((verb) => ({ verb, hints: SAFE })) })),
       ...place.to.map((p) => ({ id: p, name: PLACES[p].name, kind: 'place', description: 'A short walk away.', verbs: [{ verb: 'go', hints: { ...SAFE, idempotentHint: true } }] })),
     ];
     const offers: Offer[] = [
@@ -81,7 +84,7 @@ export function ferryLanding({ pace = 1, world: changes = {} }: LandingOptions =
   }
 
   function act(g: Guest, a: VerbAction & { verb: string }, stage: Stage): Outcome {
-    const me = of(g); const thing = THINGS.find((t) => t.id === a.target && !(t.id === 'pebbles' && me.pebble)); const being = [MAUD, CAT].find((b) => b.id === a.target); const guest = a.target ? guests.get(a.target) : undefined;
+    const me = of(g); const thing = ALL.find((t) => t.id === a.target && !(t.id === 'pebbles' && me.pebble)); const being = [MAUD, CAT].find((b) => b.id === a.target); const guest = a.target ? guests.get(a.target) : undefined;
     if (a.verb === 'go') {
       const to = a.target as Place;
       if (!Object.hasOwn(PLACES, to ?? '')) return no('unsupported_action', "There's nowhere like that to go.");

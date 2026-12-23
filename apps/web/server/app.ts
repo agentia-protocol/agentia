@@ -8,7 +8,7 @@ import { newId, openDatabase, Vault } from './db.ts';
 import { SiteDoors } from './doors.ts';
 import { Exams } from './exams.ts';
 import { Homes, Refused } from './homes.ts';
-import { openFetch, openReach, type Reach } from './reach.ts';
+import { openFetch, openReach, type Reach } from 'visit/reach';
 import { SESSION_DAYS, SignIn, type DiscordApp } from './signin.ts';
 
 export interface AppOptions {

@@ -1,6 +1,6 @@
 /** Fetching what strangers type in, without being turned against the network this runs in. */
 import { afterAll, expect, test } from 'bun:test';
-import { isPublic, openFetch, openReach } from '../server/reach.ts';
+import { isPublic, openFetch, openReach } from 'visit/reach';
 
 const hits: string[] = [];
 const inside = Bun.serve({

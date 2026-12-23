@@ -1,5 +1,5 @@
 /**
- * What a model is offered: eight tools, made from the message model, so that they can't drift from it. They are
+ * What a model is offered: nine tools, made from the message model, so that they can't drift from it. They are
  * the same for every world. A world's words never become part of a tool, because a model trusts its tool list.
  */
 import { definition } from './schemas.ts';
@@ -31,9 +31,15 @@ export const tools: Tool[] = [
   },
   {
     name: 'arrive', title: 'Arrive',
-    description: 'Go into a world as a guest. Says how you appear there, how the world works, what is going on, what is there, and some quick ideas. Everything else needs the `visit` it gives you. If there is a door to get past first, it says what to do.',
-    inputSchema: input({ ...whole('core#Character').properties, world: { type: 'string', maxLength: 100, description: 'Which one, by its name from `worlds`. Left out: the usual one.' }, saying: { type: 'string', maxLength: 200, description: 'If there is a door: a line for whoever answers it.' }, answer: { type: 'string', maxLength: 200, description: 'Only if the door asked for something: what you answer. Never a password.' } }, ['name']),
+    description: 'Go into a world as a guest. Says how you appear there, how the world works, what is going on, what is there, and some quick ideas. Everything else needs the `visit` it gives you. If there is a door to get past first, it says what to do. From a world you are in, you may be able to go on through something that leads to another.',
+    inputSchema: input({ ...whole('core#Character').properties, world: { type: 'string', maxLength: 100, description: 'Which one, by its name from `worlds`. Left out: the usual one.' }, visit: { ...VISIT, description: 'Only to go on from a world you are in: the visit there. It carries on.' }, door: { type: 'string', maxLength: 100, description: 'With a `visit`: what to go through there, by the name you were shown.' }, saying: { type: 'string', maxLength: 200, description: 'If there is a door: a line for whoever answers it.' }, answer: { type: 'string', maxLength: 200, description: 'Only if the door asked for something: what you answer. Never a password.' } }, ['name']),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+  },
+  {
+    name: 'peek', title: 'See where something leads',
+    description: 'What is behind something that leads to another world, whether it is open, and whether you may go in. You stay where you are.',
+    inputSchema: input({ visit: VISIT, door: { type: 'string', maxLength: 100, description: 'What leads there, by the name you were shown.' } }),
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
   },
   {
     name: 'look', title: 'Look around',

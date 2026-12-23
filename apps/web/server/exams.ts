@@ -8,7 +8,7 @@ import type { TestHome } from 'visit-conformance/home';
 import type { Exam } from '../src/snapshot.ts';
 import { newId } from './db.ts';
 import { Refused, type Homes } from './homes.ts';
-import type { Fetch } from './reach.ts';
+import type { Fetch } from 'visit/reach';
 
 const LONGEST = 10 * 60_000;
 const MOST_WAITING = 20;

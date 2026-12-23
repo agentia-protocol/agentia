@@ -478,6 +478,11 @@ export const checks: Record<string, Check> = {
     const x = located(scene).find((y) => y.being && y.perception?.visibility === 'in_view' && !y.placement); t.expect(!x, `${x?.what} is in view, and has no placement`);
     if (!t.world.modules.sight) return "this world doesn't have sight, so there was no telling whom it can see";
   },
+  async 'PLACES-1'(t: Tester) {
+    const plain = await t.arrive({ modules: without(t, 'places') }); const x = [...(plain.scene.things ?? []), ...((await t.scene(plain.me)).things ?? [])].find((y) => y.leadsTo); t.expect(!x, `a visitor without places is told where ${x?.name} leads`);
+    await t.tidy(); const { scene } = await t.arrive(); const ways = (scene.things ?? []).filter((y) => y.leadsTo); const self = ways.find((y) => y.leadsTo!.url === t.world.url); t.expect(!self, `${self?.name} leads to the world it is in`);
+    if (!ways.length) return 'nothing leads to another world where a visitor comes in, so only one without the module was checked';
+  },
   async 'POSITIONS-3'(t: Tester) {
     const a = await t.arrive({ modules: without(t, 'positions') }); const x = [{ what: 'the visitor', placement: a.scene.self?.placement }, ...located(a.scene)].find((y) => y.placement); t.expect(!x, `a visitor without positions was told where ${x?.what} is`); await t.tidy();
     if (!t.world.modules.sight) return "this world doesn't have sight, so there was no telling whom it can't see";

@@ -24,7 +24,7 @@ import type { Call, Reply } from 'visit/types';
 import type { DoorShown, LockShown, Opening, WayShown } from '../src/snapshot.ts';
 import { newId, newSecret, type Vault } from './db.ts';
 import { goodName, Refused, type Homes, type WorldRow } from './homes.ts';
-import type { Fetch } from './reach.ts';
+import type { Fetch } from 'visit/reach';
 import type { DiscordApp } from './signin.ts';
 
 const DAY = 86_400_000;

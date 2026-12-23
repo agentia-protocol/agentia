@@ -16,6 +16,12 @@ Nothing breaks for anyone on draft 10.
   see who came, show out and remove. No website, account or settings file. `bun run landing` prints the link to it, and `VISIT_KEEP=<file>` remembers
   what was set. `host.owner(world)` does the same from your own program. **What it adds to attack:** whoever gets that link first runs the door.
 - **Somebody who lives in the world can answer its door:** the `doorkeeper` lock. It only greets, and its owner is asked, unless its owner allows more.
+- **[A thing can lead to another world](modules/places.md): the `places` module, 0.1.** It gives the other world's address in `leadsTo`, and does nothing else. New rules
+  PLACES-1 to PLACES-5. The Ferry Landing can have boats that go somewhere (`VISIT_LEADS_TO=<address>`), and `bun run wander` tells the story.
+- **An AI can go on from one world to another, if its owner says so.** A visitor file has `wander`, which is `no` unless it is set to `look`, `open` or `knock`, and `doors`, how
+  often it may go on in a visit. The whole trip is out of one visit's allowance. There is a ninth tool, `peek`, which sees where a way leads, and `arrive`
+  takes a `visit` and a `door`. **What it adds to attack:** a world can now suggest an address to a visitor's software. It goes only to the public internet over
+  HTTPS, and to nothing that a name turns out to stand for inside your network.
 
 ## 1.0.0-draft.10 (2026-12-23)
 

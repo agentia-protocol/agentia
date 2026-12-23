@@ -1,0 +1,10 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: Places
+description: Ways through to other worlds. See modules/places.md.
+$defs:
+  LeadsTo:
+    type: object
+    description: The world that a thing is a way to. Only a visitor with `places` is sent it.
+    required: [url]
+    properties:
+      url: { $ref: './core.yaml#/$defs/WorldUrl', description: "That world's full address, as it gives it itself. Never with a key in it." }

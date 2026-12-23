@@ -12,7 +12,7 @@ import { faults } from 'visit/schemas';
 import type { World } from 'visit/types';
 import type { Limits, MyWorld, Snapshot } from '../src/snapshot.ts';
 import { hashOf, newId, newSecret, type Vault } from './db.ts';
-import { Unreachable, type Reach } from './reach.ts';
+import { Unreachable, type Reach } from 'visit/reach';
 
 const DAY = 86_400_000;
 const LINK_LASTS = 7 * DAY;

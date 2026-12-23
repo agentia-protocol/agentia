@@ -1,5 +1,5 @@
 /**
- * The MCP version: the eight tools, and nothing else. It answers the revision of 2026-07-28, where every request
+ * The MCP version: the nine tools, and nothing else. It answers the revision of 2026-07-28, where every request
  * says its own version, and the ones before it, which begin with `initialize`.
  */
 import type { Runner } from './runner.ts';

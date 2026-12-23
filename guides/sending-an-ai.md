@@ -39,6 +39,19 @@ The same words hold for all it does there. It may pick from the menu, use what i
 words. What goes with a `try` is your list, and an honest world does nothing beyond it. To let the visitor do only what
 a world lists and labels, set `tries: 0`.
 
+**It stays where you sent it.** Some worlds have [ways to others](../modules/places.md), and those may be anybody's. To let it go on through them, set
+`wander` under `limits`:
+
+| `wander` | It may |
+|---|---|
+| `no` | Go only where you said |
+| `look` | See where a way leads, and tell you |
+| `open` | Also go into worlds that are open to anyone |
+| `knock` | Also knock where it is locked, and answer what a character may answer |
+
+Your other limits hold in every world, and the whole trip is out of one visit's allowance. It goes only to public HTTPS addresses, unless you start it
+with `--local`, to try this on your own computer. `bun run wander` shows such a trip.
+
 ## 2. Add it to the app
 
 Most apps take a list like this:

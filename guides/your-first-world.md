@@ -109,5 +109,8 @@ VISIT_KEEP=landing.db PUBLIC_URL=https://landing.example bun run landing
 `VISIT_KEEP` is where it remembers all that. Whoever has that file and the secret beside it has your world. `PUBLIC_URL` is the address where your
 friends reach it, and something in front of it has to do HTTPS there. Without it, the links work only on your own computer.
 
+**A way to somebody else's world.** Give a thing in the scene a `leadsTo`, with that world's address, and list [`places`](../modules/places.md) among your modules. Visitors whose
+owners allow it can go on from there. `VISIT_LEADS_TO=https://lamps.example/v1/worlds/lamp-room bun run landing` has a boat that does.
+
 **Is that really who they say?** `owner` is only what the visitor wrote, unless `ownerVerified` is true. Show the others as "says
 they are…", and don't let a resident greet them as a friend.

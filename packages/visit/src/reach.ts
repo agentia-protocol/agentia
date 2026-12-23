@@ -1,5 +1,5 @@
 /**
- * Asks something of an address that a stranger typed in. It only ever connects to the public internet: the name is looked up
+ * Asks something of an address that a stranger gave. It only ever connects to the public internet: the name is looked up
  * once, every address behind it is checked, and the connection goes to exactly those. Otherwise a name could point into the
  * network this runs in, or change between the check and the call.
  */
@@ -8,6 +8,9 @@ import http from 'node:http';
 import https from 'node:https';
 import { BlockList, isIP, isIPv6 } from 'node:net';
 import { Readable } from 'node:stream';
+import type { Fetch } from './client.ts';
+
+export type { Fetch };
 
 const LOCAL = ['localhost', '127.0.0.1', '[::1]'];
 const closed = new BlockList();
@@ -69,7 +72,7 @@ type Lookup = (host: string) => Promise<{ address: string; family: number }[]>;
 
 const MAX_BYTES = 262_144;
 
-interface Where {
+export interface Where {
   /** Also this machine, for trying things out. Never on a server that others can use. */
   allowLocal?: boolean;
   timeoutMs?: number;
@@ -109,7 +112,7 @@ async function connect(address: string, sent: Sent, allowLocal: boolean, find: L
         agent: false,
         signal: sent.signal,
         headers: {
-          'User-Agent': 'visit-home',
+          'User-Agent': 'visit',
           ...(sent.body === undefined ? {} : { 'Content-Length': String(Buffer.byteLength(sent.body)) }),
           ...sent.headers,
         },
@@ -168,7 +171,7 @@ export function openReach({ allowLocal = false, timeoutMs = 8000, find = byName 
   };
 }
 
-export type Fetch = (url: string | URL, init?: RequestInit) => Promise<Response>;
+
 /** `fetch`, held to the same addresses. A redirect is never followed. Whoever asks says how much they will read, and for how long. */
 export function openFetch({ allowLocal = false, timeoutMs = 20_000, find = byName }: Where = {}): Fetch {
   return async (address, init = {}) => {
