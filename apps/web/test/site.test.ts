@@ -691,7 +691,7 @@ async function withWorld(origin: string, who: Person, more: object = {}, port = 
   const s = serve(new Host([game], { homes: { [game.world.id]: home }, log: () => {} }), { tickMs: 20, port });
   stops.push(() => s.stop());
   const added = await who.ask('worlds/add', { url: s.url });
-  const w = added.me!.worlds.at(-1)!;
+  const w = added.me!.worlds.find((x) => x.url === `${s.url}/v1/worlds/${game.world.id}`)!;
   expect(w.problem).toBeUndefined();
   return { s, id: w.id, url: w.url, hall: `${origin}/v1/worlds/corridor` };
 }
@@ -739,7 +739,9 @@ test('no door for a world for adults, one that isn’t to be listed, or where no
   const { home } = await josh.me();
   const w = world(home, 0, secret, { listed: false });
   const { me } = await josh.ask('worlds/add', { url: w.at });
-  await expect(josh.ask('corridor/hang', { id: me!.worlds.at(-1)!.id })).rejects.toThrow('isn’t to be listed');
+  await expect(josh.ask('corridor/hang', { id: me!.worlds.find((x) => x.url === w.at)!.id })).rejects.toThrow(
+    'isn’t to be listed',
+  );
 
   const none = open({ keepers: ['own_nobody'] });
   expect(none.said).toEqual(['SITE_KEEPERS: there is no account own_nobody']);
