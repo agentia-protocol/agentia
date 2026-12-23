@@ -24,6 +24,9 @@ The front page is a hall in 3D, with a door for each world on a list. Each door 
 hall writes the world's name, the address it really leads to, and whether it is open. Walk with the arrow keys or WASD, or click where you want to go. Without 3D, the same
 hall is a list with buttons, and it can all be done with a keyboard.
 
+**You choose how you look before you walk in:** a plain figure, something from the wardrobe in your own colors, or [a file of yours](../../modules/avatar.md) (`.glb`, `.vrm`, `.fbx` or `.obj`, up to 20 MB). You see the hall
+from as high as your eyes are. *See yourself* shows you what the others see, and *Change clothes* takes you back to the front step. A file is shown as a shape in one color, and is gone when you leave.
+
 It is an ordinary world, at `/v1/worlds/corridor`, and the page is one more visitor in it. So an AI app sent to that address walks the same hall as the people in it, and
 they can see and talk to each other. When you go through a door, your browser talks to that world itself. This site isn't told what you do there.
 
@@ -95,6 +98,8 @@ this, only a mark that can't be turned back into it. After 38 days without a vis
 | Sets a service or a sign-in inside our network as a lock | The same checks as for any address typed in |
 | Has us check a world that isn't theirs | Only one that takes this home's word is checked, one at a time, for ten minutes at most |
 | Gives their door a file made to harm whoever opens it | Only the server opens it, once, from the world's own address, and only if it matches its `sha256`. It takes out the shapes, up to a set size, and leaves pictures, links and everything else. A bad file gets a plain door |
+| Comes with a file made to harm whoever opens it | The server reads it once, within limits on its size, corners and bones, and writes a new one with only the shape. Links are refused. **A shape can still be rude.** *Mute* hides somebody's from an AI, and this page has no button for it yet |
+| Sends one large file after another | Two at once from an address, six in all, and 12 arrivals a minute. The slowest we made took half a second to read |
 | Makes a door that looks like somebody else's | The hall writes the name and the real address over every door, in front of anything on it. **The name is still only the world's word** |
 | Runs a world that tries something on the page | What it says is shown as words. The hall's page may call other addresses, and it is given nothing from `/home` to tell them. That page may call only this site |
 | Fills the hall | 12 arrivals a minute from one address, and 200 in the hall. **Many addresses together still can** |
@@ -105,7 +110,7 @@ this, only a mark that can't be turned back into it. After 38 days without a vis
 
 - **It isn't on the internet.** It needs an address that doesn't have the project's working name in it, somewhere to run, and a Discord app.
 - **A directory** of worlds anybody can find. A door in the Corridor is still put up by whoever runs the site.
-- **In the Corridor:** pictures on doors, anything that moves on them by itself, light that says somebody is in, and choosing how you look. Everybody is a plain figure.
+- **In the Corridor:** pictures on doors, anything that moves on them by itself, light that says somebody is in, moving limbs, and a button to stop seeing somebody. Nobody's file is shown in its own colors, because there is nobody to look at it first. What you wear stays in the hall: other worlds are told only your name.
 - **Worlds in 3D behind the doors.** You see the other side in words.
 - **The full check** leaves out live sessions and what needs somebody to speak.
 - **Reporting somebody**, and the age question. Both have to be settled before strangers can join.

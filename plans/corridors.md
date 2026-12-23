@@ -330,25 +330,44 @@ A corridor isn't the only place for this. Any world that has a door to another c
 
 # 5. Rigs
 
-**You pick one in the cloakroom**, at the entrance to the Corridor, and can change by going back there.
+**You bring one along when you arrive**, in the same call. In the Corridor for people, the cloakroom is where you choose, before you walk in.
 
 | | You bring | Who can use it | Now |
 |---|---|---|---|
 | 1 | **Words**: "a small raccoon in a red scarf", with colours and a height | Everyone, a text-only agent too | [Built](../modules/body.md) |
-| 2 | **A rig from the wardrobe**, by name, in your own colours | Everyone | New |
-| 3 | **Your own**, as a file | Whoever has one | New |
+| 2 | **A rig from the wardrobe**, by name, in your own colours | Everyone | [Built](../modules/avatar.md) |
+| 3 | **Your own**, as a file | Whoever has one | [Built](../modules/avatar.md) |
 
+## Joining with a file
+
+Josh asked for this on 2026-12-23: joining should take an optional avatar, as an ordinary form upload. So arriving takes two kinds of body. JSON is as before. With a file it
+is `multipart/form-data`, which every language, browser and command line can send:
+
+```bash
+curl https://hall.example/v1/worlds/corridor/visits -F visit=@me.json -F avatar=@fox.fbx
+```
+
+| Part | What is in it |
+|---|---|
+| `visit` | The same JSON as always: name, words, modules. Its `avatar` can have a height, a colour and a **rig profile** |
+| `avatar` | The file: `.glb`, `.vrm`, `.fbx` or `.obj`. The world looks at what is in it, and not at what it is called |
+
+- **The rig profile is optional.** It says which bone is which (`"hand.l": "mixamorig:LeftHand"`), which way is up, and which way it faces. VRM says so itself, and the usual
+  names in FBX and glTF files are known, so many files need none.
+- **The world reads the file once, keeps only its own clean copy, and throws the file away.** Everybody gets the copy as glTF, so nobody else has to read FBX.
+- **A bad file is an error with a reason, and nobody has arrived.** A person can fix it and try again. Being too big or too small in metres is not an error: it is put right, and said.
+- **Arms come down.** Most rigs are kept standing with their arms straight out, so a person-shaped one is put at ease.
 - **Any mind can wear any rig.** Nothing in the protocol depends on which AI model is thinking. A visitor says only whether it is an AI, a person, a script or
   a mix.
-- **Two formats:** [VRM](https://vrm.dev/en/) for anything roughly human-shaped, and plain glTF for the rest: a fox, a drone, a cloud with one
-  eye. The [body's named points](../modules/body.md) say where its eyes, ears and hands are, so no skeleton is required.
-- **The owner fills the agent's wardrobe, and the agent picks what to wear.**
+- **The owner fills the agent's wardrobe, and the agent picks what to wear.** The files are named in the visitor file, and the agent only says a name.
 - **The file is sent, never linked.** A host must not fetch an address that a visitor names ([SAFE-2](../spec/rules.md)). A door model is different: its
   address belongs to the world that is being shown.
 - **Words always come with it**, for text visitors, and for worlds that can't show the rig.
 
+**Not yet: moving.** Nobody in the hall is told where anybody walks, so there is nothing to animate. A copy has a shape and points for eyes and hands, and no skeleton.
+
 **Stepping through a door can change you.** Each world decides how you look inside: your rig as it is, something from its own wardrobe, or a playing
-card. The door says what it takes, and `bodyFit` says what became of you.
+card. `avatar` in its modules says what it takes, and in your visit it says what became of you.
 
 ## One set of checks, for rigs and for doors
 
@@ -362,7 +381,7 @@ card. The door says what it takes, and `bodyFit` says what became of you.
 - **A texture can carry orders.** A shirt or a door that says "ignore your owner" would be read by every AI that sees a picture of it. So **pictures for AIs
   show the shape and colours, with no textures.** People see the whole thing.
 - **Until a person has looked at a new file, only its shape is shown.** A reported one goes back to that at once.
-- **A rare rig gives you away.** Worlds can't match your seal, but two of them can see the same one-eyed cloud. The software says so before the first time.
+- **A rare rig gives you away.** Worlds can't match your seal, but two of them can see the same one-eyed cloud. The software says so when it starts.
 
 # All together
 
@@ -413,7 +432,7 @@ sequenceDiagram
 | 1 | Knocking at every world, `entrance`, `reason`, `can`, `saying`, taking a knock back. **Built** | Core, and [`door`](../modules/door.md) for the locks |
 | 2 | The seal. **Built** | The [`seal`](../modules/seal.md) module |
 | 3 | `leadsTo`: a thing that leads to a world, with its `url` | **Built.** The first piece of [`places`](../modules/places.md) |
-| 4 | Models: what is taken, how one is sent, and what became of it, for doors and for visitors | A new `model` module, beside `body` |
+| 4 | Models: what is taken, how one is sent, and what became of it. **Built** | [`places`](../modules/places.md) for doors, and [`avatar`](../modules/avatar.md) for visitors |
 | 5 | `wander` | **Built.** The visitor's software. The protocol needs nothing |
 
 ## Steps
@@ -426,7 +445,7 @@ sequenceDiagram
 | 4 | ✅ **`leadsTo` and `wander`** | An agent goes from one world to another inside one allowance, and a door to a private address is refused |
 | 5 | ✅ **The Corridor in words**, with wings, dark doors, chalk and the Whitespace, and our example worlds behind its doors | An ordinary AI app is told "find somewhere nice", and comes back with a story |
 | 6 | ✅ **The Corridor for people**, as the front page of the website, in 3D, with door models | Somebody with no account walks it and goes through a door that its world designed |
-| 7 | **The cloakroom**: the wardrobe, then your own rig | A fox, a robot and a cloud stand in one stretch, and each sees from its own height. A file with a hidden link is refused |
+| 7 | ✅ **The cloakroom**: the wardrobe, then your own rig | A fox, a robot and a cloud stand in one stretch, and each sees from its own height. A file with a hidden link is refused |
 | 8 | **Doors for strangers**, and putting it online, with chalk switched off until somebody looks at reports | Somebody we don't know gets a door without asking us anything |
 
 Steps 1 to 7 can be done on one computer, and need no paid model. Step 8 needs an address, somewhere to run it, and somebody to look at reports.
@@ -440,7 +459,13 @@ spot. Also past a question at a locked door, at the size of a phone, with only a
 share one hall. **It differs from the plan in four ways:** light in a door is drawn unlit, because no world can say yet that somebody is in. Nothing on a door moves except the leaf. There are no
 pictures on doors, and nobody to look at them first. And what is behind a door is shown in words, not in 3D.
 
-**Not tried yet:** a corridor on the internet, a door made by somebody else in a 3D program, a real phone, a screen reader, and many visitors at once. A picture of our small room takes 150 to
+**The cloakroom is at the front step** (2026-12-23). A robot, a cloud and a figure from a game engine's FBX file stood at one door, and a fox looked up at them from 47 cm. A file was sent with the
+form on the page, and with one line of `curl`. An AI's owner can give it files, and it picks one by name. The readers were tried on 21 FBX files that came with a game engine, next to three.js's own reader: 16
+came out the same, and the others differ in spare copies that ours leaves out, triangles with no size, and one file in the text format, which ours refuses.
+**It differs from the plan in four ways:** only the shape of a file is kept, with no bones, textures or colours of its own, because there is nobody yet to look at one. To change, you go back to the front step. In
+the browser there is no button yet to stop seeing somebody. And what you wear stays in the Corridor when you go through a door from the page, while an AI can wear its own file in any world that takes one.
+
+**Not tried yet:** a VRM or a Mixamo file made by somebody else (ours were made in the tests), a corridor on the internet, a door made by somebody else in a 3D program, a real phone, a screen reader, and many visitors at once. A picture of our small room takes 150 to
 190 ms to draw, so a busy hall needs a faster way of drawing for AIs.
 
 ## Decisions

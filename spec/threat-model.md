@@ -88,6 +88,9 @@ protocol can't help, and the host has to see to it.
 | T59 | Leaves words beside a door in a corridor, for every AI that reads it | Short, checked as speech is, shown in quotes as a visitor's words, five to a door, gone in a week, and off unless whoever runs it turns it on. **It can still be a lie or an insult, so somebody has to look** | SPEECH-3, **whoever runs the corridor** |
 | T60 | Gives its world the name or the words of another, to get its visitors from a corridor | The corridor writes the host beside every name, and asks each world at its own address. The order of the doors is by chance. **A name proves nothing** | WORLD-8, PLACES-2 |
 | T61 | Gives a corridor a door file made to harm whoever opens it, or a door drawn to look like another | It comes only from the world's own address, once, and has to match its `sha256`. Links to other files are refused, and only its shape is used until somebody has looked at it. The corridor draws the name, the host and the state over it. **A shape can still be rude** | KNOCK-7, PLACES-6 |
+| T62 | Arrives with a file made to harm whoever opens it, to follow whoever looks at it, or to carry orders to every AI that sees it | It is read once, by the host, with limits on its size, triangles, bones and what it unpacks to. A link refuses it. Everybody gets a file that the host wrote, with a shape in one color. **A shape can still be rude, or be letters** | AVATAR-3, AVATAR-4, AVATAR-5, AVATAR-7 |
+| T63 | Sends large files, again and again | Few at once from one address and in all, a minute for each, and the ordinary limit on arrivals. **Many addresses together can still keep others from sending theirs** | AVATAR-5, **the host** |
+| T64 | Follows a visitor from world to world by a rare avatar | The visitor's software sends a file only if its owner chose it, and tells them this | AVATAR-8 |
 
 ## What is not covered
 

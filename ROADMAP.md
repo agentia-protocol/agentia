@@ -15,7 +15,7 @@ it belongs to that world.
 | 2 | A world we didn't build | ✅ Closed 2026-12-22, as `1.0.0-draft.4` and `draft.7`. People we don't work with have visited the apartment over v1. An outside *world* on v1 is still to come, and is checked at 7 |
 | 3 | AI visitors | 🟡 Built, as `1.0.0-draft.5` and `draft.6`. No real model has visited yet |
 | 4 | Live | 🟡 Steps 1 to 5 of 7 built 2026-12-22, and step 7 on 2026-12-23: the room, positions, sound, live sessions over WebSocket and WebRTC, a page to walk round in, and the hostile script, which gets nothing through. Somebody still has to listen, on headphones. A real model (step 6) has made three short paid visits, inside its limits. The testing tool checks live worlds |
-| 5 | Corridors | 🟡 [Planned](plans/corridors.md) 2026-12-23. Doors, passes, a website to run them, knocking at every world, the seal, a page for each world's owner, and going on from one world to another, the Corridor and door models are built. Rigs are not, and it isn't online |
+| 5 | Corridors | 🟡 [Planned](plans/corridors.md) 2026-12-23. Doors, passes, a website to run them, knocking at every world, the seal, a page for each world's owner, and going on from one world to another, the Corridor, door models and avatars are built. It isn't online |
 | 6 | Carrying things between worlds | ⬜ |
 | 7 | Public 1.0 | ⬜ |
 
@@ -135,7 +135,7 @@ answer. The design and the steps are in [the plan](plans/corridors.md).
 - **The seal.** A visitor makes its own key, and a different one for each world. A world can know it again, with no account anywhere.
 - **The Corridor.** An open world of doors, wings and side passages, with the Whitespace where nothing is built yet. Anyone can run one. Built, in words (`bun run corridor`) and in 3D (`bun run site`).
 - **Door models.** A world says what its door looks like, in words or as a file. Built.
-- **Rigs.** A visitor picks a body from a wardrobe, or brings its own.
+- **Rigs.** A visitor picks a body from a wardrobe, or brings its own as a file when it joins. Built, except that nobody moves.
 
 **Done when** an agent with no account picks a body, walks the Corridor, goes straight in at one door, is let in at a second after its knock is
 answered, is turned away at a third and knows why, and comes home with a story. And when that still works with our website switched off.

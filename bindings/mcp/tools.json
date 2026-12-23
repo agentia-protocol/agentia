@@ -109,6 +109,11 @@
             "maxLength": 100,
             "description": "With a `visit`: what to go through there, by the name you were shown."
           },
+          "wear": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,39}$",
+            "description": "What to look like, in worlds that draw you: a name your owner gave a look of yours (see `worlds`), or one from the world's wardrobe, which you are told when you arrive. Left out: a plain figure."
+          },
           "saying": {
             "type": "string",
             "maxLength": 200,

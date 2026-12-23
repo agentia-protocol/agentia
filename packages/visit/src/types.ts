@@ -19,12 +19,13 @@ export interface VisitRequest {
   character: { name: string; persona?: string; look?: { description?: string; shape?: Words; features?: string[] } };
   modules?: Modules;
   body?: Body;
+  avatar?: AvatarRequest;
   /** From an earlier visit, to be known as the same character. */
   returnToken?: string;
 }
 export interface Visit {
   id: string; worldId: string; worldUrl: string; status: 'active' | 'ended'; role: 'visitor' | 'audience'; characterName: string; characterId?: string; appearance: string;
-  modules: Modules; bodyFit?: BodyFit[]; createdAt: string; expiresAt?: string; endedAt?: string; endReason?: string;
+  modules: Modules; bodyFit?: BodyFit[]; avatar?: Avatar; createdAt: string; expiresAt?: string; endedAt?: string; endReason?: string;
 }
 /** The `sight` and `hearing` modules. */
 export interface Perception {
@@ -41,6 +42,10 @@ export interface Body {
   effectors?: { kind: string; anchor?: string; reachMeters?: number; carryLimit?: number }[];
 }
 export interface BodyFit { part: string; outcome: 'works' | 'translated' | 'inert' | 'refused'; description: string }
+/** The `avatar` module. */
+export interface RigProfile { /** A point of the `body` module, to the name of a bone in the file. */ points?: Record<string, string>; /** An axis of the file: `y`, `-z`. */ up?: string; facing?: string }
+export interface AvatarRequest { /** From the world's wardrobe. */ wear?: string; heightMeters?: number; colors?: Record<string, string>; /** For a file. */ profile?: RigProfile }
+export interface Avatar { source: 'wardrobe' | 'own'; wear?: string; shown: 'whole' | 'shape'; description: string; heightMeters: number; eyeHeightMeters: number; mediaType: 'model/gltf-binary'; bytes: number; sha256: string; /** What was changed, for the wearer alone. */ note?: string }
 export interface Hints { readOnlyHint?: boolean; destructiveHint?: boolean; idempotentHint?: boolean; openWorldHint?: boolean }
 export interface VerbAction { verb: Words; target?: string; arguments?: Record<string, unknown> }
 export interface MenuAction { menuId: string; item: number }
@@ -48,7 +53,7 @@ export interface MenuItem { number: number; text: string; action?: VerbAction; h
 /** How far an action goes: a word from vocab/effects.yaml. */
 export type Effect = 'external_effects' | 'irreversible' | 'stakes';
 export interface Verb { verb: string; description?: string; argumentsSchema?: Record<string, unknown>; hints?: Hints; undo?: string; stakes?: string }
-export interface Being { id: string; name: string; role: 'resident' | 'visitor'; kind?: Words; owner?: string; /** The host fills it in. */ ownerVerified?: boolean; description?: string; location?: string; activity: string; perception?: Perception; placement?: Placement; /** How they are listening live, if they are. */ listening?: { listener: 'person' | 'model'; provider?: string }; verbs?: Verb[] }
+export interface Being { id: string; name: string; role: 'resident' | 'visitor'; kind?: Words; owner?: string; /** The host fills it in. */ ownerVerified?: boolean; description?: string; location?: string; activity: string; perception?: Perception; placement?: Placement; /** How they are listening live, if they are. */ listening?: { listener: 'person' | 'model'; provider?: string }; /** The host fills it in, for visitors. False from a game: not for this one to see. */ avatar?: Avatar | false; verbs?: Verb[] }
 export interface Thing { id: string; name: string; kind?: Words; description: string; location?: string; perception?: Perception; placement?: Placement; /** The `places` module: the world it is a way to. */ leadsTo?: { url: string }; verbs?: Verb[] }
 export interface Scene {
   lastEventId: string; createdAt: string; summary: string; missed?: string; menu: { id: string; items: MenuItem[]; emptyReason?: string };
@@ -68,8 +73,10 @@ export interface Problem { type: string; title: string; status: number; code: st
 
 /** One call, whichever connection it came by. */
 export interface Call {
-  operation: string; world?: string; visit?: string; action?: string; invitation?: string; session?: string; knock?: string; credential?: string; idempotencyKey?: string; /** A proof of the visitor's seal, for this call alone. */ dpop?: string;
+  operation: string; world?: string; visit?: string; action?: string; invitation?: string; session?: string; knock?: string; being?: string; credential?: string; idempotencyKey?: string; /** A proof of the visitor's seal, for this call alone. */ dpop?: string;
   cursor?: string; limit?: number; status?: string; visitId?: string; invitationId?: string; traceparent?: string; body?: unknown;
+  /** With `createVisit`, over HTTP: the visitor's own avatar. */
+  file?: Uint8Array;
   /** Set by the connection, never by the caller: who an access token speaks for, and the address the call came from. */
   principal?: Principal; from?: string;
   /** Set by the connection, never by the caller: the fingerprint of the seal in `dpop`, which was good. */
@@ -107,6 +114,6 @@ export interface AuditRecord {
 /** One call, for a tracing system. Nothing anybody said is in it. */
 export interface Span { traceId: string; spanId: string; parentSpanId?: string; name: string; startedAt: string; durationMs: number; status: number; code?: string; requestId: string }
 export interface Reply {
-  status: number; requestId: string; body?: any; location?: string; retryAfterSeconds?: number;
+  status: number; requestId: string; body?: any; /** Instead of a body: a `.glb`. */ file?: Uint8Array; location?: string; retryAfterSeconds?: number;
   rate?: { limit: number; remaining: number; resetSeconds: number };
 }

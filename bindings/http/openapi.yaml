@@ -226,6 +226,17 @@ paths:
         content:
           application/json:
             schema: { $ref: '../../spec/schema/core.yaml#/$defs/VisitRequest' }
+          multipart/form-data:
+            schema:
+              type: object
+              description: With a file to look like, for a world with the `avatar` module (`modules/avatar.md`).
+              required: [visit, avatar]
+              properties:
+                visit: { $ref: '../../spec/schema/core.yaml#/$defs/VisitRequest' }
+                avatar: { type: string, format: binary, description: "A .glb, .vrm, .fbx or .obj, as the world allows." }
+            encoding:
+              visit: { contentType: application/json }
+              avatar: { contentType: application/octet-stream }
       responses:
         '201':
           description: "You're in."
@@ -603,6 +614,39 @@ paths:
             application/json:
               schema: { $ref: '../../spec/schema/core.yaml#/$defs/Action' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '410': { $ref: '#/components/responses/Gone' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/HostFailed' }
+  /worlds/{world}/visits/{visit}/avatars/{being}:
+    parameters:
+      - $ref: '#/components/parameters/World'
+      - $ref: '#/components/parameters/Visit'
+      - $ref: '#/components/parameters/Being'
+    get:
+      tags: [Visits]
+      operationId: getAvatar
+      summary: "Get what somebody looks like"
+      description: |
+        The file to draw for a visitor in your scene who has an `avatar`, or for yourself. It is always glTF, written by the host
+        (`modules/avatar.md`). Somebody you can't see now, or who has left, is a 404. Not over a WebSocket.
+      x-level: basic
+      x-module: avatar
+      security: [{ visit: [] }]
+      responses:
+        '200':
+          description: "The file."
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
+            RateLimit-Limit: { $ref: '#/components/headers/RateLimitLimit' }
+            RateLimit-Remaining: { $ref: '#/components/headers/RateLimitRemaining' }
+            RateLimit-Reset: { $ref: '#/components/headers/RateLimitReset' }
+          content:
+            model/gltf-binary:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '410': { $ref: '#/components/responses/Gone' }
         '429': { $ref: '#/components/responses/RateLimited' }
@@ -1157,6 +1201,12 @@ components:
       in: path
       required: true
       description: "The live session's id, long and random."
+      schema: { $ref: '../../spec/schema/core.yaml#/$defs/Id' }
+    Being:
+      name: being
+      in: path
+      required: true
+      description: "The id of a visitor in your scene, or of your own visit."
       schema: { $ref: '../../spec/schema/core.yaml#/$defs/Id' }
     Knock:
       name: knock

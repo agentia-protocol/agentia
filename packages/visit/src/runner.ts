@@ -17,13 +17,14 @@ import { randomBytes } from 'node:crypto';
 import { askHome, homeAddress } from './home.ts';
 import { safePage } from './door.ts';
 import { discoverWarily, HttpConnection, type Connection } from './client.ts';
+import { readFileSync } from 'node:fs';
 import { LiveVisit } from './live-client.ts';
 import { Gate, lines as spoken, type LiveMind, type LiveOutcome } from './live-mind.ts';
 import { openFetch, Unreachable, type Where } from './reach.ts';
 import { compile, faults, vocabulary } from './schemas.ts';
 import { Seal } from './seal.ts';
 import { liveTools, tools } from './tools.ts';
-import type { Action, Being, Call, Effect, Event, MenuItem, Reply, Scene, Thing, Verb, VisitRequest, World } from './types.ts';
+import type { Action, Avatar, AvatarRequest, Being, Call, Effect, Event, MenuItem, Reply, Scene, Thing, Verb, VisitRequest, World } from './types.ts';
 
 // --- what the owner decides ---------------------------------------------------------------------
 /** Each is refused unless the owner allows it. */
@@ -78,8 +79,12 @@ export interface Visitor {
   owner?: string;
   /** Who the visitor is there. Left out: the mind says. */
   character?: VisitRequest['character'];
+  /** What it can look like, by name, in worlds that take files (modules/avatar.md). The mind says only the name. The same rare one can be recognised from one world to the next. */
+  avatars?: Record<string, Own>;
   limits?: Partial<Limits>;
 }
+/** A file on this machine, and what it looks like in words. */
+export interface Own extends Omit<AvatarRequest, 'wear'> { file: string; description: string }
 export interface Entry { at: string; visit?: string; by: 'runner' | 'visitor' | 'world'; what: string; [more: string]: unknown }
 export interface RunnerOptions {
   record?: (e: Entry) => void;
@@ -103,7 +108,7 @@ export function readLink(link: string): { address: string; world: string; invita
 export function checkVisitor(v: unknown): Visitor {
   const known = (o: object, keys: string[], what: string) => { for (const k of Object.keys(o)) if (!keys.includes(k)) throw new Error(`${what} has no ${k}. It has: ${keys.join(', ')}`); };
   if (!v || typeof v !== 'object') throw new Error('A visitor is an object');
-  let o = v as Visitor; known(o, ['address', 'world', 'invitation', 'door', 'alone', 'home', 'owner', 'character', 'limits'], 'A visitor');
+  let o = v as Visitor; known(o, ['address', 'world', 'invitation', 'door', 'alone', 'home', 'owner', 'character', 'avatars', 'limits'], 'A visitor');
   for (const k of ['invitation', 'address'] as const) {
     if (typeof o[k] !== 'string' || !/^\s*https?:/.test(o[k])) continue; const l = readLink(o[k]); if (!l && (k === 'invitation' || o[k].includes('#'))) throw new Error('That is not the whole of an invitation. Copy the link again, to the very end');
     if (!l) continue; if (k === 'invitation' && !l.invitation) throw new Error('That link has no key in it. Copy it again, to the very end');
@@ -120,6 +125,13 @@ export function checkVisitor(v: unknown): Visitor {
   for (const k of ['world', 'invitation', 'owner'] as const) if (o[k] !== undefined && (typeof o[k] !== 'string' || !o[k])) throw new Error(`${k} is text`);
   if (o.home !== undefined) { if (!o.home || typeof o.home !== 'object') throw new Error('home is an address and a key'); known(o.home, ['address', 'key'], 'home'); if (typeof o.home.key !== 'string' || !o.home.key) throw new Error('home: key is text'); homeAddress(String(o.home.address)); }
   if (o.character) { const wrong = faults('core#Character', o.character); if (wrong.length) throw new Error(`character: ${wrong[0]!.pointer} ${wrong[0]!.detail}`); }
+  if (o.avatars !== undefined) {
+    if (!o.avatars || typeof o.avatars !== 'object') throw new Error('avatars are files, by name');
+    for (const [name, a] of Object.entries(o.avatars)) {
+      const bad = faults('core#Word', name); if (bad.length) throw new Error(`avatars: ${JSON.stringify(name)} is no name. Use small letters, digits and _`); known(a ?? {}, ['file', 'description', 'heightMeters', 'colors', 'profile'], `avatars: ${name}`);
+      if (typeof a?.file !== 'string' || typeof a.description !== 'string' || !a.description.trim()) throw new Error(`avatars: ${name} needs a file, and a description for those who can't see it`); const { file: _, description, ...rest } = a; const wrong = [...faults('avatar#AvatarRequest', rest), ...faults('core#Look', { description })]; if (wrong.length) throw new Error(`avatars: ${name}: ${wrong[0]!.pointer} ${wrong[0]!.detail}`);
+    }
+  }
   if (o.limits !== undefined) {
     if (!o.limits || typeof o.limits !== 'object') throw new Error('limits is an object');
     known(o.limits, Object.keys(LIMITS), 'limits');
@@ -150,7 +162,7 @@ export function itemNeeds(i: Pick<MenuItem, 'hints' | 'stakes'>): Effect[] {
 
 // --- the visit ----------------------------------------------------------------------------------
 /** Which world, by its name in the list, and what to say at its door. */
-export interface Going { world?: string; /** Out of a world it is in: the visit there, and what leads on. */ visit?: string; door?: string; answer?: string; saying?: string }
+export interface Going { world?: string; /** Out of a world it is in: the visit there, and what leads on. */ visit?: string; door?: string; answer?: string; saying?: string; /** Its owner's name for a file, or the world's for something in its wardrobe. */ wear?: string }
 const LINE = { maxBytes: 1_048_576, timeoutMs: 25_000 };
 export interface Answer { text: string; isError?: boolean }
 /** A world to go to. `line` is its host. */
@@ -256,10 +268,11 @@ export class Runner {
     });
   }
   async #list(): Promise<Answer> {
+    const own = this.#v.avatars ?? {};
     const shared = await this.#shared(); const set = this.#set(); let mine: string[] = [];
     if (set) { const c = await set.line(); const id = await this.#first(set, c); if (typeof id === 'string') { const r = await this.#send(c, { operation: 'getWorld', world: id }); if (r.status === 200) mine = [`- ${this.#quote(this.#as<World>('core#World', r.body).name, 80)}. This is where you go if you don't say.`]; } }
     const lines = [...mine, ...shared.map((p) => `- ${this.#quote(p.name, 90)}, of ${this.#quote(p.owner, 80)}.${p.locked ? ' You have to get past its door first.' : ''}`)];
-    return { text: lines.length ? [FRAME, 'You can go to:', ...lines, 'Arrive with the name of one as `world`.'].join('\n') : 'Nobody has shared a world with you yet.' };
+    return { text: lines.length ? [FRAME, 'You can go to:', ...lines, 'Arrive with the name of one as `world`.', ...(Object.keys(own).length ? [`In worlds that draw you, you can \`wear\` something your owner gave you: ${Object.entries(own).map(([n, a]) => `${n} (${this.#quote(a.description, 200)})`).join(', ')}.`] : [])].join('\n') : 'Nobody has shared a world with you yet.' };
   }
   /** Where to go, by the name it has in the list. */
   async #where(name?: string): Promise<Place | Answer> {
@@ -378,7 +391,7 @@ export class Runner {
     return this.#arrivals.length >= this.limits.visits ? no(`Your owner allows ${plural(this.limits.visits, 'visit')} a day, and you have made them.`) : undefined;
   }
   /** Goes in. `from`: out of a visit, and on its allowance. */
-  async #enter(place: Place, { answer, saying, ...character }: VisitRequest['character'] & Pick<Going, 'answer' | 'saying'>, live?: (s: Stay, scene: Scene) => void, from?: Stay): Promise<Answer> {
+  async #enter(place: Place, { answer, saying, wear, ...character }: VisitRequest['character'] & Pick<Going, 'answer' | 'saying' | 'wear'>, live?: (s: Stay, scene: Scene) => void, from?: Stay): Promise<Answer> {
     if (place.found && !this.#may('open')) return no(this.#held('open'));
     const line = place.line(); const c = await line; const id = await this.#first(place, c); if (typeof id !== 'string') return id;
     const w = await this.#send(c, { operation: 'getWorld', world: id }); if (w.status !== 200) return no(this.#refusal(w));
@@ -391,13 +404,14 @@ export class Runner {
     if (over.length) { this.#note({ by: 'runner', what: 'stayed_out', needs: over }); return no(`You can't go there. ${this.#forbidden(over)}`); }
     if (!world.open) return no('The world is closed now.');
     const locked = world.access === 'invitation'; if (place.found && locked && !this.#may('knock')) return no(`It is locked. ${this.#held('knock')}`);
+    const worn = this.#wears(world, wear); if (worn && 'text' in worn) return worn;
     const trip: Trip = from?.trip ?? { since: this.#o.now(), used: { actions: 0, lines: 0, tries: 0, characters: 0, doors: 0 }, recent: [], stays: new Set() };
     // (coming back to a door that is still thinking isn't another one)
     if (from && this.#doors.get(world.url)?.knock?.as !== (this.#v.character ?? character).name) { if (trip.used.doors >= this.limits.doors) return no(`Your owner allows you ${plural(this.limits.doors, 'way')} on to other worlds in a visit, and you have used them.`); trip.used.doors++; }
     const speech = this.limits.lines > trip.used.lines && !!world.modules.speech;
     const body: VisitRequest = {
-      ...(this.#v.owner ? { owner: this.#v.owner } : {}), character: this.#v.character ?? character,
-      agent: { mind: 'ai', detail: 'full', maxCharacters: 8000 }, modules: { core: { version: '1.0' }, ...(speech ? { speech: { version: '0.1' } } : {}), ...(world.modules.intents ? { intents: { version: '0.2' } } : {}), ...(world.modules.places && !live && this.#may('look') ? { places: { version: '0.1' } } : {}), ...(live ? { live: { version: '0.2' }, ...Object.fromEntries(['sight', 'hearing'].filter((m) => world.modules[m]).map((m) => [m, { version: '0.1' }])) } : {}) },
+      ...(this.#v.owner ? { owner: this.#v.owner } : {}), character: worn?.look ? { ...(this.#v.character ?? character), look: { ...(this.#v.character ?? character).look, description: worn.look } } : this.#v.character ?? character, ...(worn?.avatar ? { avatar: worn.avatar } : {}),
+      agent: { mind: 'ai', detail: 'full', maxCharacters: 8000 }, modules: { core: { version: '1.0' }, ...(speech ? { speech: { version: '0.1' } } : {}), ...(world.modules.intents ? { intents: { version: '0.2' } } : {}), ...(worn?.avatar ? { avatar: { version: '0.1' } } : {}), ...(world.modules.places && !live && this.#may('look') ? { places: { version: '0.1' } } : {}), ...(live ? { live: { version: '0.2' }, ...Object.fromEntries(['sight', 'hearing'].filter((m) => world.modules[m]).map((m) => [m, { version: '0.1' }])) } : {}) },
     };
     // its own owner's home is asked, and never one that the world names. (`at`: a pass only ever goes where it is for)
     const pass = at && !place.found && this.#v.home && world.modules.home ? await this.#pass(this.#v.home, world.url, body.character.name) : undefined;
@@ -409,10 +423,11 @@ export class Runner {
     // (asked again, because another arrival may have got here first)
     const many = from ? undefined : this.#many(); if (many) return many;
     const now = this.#o.now(); if (!from) this.#arrivals.push(now);
-    let r = await this.#send(c, { operation: 'createVisit', world: id, body, ...(credential ? { credential } : {}) }, sealed);
-    if (known && r.status === 401) { this.#note({ by: 'runner', what: 'invitation_refused', why: 'The world is open, so the visitor goes in as a stranger' }); r = await this.#send(c, { operation: 'createVisit', world: id, body }, sealed); }
+    const file = worn?.file ? { file: worn.file } : {};
+    let r = await this.#send(c, { operation: 'createVisit', world: id, body, ...file, ...(credential ? { credential } : {}) }, sealed);
+    if (known && r.status === 401) { this.#note({ by: 'runner', what: 'invitation_refused', why: 'The world is open, so the visitor goes in as a stranger' }); r = await this.#send(c, { operation: 'createVisit', world: id, body, ...file }, sealed); }
     if (r.status !== 201 && r.status !== 200) { if (!from) this.#arrivals.splice(this.#arrivals.indexOf(now), 1); if (atDoor && r.status === 401) delete this.#doors.get(world.url)!.knock; return no(`You could not go in. ${this.#refusal(r)}`); }
-    const { visit, accessToken, returnToken, scene } = this.#as<{ visit: { id: string; role: string; appearance: string; modules: { speech?: { maxLines?: unknown }; intents?: { version: string; kinds?: unknown } } }; accessToken: string; returnToken?: string; scene: Scene }>('core#VisitCreated', r.body);
+    const { visit, accessToken, returnToken, scene } = this.#as<{ visit: { id: string; role: string; appearance: string; avatar?: Avatar; modules: { speech?: { maxLines?: unknown }; intents?: { version: string; kinds?: unknown } } }; accessToken: string; returnToken?: string; scene: Scene }>('core#VisitCreated', r.body);
     this.#secrets.add(accessToken); if (returnToken) this.#secrets.add(returnToken); if (atDoor !== undefined) delete this.#doors.get(world.url)!.knock;
     // what a veiled world is like is told to those inside
     if (world.veiled) { const all = await this.#send(c, { operation: 'getWorld', world: id, credential: accessToken }); if (all.status === 200) world = this.#as<World>('core#World', all.body); }
@@ -425,9 +440,23 @@ export class Runner {
     this.#note({ by: 'visitor', what: 'arrived', visit: s.handle, as: body.character, world: this.#clean(world.name, 80) });
     return this.#tell(s, [
       live ? 'You are in.' : `You are in. Your visit is ${s.handle}.`, ...(visit.role === 'audience' ? ['You are here to watch.'] : []), ...(s.speaks ? [`You can talk here. You have ${plural(lines, 'line')}.`] : []),
-      ...this.#also(s, ' too'), `The world: ${this.#quote(world.name, 80)}. ${this.#quote(world.description, 400)}`, `How you appear: ${this.#quote(visit.appearance, 400)}`, ...(world.entrance ? [`How it would like you to come in: ${this.#quote([vocabulary.entrances[world.entrance.kind]?.means, world.entrance.text].filter(Boolean).join('. ') || world.entrance.kind, 400)}`] : []),
+      ...this.#also(s, ' too'), `The world: ${this.#quote(world.name, 80)}. ${this.#quote(world.description, 400)}`, `How you appear: ${this.#quote(visit.appearance, 400)}`, ...(visit.avatar?.note ? [`About what you wear: ${this.#quote(visit.avatar.note, 400)}`] : []), ...(worn?.note ? [worn.note] : []), ...(!worn && world.modules.avatar && this.#wardrobe(world).length ? [`Others see a plain figure. To look like something, leave, and \`arrive\` with a \`wear\`: ${this.#wardrobe(world).slice(0, 12).map((x) => `${x.name} (${this.#quote(x.description, 80)})`).join(', ')}.`] : []), ...(world.entrance ? [`How it would like you to come in: ${this.#quote([vocabulary.entrances[world.entrance.kind]?.means, world.entrance.text].filter(Boolean).join('. ') || world.entrance.kind, 400)}`] : []),
       ...[['How it works', world.rules], ['What it asks of guests', world.manners]].flatMap(([what, list]) => ((list as string[] | undefined) ?? []).slice(0, 8).map((x) => `${what as string}: ${this.#quote(x, 400)}`)),
     ], scene);
+  }
+  /** What a world has to wear. The names are words by the schema, so that they can't say much. */
+  #wardrobe(w: World): { name: string; description: string }[] { const m = w.modules.avatar; return m && !faults('avatar#Settings', m).length ? (m.wardrobe as { name: string; description: string }[]) : []; }
+  /** AVATAR-8: a file goes out only if its owner put it in the settings, and by the name it has there. */
+  #wears(w: World, wear?: string): { avatar?: AvatarRequest; file?: Uint8Array; look?: string; note?: string } | Answer | undefined {
+    if (wear === undefined) return undefined; const own = this.#v.avatars ?? {}; const hangs = this.#wardrobe(w);
+    if (Object.hasOwn(own, wear)) {
+      const { file, description, ...avatar } = own[wear]!; const { formats = [], maxBytes = 0 } = (hangs.length || w.modules.avatar ? w.modules.avatar : {}) as { formats?: unknown; maxBytes?: unknown }; let bytes: Uint8Array;
+      if (!Array.isArray(formats) || !formats.length) return { look: description, note: 'Files are not taken here, so others only have the words for what you wear.' };
+      try { bytes = new Uint8Array(readFileSync(file)); } catch { this.#note({ by: 'runner', what: 'failed', tool: 'arrive', why: `the file of ${wear} can't be read` }); return no(`The file of ${wear} can't be read. Tell your owner, or go without it.`); }
+      return bytes.length > Number(maxBytes) ? { look: description, note: 'That file is too big for this world, so others only have the words for what you wear.' } : { look: description, avatar, file: bytes };
+    }
+    if (hangs.some((x) => x.name === wear)) return { avatar: { wear } };
+    const all = [...Object.keys(own), ...hangs.map((x) => x.name)]; return no(all.length ? `There is nothing called that to wear. There is: ${[...new Set(all)].slice(0, 30).join(', ')}.` : 'There is nothing to wear in that world. Say what you look like in `look`.');
   }
   /** The other worlds that this trip is in, and how to go on there. */
   #also(s: Stay, too = ''): string[] { return [...s.trip.stays].filter((o) => o !== s).map((o) => `You are still in ${this.#quote(o.name, 80)}${too}. Your visit there is ${o.handle}.`); }

@@ -4,6 +4,7 @@
  * Without them it is a Basic host that forgets everything when it stops.
  */
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { AVATARS, AvatarRefused, avatarModule, fromFile, fromWardrobe, type AvatarSettings, type Wardrobe, type Worn } from './avatar.ts';
 import { readOffer } from './sdp.ts';
 import { askHomeDoor, Doors, ENTRY_SECONDS, asWay, settled, type Admission, type Way } from './door.ts';
 import { LiveSessions, type LiveLimits, type LiveSessionRequest, type LiveWorld } from './live.ts';
@@ -11,11 +12,11 @@ import { faults, vocabulary } from './schemas.ts';
 import { Seals } from './seal.ts';
 import { asLocks, inWords, readWay, type StoredWay } from './ways.ts';
 import type { Item, Store } from './store.ts';
-import type { Action, AuditRecord, Being, Body, BodyFit, Call, DoorLook, Effect, Event, Invitation, KnockRequest, MenuAction, MenuItem, Modules, PassLimits, Perception, Placement, Problem, Recap, Reply, Scene, Service, Span, Thing, Verb, VerbAction, Visit, VisitRequest, Words, World } from './types.ts';
+import type { Action, AuditRecord, Avatar, Being, Body, BodyFit, Call, DoorLook, Effect, Event, Invitation, KnockRequest, MenuAction, MenuItem, Modules, PassLimits, Perception, Placement, Problem, Recap, Reply, Scene, Service, Span, Thing, Verb, VerbAction, Visit, VisitRequest, Words, World } from './types.ts';
 
 // --- what a game is ---------------------------------------------------------------------------
 export type { BodyFit };
-export interface Guest { id: string; name: string; owner?: string; /** The host knows the owner. Otherwise `owner` is only what they wrote. */ ownerVerified?: boolean; /** The same each time they come back, in a world that `remembers`. Two visits at once can have the same one. */ characterId?: string; /** Without its `returnToken`. */ request: VisitRequest; /** What they sent, if the `body` module was agreed. */ body?: Body; /** What was agreed. Missing for a visit kept by an older version. */ modules?: Visit['modules'] }
+export interface Guest { id: string; name: string; owner?: string; /** The host knows the owner. Otherwise `owner` is only what they wrote. */ ownerVerified?: boolean; /** The same each time they come back, in a world that `remembers`. Two visits at once can have the same one. */ characterId?: string; /** Without its `returnToken`. */ request: VisitRequest; /** What they sent, if the `body` module was agreed. */ body?: Body; /** What they look like, if the `avatar` module was agreed and they asked for one. */ avatar?: Avatar; /** What was agreed. Missing for a visit kept by an older version. */ modules?: Visit['modules'] }
 export interface Offer extends Omit<MenuItem, 'number' | 'action'> { action: VerbAction }
 export interface GameScene {
   summary: string;
@@ -50,6 +51,8 @@ export interface Game {
   world: Omit<World, 'url'>;
   /** What its door looks like from outside, for whoever draws a way here. `model`: the file itself, a `.glb`, which the host serves (modules/places.md). */
   door?: { look: DoorLook; model?: Uint8Array };
+  /** What a visitor can wear, for a world that draws them. With it the world has the `avatar` module, which the host writes (modules/avatar.md). The host puts what somebody wears on them in the scene. */
+  avatars?: { wardrobe: Wardrobe; settings?: AvatarSettings; /** False: only what is in the wardrobe. */ files?: boolean };
   /** Gives each visitor a `returnToken`, so that `characterId` is the same when they come back. The rule card can't say `retention: nothing`. */
   remembers?: boolean;
   /** The verbs it takes, `look` and `say` included. The host sees to `keep`, and `attempt` to `try`. */
@@ -98,7 +101,7 @@ export interface HostOptions {
 // --- errors -----------------------------------------------------------------------------------
 const STATUS: Record<string, number> = {
   invalid_request: 400, unauthorized: 401, insufficient_scope: 403, invitation_required: 403, mind_not_allowed: 403, not_welcome: 403, seal_invalid: 401, module_required: 403, not_found: 404, method_not_allowed: 405,
-  idempotency_conflict: 409, visit_active: 409, visit_ended: 410, rate_limited: 429, host_failed: 500, world_full: 503, too_many_visits: 409, world_closed: 503, busy: 503,
+  idempotency_conflict: 409, visit_active: 409, visit_ended: 410, rate_limited: 429, host_failed: 500, world_full: 503, avatar_refused: 400, too_many_visits: 409, world_closed: 503, busy: 503,
 };
 export class CallError extends Error {
   constructor(readonly code: string, readonly detail?: string, readonly more: Record<string, unknown> = {}, readonly retryAfterSeconds?: number, readonly rate?: Reply['rate']) { super(code); }
@@ -231,6 +234,8 @@ export class Host {
   #outbox: (() => void)[] = [];
   /** Who is on the way in, and not in `#stays` yet. */
   #entering?: Guest;
+  /** What visitors look like, by visit, for as long as it lasts. */
+  readonly #worn = new Map<string, Worn>();
   readonly #secrets: Map<string, string>;
   readonly #secretId: string;
   readonly #o: Required<Pick<HostOptions, 'now' | 'eventsKept' | 'keepEverySeconds' | 'log'>> & HostOptions;
@@ -263,6 +268,9 @@ export class Host {
     if (secrets.some((s) => s.length < 32)) throw new Error('A secret must be at least 32 characters');
     this.#secrets = new Map(secrets.map((s) => [digest(`id:${s}`).slice(0, 8), s])); this.#secretId = [...this.#secrets.keys()][0]!;
     for (const g of games) {
+      // (it is what the wardrobe says, so that the two can't differ)
+      if (g.avatars) { const { wardrobe, settings, files } = g.avatars; const m = avatarModule(wardrobe, settings); g.world = { ...g.world, modules: { ...g.world.modules, avatar: files === false ? { version: m.version, formats: [], wardrobe: m.wardrobe } : m } }; const bad = faults('avatar#Settings', g.world.modules.avatar); if (bad.length) throw new Error(`${g.world.id}: its wardrobe ${JSON.stringify(bad)}`); }
+      if (!!g.world.modules.avatar !== !!g.avatars) throw new Error(`${g.world.id}: the avatar module comes from \`avatars\``);
       const wrong = faults('core#World', { ...g.world, url: `${NOWHERE}/worlds/${g.world.id}` });
       if (wrong.length) throw new Error(`${g.world.id}: ${JSON.stringify(wrong)}`);
       if (!!g.world.modules.live !== !!g.live) throw new Error(`${g.world.id}: the live module and \`live\` go together`);
@@ -349,6 +357,7 @@ export class Host {
     for (const { kind, id, value } of items) {
       const v = value as any; this.#seq = Math.max(this.#seq, v.seq ?? 0);
       if (kind === 'visit') { const game = this.#games.get(v.visit.worldId); if (game) this.#stays.set(id, { kept: v, game, followers: new Set() }); else this.#homeless.set(id, Date.parse(v.visit.endedAt ?? v.visit.expiresAt) + this.#retention.visitSeconds * 1000); }
+      if (kind === 'avatar') this.#worn.set(id, { avatar: v.avatar, file: new Uint8Array(Buffer.from(v.file, 'base64')) });
       if (kind === 'invitation') this.#invitations.set(id, v);
       if (kind === 'retry') this.#retries.set(id, v);
       if (kind === 'gone') this.#gone.set(id, v);
@@ -358,6 +367,7 @@ export class Host {
       if (kind === 'audit') { this.#audit.push(v); this.#seq = Math.max(this.#seq, Number(id)); }
       if (kind === 'game' && carriesOn) this.#games.get(id)?.restore!(v);
     }
+    for (const id of [...this.#worn.keys()]) if (!this.#stays.has(id) || this.#stays.get(id)!.kept.recap) this.#undress(id);
     for (const s of this.#stays.values()) {
       // (kept by a version that didn't say: whoever came with a key or a sign-in has an ownerKey)
       s.kept.guest.ownerVerified ??= s.kept.ownerKey !== '';
@@ -379,6 +389,7 @@ export class Host {
     if (this.#dirty.size && this.#o.store) {
       const now = (kind: string, id: string): unknown => ({
         visit: () => this.#stays.get(id)?.kept, invitation: () => this.#invitations.get(id), retry: () => this.#retries.get(id), gone: () => this.#gone.get(id), used: () => this.#used.get(id), removed: () => this.#removed.get(id), settings: () => this.#settings.get(id),
+        avatar: () => { const w = this.#worn.get(id); return w && { avatar: w.avatar, file: Buffer.from(w.file).toString('base64') }; },
         audit: () => this.#audit.find((a) => a.id === `aud_${Number(id)}`), game: () => this.#games.get(id)?.save?.(),
       } as Record<string, () => unknown>)[kind]!();
       const all = [...this.#dirty.values()].map((d) => ({ ...d, value: now(d.kind, d.id) }));
@@ -387,6 +398,8 @@ export class Host {
     this.#dirty.clear();
     for (const tell of this.#outbox.splice(0)) tell();
   }
+  /** AVATAR-6: nobody looks like anything once they have left. */
+  #undress(id: string) { if (this.#worn.delete(id)) this.#touch('avatar', id); }
   #iso(ms = this.#o.now()) { return new Date(ms).toISOString(); }
   #changed(s: Stay) { this.#touch('visit', s.kept.visit.id); }
   #played(g: Game) { this.#touch('game', g.world.id); }
@@ -422,6 +435,22 @@ export class Host {
     return { ...body, look, ...(model ? { model: { url: `${base}/worlds/${world.id}/door/model.glb`, mediaType: 'model/gltf-binary', bytes: model.length, sha256: createHash('sha256').update(model).digest('hex') } } : {}) };
   }
   doorModel(world: string): Uint8Array | undefined { return this.#games.get(world)?.door?.model; }
+  /** How many bytes of a visitor's own file this world takes, if it takes any. */
+  takesFile(world: string): number { const a = this.#games.get(world)?.avatars; return a && a.files !== false ? (a.settings ?? AVATARS).maxBytes : 0; }
+  /** What somebody will look like. A file is read here, and kept nowhere (AVATAR-4). */
+  #dressed(game: Game, { avatar: asked, character }: VisitRequest, file?: Uint8Array): Worn | undefined {
+    const { wardrobe, settings } = game.avatars!; const refused = (why: string) => new CallError('avatar_refused', why);
+    if (file) {
+      if (!this.takesFile(game.world.id)) throw refused('This world takes no files. See what is in its wardrobe.');
+      if (file.length > this.takesFile(game.world.id)) throw refused(`A file here is at most ${this.takesFile(game.world.id)} bytes.`);
+      if (asked?.wear !== undefined) throw new CallError('invalid_request', undefined, { errors: [{ pointer: '/avatar/wear', detail: 'is for something from the wardrobe, and not together with a file' }] });
+      const description = character.look?.description?.trim(); if (!description) throw new CallError('invalid_request', undefined, { errors: [{ pointer: '/character/look/description', detail: 'has to say what the file looks like, for whoever can not see it' }] });
+      try { return fromFile(file, description, asked ?? {}, settings); } catch (e) { throw e instanceof AvatarRefused ? refused(e.message) : e; }
+    }
+    if (asked?.wear === undefined) return undefined;
+    if (!Object.hasOwn(wardrobe, asked.wear)) throw refused(`There is no such thing in the wardrobe. There is: ${Object.keys(wardrobe).join(', ') || 'nothing'}.`);
+    return fromWardrobe(asked.wear, wardrobe[asked.wear]!, asked, settings);
+  }
   /** What needs no lock to say: whether you may just come in, and what arriving would be turned down for (KNOCK-2, KNOCK-3). */
   #answered(game: Game, c: Call): Omit<Reply, 'requestId'> | undefined {
     const { world } = game; const free = world.access === 'anyone'; const nowhere = !world.modules.door;
@@ -500,6 +529,12 @@ export class Host {
         const { s, rate } = this.#stay(c, 'visits:read');
         if (!s.kept.recap) throw new CallError('visit_active');
         return { status: 200, body: s.kept.recap, rate };
+      }
+      case 'getAvatar': {
+        const { s, rate } = this.#here(c); if (!s.kept.visit.modules.avatar) throw new CallError('module_required', 'This takes a visit with the avatar module.', { requiredModules: ['avatar'] });
+        // AVATAR-6: only of somebody they can see now, or their own
+        const seen = c.being === s.kept.visit.id || s.game.scene(s.kept.guest).beings.some((b) => b.id === c.being && b.role === 'visitor' && b.avatar !== false); const worn = seen ? this.#worn.get(c.being!) : undefined;
+        if (!worn) throw new CallError('not_found', 'There is nobody here with that id who wears anything.'); return { status: 200, file: worn.file, rate };
       }
       case 'getScene': { const { s, rate } = this.#here(c); this.#alive(s); return { status: 200, body: this.#scene(s), rate }; }
       case 'listEvents': {
@@ -647,7 +682,7 @@ export class Host {
   // --- live
   #liveHere(s: Stay) {
     if (!s.game.live) throw new CallError('not_found', "This world isn't live.");
-    if (!s.kept.visit.modules.live || s.kept.visit.role === 'audience') throw new CallError('module_required', 'A live session takes a visitor whose visit has the live module.');
+    if (!s.kept.visit.modules.live || s.kept.visit.role === 'audience') throw new CallError('module_required', 'A live session takes a visitor whose visit has the live module.', { requiredModules: ['live'] });
   }
   #goLive(c: Call) {
     const { world } = this.#game(c); const s = this.#stays.get(c.visit ?? ''); if (!s || s.game.world.id !== world.id) { this.#public(c); throw new CallError('not_found', 'There is no such visit.'); }
@@ -706,7 +741,7 @@ export class Host {
     if (![sentBy, name, persona, look?.description, ...(look?.features ?? [])].every((x) => x === undefined || plain(x)) || !name.trim()) throw new CallError('invalid_request', "A name, a persona and a look are plain words on one line, without links, markup or letters that can't be seen.");
     const key = this.#key(c);
     if (key !== undefined && !owner && key.length < 22) throw new CallError('invalid_request', 'Without an invitation, the Idempotency-Key must be at least 22 characters, long and random.');
-    const slot = key === undefined ? undefined : this.#slot('arrive', world.id, owner?.key ?? '', key); const body = digest(canonical(c.body));
+    const slot = key === undefined ? undefined : this.#slot('arrive', world.id, owner?.key ?? '', key); const body = digest(canonical(c.body) + (c.file ? ` ${createHash('sha256').update(c.file).digest('hex')}` : ''));
     const pass = c.principal?.pass; if (pass) this.#pass(c, slot);
     const before = this.#before(slot, body);
     if (before) { if (pass) this.#spent(c, slot); return { ...before, rate }; }
@@ -720,17 +755,20 @@ export class Host {
     if (atOnce !== undefined && [...this.#stays.values()].filter((s) => s.game === game && !s.kept.recap && s.kept.ownerKey === owner!.key).length >= atOnce) throw new CallError('too_many_visits');
     const modules = agree(world.modules, request.modules ?? {});
     const missing = Object.entries(world.modules).filter(([id, m]) => m.required && !modules[id]).map(([id]) => id);
+    const dressed = modules.avatar && !missing.length ? this.#dressed(game, request, c.file) : undefined;
+    if (c.file && !modules.avatar) throw new CallError('module_required', world.modules.avatar ? 'A file is for the avatar module. Ask for it in `modules`.' : 'This world has no avatar module, so it takes no files.', { requiredModules: ['avatar'] });
     const id = newId('vis'); const of = `visit ${id}`; const now = this.#iso();
     // SEAL-2: a seal and a name are the same character each time, unless a token or a home says who it is
     const seal = c.seal ?? pass?.seal; const sealed = seal && (!pass || c.principal!.issuer === 'door') ? `chr_${digest(canonical(['seal', world.id, seal, request.character.name.trim().toLowerCase()])).slice(0, 16)}` : undefined;
     const returns = game.remembers && !pass ? this.#returning(world.id, owner?.key ?? '', returnToken, sealed) : undefined; const known = game.remembers ? returns?.id ?? sealed ?? pass?.character?.id : undefined; const character = known ? { characterId: known } : {};
-    const guest: Guest = { id, name: request.character.name.trim() || 'Somebody', owner: verified ? owner!.name : pass?.owner ?? request.owner, ownerVerified: verified, ...character, request, modules, ...(modules.body && request.body ? { body: request.body } : {}) };
+    const guest: Guest = { id, name: request.character.name.trim() || 'Somebody', owner: verified ? owner!.name : pass?.owner ?? request.owner, ownerVerified: verified, ...character, request, modules, ...(modules.body && request.body ? { body: request.body } : {}), ...(dressed ? { avatar: dressed.avatar } : {}) };
     const visit: Omit<Visit, 'worldUrl'> = { id, worldId: world.id, status: 'active', role: missing.length ? 'audience' : 'visitor', characterName: guest.name, ...character, appearance: '', modules, createdAt: now, expiresAt: now };
     const s: Stay = { game, followers: new Set(), kept: { seq: ++this.#seq, visit, guest, tokenHash: digest(this.#secret(of)!), ownerKey: owner?.key ?? '', ...(visitMinutes === undefined ? {} : { maxSeconds: visitMinutes * 60 }), ...(way === undefined ? {} : { way }), menus: [], events: [], nextEvent: 1, actions: [], retries: {} } };
     // others are told about it before it is in
     this.#entering = guest; let entered: ReturnType<Game['enter']>;
     try { entered = visit.role === 'audience' ? `You're watching. Nobody here can see you. Acting needs ${missing.join(' and ')}.` : game.enter(guest, this.#stage); } finally { this.#entering = undefined; }
     Object.assign(visit, typeof entered === 'string' ? { appearance: entered } : entered);
+    if (dressed) { visit.avatar = dressed.avatar; const { note: _, ...others } = dressed.avatar; this.#worn.set(id, { avatar: others, file: dressed.file }); this.#touch('avatar', id); }
     this.#stays.set(id, s); this.#played(game); this.#alive(s); if (pass) this.#spent(c, slot);
     if (by) this.#keep('invitation', by.id, { ...by, lastUsedAt: now, ...(by.once && !by.seal ? { seal: c.seal!, sealedAt: now } : {}) });
     return { ...this.#answer(slot, body, of, 'accessToken', { status: 201, location: `/worlds/${world.id}/visits/${id}`, body: { visit: { ...visit }, scene: this.#scene(s) } }, { visit: id }, returns), rate };
@@ -803,7 +841,8 @@ export class Host {
       menu: { ...menu, ...(items.length ? {} : { emptyReason: audience ? k.visit.appearance : 'There is nothing to do just now.' }) },
       self: { ...(audience ? { location: 'watching' } : trim([g.self])[0]), ...(k.standing ? { standingActionId: k.standing.actionId } : {}) },
     };
-    const heard = (b: Being): Being => { const listening = this.live?.listening(b.id); return this.#vouched(listening ? { ...b, listening } : b); };
+    // (AVATAR-1: only for those with the module, and only what the host itself knows of them)
+    const heard = ({ avatar, ...b }: Being): Being => { const listening = this.live?.listening(b.id); const worn = k.visit.modules.avatar && b.role === 'visitor' && avatar !== false ? this.#worn.get(b.id)?.avatar : undefined; return this.#vouched({ ...b, ...(listening ? { listening } : {}), ...(worn ? { avatar: worn } : {}) }); };
     const full = { beings: trim(g.beings.map(heard)), things: trim(g.things) }; const seen = { beings: digest(canonical(full.beings)), things: digest(canonical(full.things)) };
     if (agent.detail === 'full') {
       const unchanged = (['beings', 'things'] as const).filter((l) => agent.changesOnly && k.sent?.[l] === seen[l]);
@@ -1103,7 +1142,7 @@ export class Host {
     this.#played(s.game);
     this.#send(s, { type: 'visit_ended', source: { role: 'host' }, text: end.text }, 'you', mentions);
     k.recap = { visitId: id, ...end, createdAt: now }; if (mentions) k.recapMentions = mentions;
-    delete k.visit.expiresAt;
+    delete k.visit.expiresAt; this.#undress(id);
     Object.assign(k.visit, { status: 'ended', endedAt: now, endReason: why });
     for (const f of s.followers) this.#outbox.push(() => f.ended());
     this.#outbox.push(() => this.live?.over(id));

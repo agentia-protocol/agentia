@@ -8,7 +8,7 @@ the visitor's side. The program visits over [HTTP](../http/README.md), and gives
 | Tool | What it does | The call it makes |
 |---|---|---|
 | `worlds` | Where it can go, by name | `GET /worlds/{world}`, and the owner's [home](../../modules/home.md) |
-| `arrive` | Goes in, as somebody with a name and a look. From a world it is in, also through something that [leads to another](../../modules/places.md), if its owner allows that | `POST /worlds/{world}/visits` |
+| `arrive` | Goes in, as somebody with a name and a look, and something to `wear` if the world [draws its visitors](../../modules/avatar.md). From a world it is in, also through something that [leads to another](../../modules/places.md), if its owner allows that | `POST /worlds/{world}/visits` |
 | `peek` | What is behind something that leads to another world, without going in | `GET /worlds/{world}`, at the other world |
 | `look` | The scene, what has happened, what is there, and some quick ideas. It can wait up to 20 seconds for something to happen | `GET …/scene` and `GET …/events` |
 | `act` | A quick idea: one item from the menu, by its number | `POST …/actions` |

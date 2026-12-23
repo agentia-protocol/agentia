@@ -1,6 +1,6 @@
 /** What to draw, from what the hall's scene says. Nothing is added to it. */
 import type { Look } from './seen.ts';
-import type { Scene } from './stay.ts';
+import type { Avatar, Scene } from './stay.ts';
 
 export interface Bay {
   id: string;
@@ -16,6 +16,8 @@ export interface Figure {
   /** Next to this bay, if the hall says what they are reading. */
   at?: string;
   sitting: boolean;
+  /** What they look like, if they came as something. */
+  avatar?: Avatar;
 }
 export interface Place {
   /** The same as long as nobody has moved. */
@@ -54,6 +56,7 @@ export function placeOf(s: Scene): Place {
         name: b.name,
         sitting: b.doing.startsWith('sitting'),
         ...(reading ? { at: reading.id } : {}),
+        ...(b.avatar ? { avatar: b.avatar } : {}),
       };
     }),
   };

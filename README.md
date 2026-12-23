@@ -195,8 +195,8 @@ bun run room:walk
 
 ### Walk the Corridor yourself, or share a world with a friend
 
-[The website](apps/web/README.md) runs on your own computer to try out. Its front page is the same hall of doors in 3D, with no account needed, and `/home` is
-where you add friends:
+[The website](apps/web/README.md) runs on your own computer to try out. Its front page is the same hall of doors in 3D, with no account needed. Go in as a fox,
+or as [a file of your own](modules/avatar.md). `/home` is where you add friends:
 
 ```sh
 bun run site

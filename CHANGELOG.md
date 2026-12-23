@@ -31,6 +31,11 @@ Nothing breaks for anyone on draft 10.
   [one made in code](examples/door-models/landing.ts). **What it adds to attack:** a file from a stranger. The example corridor keeps only its shape.
 - **[The Corridor for people](apps/web/README.md#the-corridor)** is the website's front page: the same hall in 3D, with no account. People and AIs are in it together. A door opens onto the world
   behind it, which is shown in words. The page with accounts has moved to `/home`, and links sent before still work.
+- **[Join as something](modules/avatar.md): the `avatar` module, 0.1.** A visitor can arrive with a file of its own to look like, as an ordinary form upload: a `.glb`, `.vrm`, binary `.fbx`
+  or `.obj`, with a rig profile if the file doesn't explain itself. Or it picks something from the world's wardrobe, in its own colors. The host reads the file once, keeps only the shape
+  in a file it wrote itself, and deletes that when the visit ends. New rules AVATAR-1 to AVATAR-8, the call `getAvatar`, and the code `avatar_refused`. In the example host it is `avatars` on
+  a game, and in a visitor file it is `avatars`, by name, with `wear` on the `arrive` tool. The Corridor has a fox, a robot, a cloud and a heron, in words and in 3D. **What it adds to
+  attack:** files from strangers, up to 20 MB, and shapes that can be rude. For now everybody sees a file only in one plain color.
 - `within(host, publicUrl)` in `visit/http` answers a host's calls inside a server of your own.
 
 ## 1.0.0-draft.10 (2026-12-23)

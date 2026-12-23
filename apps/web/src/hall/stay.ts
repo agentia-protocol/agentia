@@ -25,6 +25,25 @@ export interface Being {
   about: string;
   doing: string;
   verbs: Verb[];
+  avatar?: Avatar;
+}
+/** What somebody looks like. The same `sha256` is the same drawing. */
+export interface Avatar {
+  sha256: string;
+  height: number;
+  eyes: number;
+  about: string;
+  /** Only of your own: what was changed about it. */
+  note: string;
+}
+/** What somebody would like to look like. */
+export interface Outfit {
+  wear?: string;
+  colors?: Record<string, string>;
+  heightMeters?: number | undefined;
+  own?: boolean;
+  file?: File | undefined;
+  description?: string;
 }
 export interface Thing {
   id: string;
@@ -48,6 +67,18 @@ const verbs = (v: unknown): Verb[] =>
     about: text(x.description, 200),
     asks: Array.isArray(of(x.argumentsSchema).required) && (of(x.argumentsSchema).required as unknown[]).length > 0,
   }));
+function avatarOf(raw: unknown): Avatar | undefined {
+  const a = of(raw);
+  const metres = (v: unknown) => (Number(v) > 0 && Number(v) < 10 ? Number(v) : 1.6);
+  if (!/^[0-9a-f]{64}$/.test(text(a.sha256, 64))) return undefined;
+  return {
+    sha256: text(a.sha256, 64),
+    height: metres(a.heightMeters),
+    eyes: metres(a.eyeHeightMeters),
+    about: text(a.description, 200),
+    note: text(a.note, 400),
+  };
+}
 export function sceneOf(raw: unknown): Scene {
   const s = of(raw);
   const menu = of(s.menu);
@@ -73,6 +104,7 @@ export function sceneOf(raw: unknown): Scene {
       about: text(b.description, 300),
       doing: text(b.activity, 200),
       verbs: verbs(b.verbs),
+      ...(b.avatar ? { avatar: avatarOf(b.avatar) } : {}),
     })),
     things: list(s.things, 60).map((t) => ({
       id: text(t.id, 128),
@@ -121,7 +153,13 @@ export class Trouble extends Error {
   }
 }
 const MOST = 1_000_000;
-async function ask(url: string, method: string, body?: object, key?: string, more: RequestInit = {}): Promise<Any> {
+async function ask(
+  url: string,
+  method: string,
+  body?: object | FormData,
+  key?: string,
+  more: RequestInit = {},
+): Promise<Any> {
   const r = await fetch(url, {
     method,
     redirect: 'error',
@@ -132,9 +170,10 @@ async function ask(url: string, method: string, body?: object, key?: string, mor
     headers: {
       Accept: 'application/json',
       ...(key ? { Authorization: `Bearer ${key}` } : {}),
-      ...(body ? { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() } : {}),
+      ...(body ? { 'Idempotency-Key': crypto.randomUUID() } : {}),
+      ...(body && !(body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}),
     },
-    ...(body ? { body: JSON.stringify(body) } : {}),
+    ...(body ? { body: body instanceof FormData ? body : JSON.stringify(body) } : {}),
   }).catch(() => {
     throw new Trouble('It doesn’t answer.');
   });
@@ -261,6 +300,8 @@ export interface Heard {
 export class Stay {
   over = false;
   scene: Scene;
+  /** What became of what they came as. */
+  readonly avatar: Avatar | undefined;
   #last: string;
   readonly #stop = new AbortController();
   private constructor(
@@ -268,31 +309,57 @@ export class Stay {
     readonly here: string,
     readonly key: string,
     raw: unknown,
+    avatar?: unknown,
   ) {
+    this.avatar = avatarOf(avatar);
     this.scene = sceneOf(raw);
     this.#last = text(of(raw).lastEventId, 128);
   }
-  static async arrive(url: string, name: string, entry = ''): Promise<Stay> {
-    const modules = { core: '1.0', speech: '0.1', intents: '0.2', places: '0.1' };
+  static async arrive(url: string, name: string, entry = '', on: Outfit = {}): Promise<Stay> {
+    const modules = { core: '1.0', speech: '0.1', intents: '0.2', places: '0.1', avatar: '0.1' };
+    const { wear, colors, heightMeters, file, description } = on;
+    const visit = {
+      agent: { mind: 'person', detail: 'full' },
+      character: { name, ...(file && description ? { look: { description } } : {}) },
+      modules: Object.fromEntries(Object.entries(modules).map(([m, version]) => [m, { version }])),
+      ...(wear || file ? { avatar: { ...(wear ? { wear, colors } : {}), heightMeters } } : {}),
+    };
+    let form: FormData | undefined;
+    if (file) {
+      form = new FormData();
+      form.set('visit', JSON.stringify(visit));
+      form.set('avatar', file);
+    }
     const r = await ask(
       `${url}/visits`,
       'POST',
-      {
-        agent: { mind: 'person', detail: 'full' },
-        character: { name },
-        modules: Object.fromEntries(Object.entries(modules).map(([m, version]) => [m, { version }])),
-      },
+      form ?? visit,
       entry,
+      file ? { signal: AbortSignal.timeout(120_000) } : {},
     );
     return new Stay(
       url,
       `${url}/visits/${encodeURIComponent(text(of(r.visit).id, 128))}`,
       text(r.accessToken, 4096),
       r.scene,
+      of(r.visit).avatar,
     );
   }
   async look(): Promise<Scene> {
     return (this.scene = sceneOf(await ask(`${this.here}/scene`, 'GET', undefined, this.key)));
+  }
+  /** The drawing of somebody in sight, or of themselves. */
+  async drawing(being?: string): Promise<ArrayBuffer> {
+    const who = being === undefined ? this.here.slice(this.here.lastIndexOf('/') + 1) : encodeURIComponent(being);
+    const r = await fetch(`${this.here}/avatars/${who}`, {
+      redirect: 'error',
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+      signal: AbortSignal.timeout(20_000),
+      headers: { Authorization: `Bearer ${this.key}` },
+    });
+    if (!r.ok) throw new Trouble('They have gone.', '', r.status);
+    return r.arrayBuffer();
   }
   /** What came of it, in the world's words. */
   async #act(body: object): Promise<{ ok: boolean; message: string }> {

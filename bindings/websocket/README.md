@@ -30,6 +30,8 @@ A host that offers it says where in `/.well-known/visit`, as `webSocketUrl`. Con
 
 ## Live sessions
 
+No file goes over it. Arrive over HTTP if you bring [something to look like](../../modules/avatar.md), and get what others look like with `getAvatar` there. The visit's token is good for both.
+
 A [live session](../../modules/live.md) has a connection of its own. The answer to `createLiveSession` says where, as
 `webSocketUrl`. Connect with the subprotocol `visit.live.1`.
 

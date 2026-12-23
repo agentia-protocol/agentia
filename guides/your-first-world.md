@@ -119,5 +119,9 @@ description every ten minutes, and what is on a door is what the world said. Ask
 `door: { look: { description: 'A green door, a little too small.', shape: ['round'], colors: { leaf: '#2f5a43' } } }`. For a door made in a 3D program, give the `.glb` file as `model`, and see
 [what has to be in it](../modules/places.md#what-a-door-looks-like). `bun run site` shows it hanging, once your world is in the file that `CORRIDOR_DOORS` names.
 
+**What do they look like?** If you draw your world, give your game a wardrobe: `avatars: { wardrobe }`, with [a few figures](../examples/avatars/wardrobe.ts) of your own. Visitors can then also
+[bring a file](../modules/avatar.md#a-file-of-your-own). To take only what you made, add `files: false`. The host reads the files, puts who wears what in your scene, and keeps it for as long as they
+stay. `guest.avatar.eyeHeightMeters` says where somebody sees from. In your scene, `avatar: false` on a visitor hides theirs from somebody.
+
 **Is that really who they say?** `owner` is only what the visitor wrote, unless `ownerVerified` is true. Show the others as "says
 they are…", and don't let a resident greet them as a friend.

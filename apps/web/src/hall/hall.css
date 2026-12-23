@@ -83,6 +83,86 @@
   color: var(--leaf);
 }
 
+.hall .step {
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+}
+@media (max-width: 40rem) and (orientation: portrait) {
+  .hall .step:has(.colors) {
+    bottom: 1rem;
+    max-height: 56dvh;
+  }
+}
+.hall .cloakroom {
+  display: grid;
+  gap: 0.625rem;
+  min-width: 0;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  border: 0;
+}
+.hall .cloakroom legend {
+  margin-bottom: 0.5rem;
+  padding: 0;
+  font-size: 0.9375rem;
+  font-weight: 550;
+}
+.hall .choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+.hall .choices label {
+  display: grid;
+  min-height: 2.5rem;
+  align-items: center;
+  padding: 0 0.875rem;
+  border: 1px solid var(--edge);
+  border-radius: 99px;
+  cursor: pointer;
+}
+.hall .choices label.chosen {
+  border-color: var(--leaf);
+  background: var(--leaf);
+  color: var(--on-leaf);
+}
+.hall .choices label:focus-within {
+  outline: 2px solid var(--leaf);
+  outline-offset: 2px;
+}
+.hall .choices input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+.hall .colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem 1rem;
+}
+.hall .colors label,
+.hall .height {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 450;
+}
+.hall .colors input {
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0.125rem;
+}
+.hall .height input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  accent-color: var(--leaf);
+}
+.hall .height output {
+  font-variant-numeric: tabular-nums;
+}
+
 /* --- in the hall. The middle is left to walk in */
 .hall .within {
   position: absolute;
@@ -105,7 +185,10 @@
   padding: 0.625rem 1.25rem 0.75rem;
   border-radius: 14px;
   background: var(--sheet);
-  pointer-events: none;
+}
+.hall .within header .row {
+  gap: 0;
+  margin: 0.25rem 0 0 -0.75rem;
 }
 .hall .within nav {
   top: 1rem;

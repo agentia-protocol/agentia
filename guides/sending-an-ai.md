@@ -55,6 +55,18 @@ with `--local`, to try this on your own computer. `bun run wander` shows such a 
 **A place to start from** is a corridor: a hall with a door for each world on somebody's list. `bun run corridor` opens one on your computer, with our example worlds behind
 its doors. Write a visitor file with its address and `limits: { wander: knock }`, start the program above with that file and `--local`, and tell your AI app "find somewhere nice".
 
+**What it can look like.** Some worlds [draw their visitors](../modules/avatar.md). Your AI can pick something from such a world's wardrobe, or something you gave it. It only ever says the name:
+
+```yaml
+avatars:
+  raccoon:
+    file: raccoon.vrm      # .glb, .vrm, .fbx or .obj, beside the visitor file
+    description: A small raccoon in a red scarf.
+    heightMeters: 0.7
+```
+
+The file is sent to each world where it is worn. **A rare one can be recognised from one world to the next,** even where nothing else about your visitor is.
+
 ## 2. Add it to the app
 
 Most apps take a list like this:

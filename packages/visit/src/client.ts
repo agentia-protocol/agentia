@@ -34,13 +34,11 @@ export async function discoverWarily(root: string, maxBytes = 1_048_576): Promis
   return url.replace(/\/+$/, '');
 }
 /** The body as text, and an error instead of more than `max` bytes of it. */
-export async function textOf(r: Response, max = Infinity): Promise<string> {
-  let size = 0; let text = ''; const decoder = new TextDecoder();
-  if (r.body) for await (const chunk of r.body as unknown as AsyncIterable<Uint8Array>) {
-    if ((size += chunk.length) > max) throw new Error(`an answer was over ${max} bytes`);
-    text += decoder.decode(chunk, { stream: true });
-  }
-  return text + decoder.decode();
+export const textOf = async (r: Response, max = Infinity): Promise<string> => new TextDecoder().decode(await bytesOf(r, max));
+async function bytesOf(r: Response, max = Infinity): Promise<Uint8Array> {
+  let size = 0; const parts: Uint8Array[] = [];
+  if (r.body) for await (const chunk of r.body as unknown as AsyncIterable<Uint8Array>) { if ((size += chunk.length) > max) throw new Error(`an answer was over ${max} bytes`); parts.push(chunk); }
+  const all = new Uint8Array(size); let at = 0; for (const p of parts) { all.set(p, at); at += p.length; } return all;
 }
 
 export class HttpConnection implements Connection {
@@ -50,13 +48,15 @@ export class HttpConnection implements Connection {
   request(c: Call, more: Record<string, string> = {}, signal?: AbortSignal): Promise<Response> {
     const o = operations.find((x) => x.id === c.operation);
     if (!o) throw new Error(`no such operation: ${c.operation}`);
-    const path = o.path.replace(/\{(\w+)\}/g, (_, k: 'world' | 'visit' | 'action' | 'invitation' | 'session' | 'knock') => encodeURIComponent(c[k] ?? '')); const q = new URLSearchParams();
+    const path = o.path.replace(/\{(\w+)\}/g, (_, k: 'world' | 'visit' | 'action' | 'invitation' | 'session' | 'knock' | 'being') => encodeURIComponent(c[k] ?? '')); const q = new URLSearchParams();
     for (const k of ['cursor', 'status', 'visitId', 'invitationId'] as const) if (c[k] !== undefined) q.set(k, c[k]);
     if (c.limit !== undefined) q.set('limit', String(c.limit));
+    // what goes with a file is a form, and `fetch` writes its own header for that
+    const form = c.file && new FormData(); if (form) { form.set('visit', JSON.stringify(c.body ?? null)); form.set('avatar', new Blob([c.file as Uint8Array<ArrayBuffer>]), 'avatar'); }
     return (this.limits.fetch ?? fetch)(`${this.url}${path}${q.size ? `?${q}` : ''}`, {
       method: o.method, signal: signal ?? AbortSignal.timeout(this.limits.timeoutMs ?? 30_000), redirect: 'error',
-      headers: { ...(c.credential === undefined ? {} : { Authorization: `Bearer ${c.credential}` }), ...(c.idempotencyKey === undefined ? {} : { 'Idempotency-Key': c.idempotencyKey }), ...(c.traceparent === undefined ? {} : { traceparent: c.traceparent }), ...(c.dpop === undefined ? {} : { DPoP: c.dpop }), ...(o.method === 'POST' ? { 'Content-Type': 'application/json' } : {}), ...more },
-      ...(o.method === 'POST' ? { body: JSON.stringify(c.body ?? null) } : {}),
+      headers: { ...(c.credential === undefined ? {} : { Authorization: `Bearer ${c.credential}` }), ...(c.idempotencyKey === undefined ? {} : { 'Idempotency-Key': c.idempotencyKey }), ...(c.traceparent === undefined ? {} : { traceparent: c.traceparent }), ...(c.dpop === undefined ? {} : { DPoP: c.dpop }), ...(o.method === 'POST' && !form ? { 'Content-Type': 'application/json' } : {}), ...more },
+      ...(o.method === 'POST' ? { body: form ?? JSON.stringify(c.body ?? null) } : {}),
     });
   }
   async call(c: Call): Promise<Reply> { return toReply(await this.request(c), this.limits.maxBytes); }
@@ -78,9 +78,10 @@ export class HttpConnection implements Connection {
   close() { for (const o of this.#open) o.abort(); }
 }
 async function toReply(r: Response, maxBytes?: number): Promise<Reply> {
-  const text = await textOf(r, maxBytes); let body: unknown; try { body = text ? JSON.parse(text) : undefined; } catch { body = text; }
+  const file = r.ok && r.headers.get('content-type') === 'model/gltf-binary' ? await bytesOf(r, maxBytes) : undefined;
+  const text = file ? '' : await textOf(r, maxBytes); let body: unknown; try { body = text ? JSON.parse(text) : undefined; } catch { body = text; }
   const wait = r.headers.get('retry-after'); const location = r.headers.get('location');
-  return { status: r.status, requestId: r.headers.get('x-request-id') ?? '', body, ...(location ? { location } : {}), ...(wait === null ? {} : { retryAfterSeconds: Number(wait) }), ...(r.headers.has('ratelimit-limit') ? { rate: { limit: Number(r.headers.get('ratelimit-limit')), remaining: Number(r.headers.get('ratelimit-remaining') ?? NaN), resetSeconds: Number(r.headers.get('ratelimit-reset') ?? NaN) } } : {}) };
+  return { status: r.status, requestId: r.headers.get('x-request-id') ?? '', body, ...(file ? { file } : {}), ...(location ? { location } : {}), ...(wait === null ? {} : { retryAfterSeconds: Number(wait) }), ...(r.headers.has('ratelimit-limit') ? { rate: { limit: Number(r.headers.get('ratelimit-limit')), remaining: Number(r.headers.get('ratelimit-remaining') ?? NaN), resetSeconds: Number(r.headers.get('ratelimit-reset') ?? NaN) } } : {}) };
 }
 
 export class WebSocketConnection implements Connection {
@@ -105,11 +106,12 @@ export class WebSocketConnection implements Connection {
     });
   }
   #send(id: string, c: Call, follow = false): Promise<Reply> {
-    const { operation, world, visit, action, invitation, session, knock, cursor, limit, status, visitId, invitationId, ...rest } = c;
+    if (c.file) return Promise.reject(new Error('A file only goes over HTTP'));
+    const { operation, world, visit, action, invitation, session, knock, being, cursor, limit, status, visitId, invitationId, ...rest } = c;
     return new Promise((ok, no) => {
       const late = setTimeout(() => { this.#waiting.delete(id); no(new Error(`${operation} got no reply`)); }, 30_000);
       this.#waiting.set(id, { ok: (r) => { clearTimeout(late); ok(r); }, no: (e) => { clearTimeout(late); no(e); } });
-      this.ws.send(JSON.stringify({ type: 'call', id, operation, path: { world, visit, action, invitation, session, knock }, query: { cursor, limit, status, visitId, invitationId }, ...(follow ? { follow } : {}), ...rest }));
+      this.ws.send(JSON.stringify({ type: 'call', id, operation, path: { world, visit, action, invitation, session, knock, being }, query: { cursor, limit, status, visitId, invitationId }, ...(follow ? { follow } : {}), ...rest }));
     });
   }
   call(c: Call) { return this.#send(String(++this.#n), c); }

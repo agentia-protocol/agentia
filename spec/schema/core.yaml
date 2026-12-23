@@ -261,6 +261,7 @@ $defs:
         $ref: '#/$defs/Modules'
         description: What you can use. Leave it out for core alone.
       body: { $ref: './body.yaml#/$defs/Body' }
+      avatar: { $ref: './avatar.yaml#/$defs/AvatarRequest' }
   BodyFit:
     type: object
     description: What one part of the body you brought became here.
@@ -290,6 +291,7 @@ $defs:
       bodyFit:
         type: array
         items: { $ref: '#/$defs/BodyFit' }
+      avatar: { $ref: './avatar.yaml#/$defs/Avatar' }
       welcomeMessage: { type: string, maxLength: 400, description: "For a visitor the host has met before." }
       createdAt: { $ref: '#/$defs/Timestamp' }
       expiresAt: { $ref: '#/$defs/Timestamp', description: "When it ends if you do nothing. Moves on as you act." }
@@ -381,6 +383,7 @@ $defs:
       perception: { $ref: './senses.yaml#/$defs/Perception' }
       placement: { $ref: './positions.yaml#/$defs/Placement' }
       listening: { $ref: './live.yaml#/$defs/Listening' }
+      avatar: { $ref: './avatar.yaml#/$defs/Avatar' }
       verbs:
         type: array
         description: What can be done with them.

@@ -8,6 +8,7 @@ import { plain, type Attempt, type Game, type GameScene, type Guest, type Offer,
 import type { Being, Thing, Verb, VerbAction } from 'visit/types';
 import type { Door, Doors } from './doors.ts';
 import { find } from './find.ts';
+import { wardrobe } from '../avatars/wardrobe.ts';
 
 interface Wing { id: string; name: string; /** What it is like there. */ feel: string; /** The kinds of world whose doors hang here. */ kinds: string[] }
 /** A world hangs by the first of its `kinds` that is known here. */
@@ -32,7 +33,7 @@ const HELP = 'You could say what kind of place you want ("find somewhere quiet t
 export const stateOf = (d: Door): 'dark' | 'closed' | 'open' | 'locked' => (d.dark ? 'dark' : !d.world.open ? 'closed' : d.world.access === 'anyone' ? 'open' : 'locked');
 interface Mark { door: string; text: string; by: string; at: number }
 interface Spot { /** Left out: the crossing. `asked`: the doors they asked for. */ wing?: string; at: number }
-interface Here extends Spot { copy: number; back?: Spot; asked?: string[]; name: string; owner?: string; doing: string; lines: number; muted: string[]; wings: string[]; read: string[]; asks: number; chalked: number }
+interface Here extends Spot { copy: number; back?: Spot; asked?: string[]; name: string; owner?: string; doing: string; lines: number; muted: string[]; wings: string[]; read: string[]; asks: number; chalked: number; /** What they look like, in words. */ look?: string; /** Where their eyes are, in metres. */ eyes?: number }
 interface Kept { guests: [string, Here][]; marks: Mark[]; since: [string, number][] }
 export interface CorridorOptions {
   now?: () => number;
@@ -51,7 +52,7 @@ export function corridor(doors: Doors, { now = Date.now, chalk = false, salt = r
     ruleCard: { appearanceChanges: 'never', conflict: 'none', atStake: 'nothing', retention: chalk ? 'creations' : 'nothing', contentRating: 'general', audience: { access: 'none', recorded: false }, allowedMinds: ['ai', 'person', 'script', 'mixed'], externalEffects: 'none' },
     rules: [
       `Doors hang about ${WIDE} to a stretch, in wings. They keep their places for the day, and change them overnight, by chance.`, 'To find a door, try asking for it: "find somewhere quiet to talk", or its name.',
-      'What a door says is what the world behind it says of itself. The corridor has nothing to do with what goes on in there.', ...(chalk ? [`You can chalk up to ${CHALK.letters} letters beside a door, such as: "chalk on The Ferry Landing: the cat bites". It is gone in a week.`] : []),
+      'You can come as something from the wardrobe, or bring a file of your own to look like. To change, leave and come in again.', 'What a door says is what the world behind it says of itself. The corridor has nothing to do with what goes on in there.', ...(chalk ? [`You can chalk up to ${CHALK.letters} letters beside a door, such as: "chalk on The Ferry Landing: the cat bites". It is gone in a week.`] : []),
     ],
     entrance: { kind: 'walk_in', text: 'You are in the hall, where it divides.' }, tempo: { mode: 'real_time', responseSeconds: { typical: 0.1, max: 5 } }, ...changes,
   };
@@ -94,6 +95,8 @@ export function corridor(doors: Doors, { now = Date.now, chalk = false, salt = r
     if (me.wing && me.wing !== 'asked' && !me.wings.includes(me.wing)) me.wings.push(me.wing);
     tell(stage, id, me, 'deed', `${me.name} comes along the hall.`);
   }
+  /** The seat is at 46 cm. */
+  const under = (h: Here) => (h.eyes ?? 9) < 0.42;
   /** A world's own words, which are quoted here and can't end the quote themselves. */
   const clean = (s = '') => (plain(s) ? s.trim().replace(/[“”"]/g, '’') : '');
   const listed = (all: string[]) => (all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0] ?? '');
@@ -112,7 +115,7 @@ export function corridor(doors: Doors, { now = Date.now, chalk = false, salt = r
   function scene(g: Guest): GameScene {
     const me = of(g); const p = place(me); const all = layout(); const crossing = !me.wing; const beside = crossing ? [...all.keys()].map((id) => WINGS.find((w) => w.id === id)!) : [];
     const company = me === nobody ? [] : near(g.id, me); const mine = me !== nobody;
-    const beings: Being[] = company.map(([id, h]) => ({ id, name: h.name, role: 'visitor', ...(h.owner ? { owner: h.owner } : {}), activity: h.doing, verbs: [{ verb: 'wave', hints: SAFE }, me.muted.includes(id) ? { verb: 'unmute', description: 'Hear them again', hints: SAFE } : { verb: 'mute', description: 'Hear nothing more from them', hints: SAFE }] }));
+    const beings: Being[] = company.map(([id, h]) => ({ id, name: h.name, role: 'visitor', ...(h.owner ? { owner: h.owner } : {}), ...(h.look ? { description: clean(h.look) } : {}), activity: h.doing, ...(me.muted.includes(id) ? { avatar: false as const } : {}), verbs: [{ verb: 'wave', hints: SAFE }, me.muted.includes(id) ? { verb: 'unmute', description: 'Hear them again', hints: SAFE } : { verb: 'mute', description: 'Hear nothing more from them, and see only a plain figure', hints: SAFE }] }));
     const total = [...all.values()].reduce((n, d) => n + d.length, 0);
     const things: Thing[] = [
       ...beside.map((w) => ({ id: `wing_${w.id}`, name: w.name, kind: 'place', description: `${w.feel} ${count(all.get(w.id)!.length, 'door')}.`, verbs: [{ verb: 'go', hints: AGAIN }] })),
@@ -157,14 +160,14 @@ export function corridor(doors: Doors, { now = Date.now, chalk = false, salt = r
     }
     if (a.verb === 'look' && a.target === undefined) return done(scene(g).summary);
     if (a.verb === 'look' && a.target === 'blank_frame') return p.last ? done('There is nothing in it yet. The next world goes here, and it could be anybody’s.') : no('out_of_reach', 'That is at the end of a wing.');
-    if (a.verb === 'look' && a.target === 'bench') return me.wing ? no('out_of_reach', 'The bench is at the crossing.') : done('Long, and worn smooth.');
+    if (a.verb === 'look' && a.target === 'bench') return me.wing ? no('out_of_reach', 'The bench is at the crossing.') : done(under(me) ? 'Long, and worn smooth underneath too. You could walk under it.' : 'Long, and worn smooth.');
     if (['wave', 'mute', 'unmute', 'look'].includes(a.verb)) {
       const other = near(g.id, me).find(([id]) => id === a.target);
       if (other) {
         const [id, h] = other;
-        if (a.verb === 'look') return done(`${h.name} is ${h.doing}.`, { mentions: [id] });
+        if (a.verb === 'look') return done(`${h.name} is ${h.doing}.${h.look ? ` What they look like, in their own words: “${clean(h.look)}”` : ''}`, { mentions: [id] });
         if (a.verb === 'wave') { if (!h.muted.includes(g.id)) stage.tell({ to: [id], type: 'deed', source: from(g.id, me), text: `${me.name} waves to you.` }); return done(`You wave to ${h.name}.`, { mentions: [id] }); }
-        me.muted = me.muted.filter((x) => x !== id); if (a.verb === 'mute') me.muted.push(id); return done(a.verb === 'mute' ? 'You won’t hear anything more from them.' : 'You hear them again.');
+        me.muted = me.muted.filter((x) => x !== id); if (a.verb === 'mute') me.muted.push(id); return done(a.verb === 'mute' ? 'You won’t hear anything more from them, and they are only a plain figure to you.' : 'You hear them again.');
       }
     }
     const d = p.doors.find((x) => x.id === a.target); if (!d) return no(a.target === undefined ? 'unsupported_action' : 'out_of_reach', 'There is nothing like that here.');
@@ -215,11 +218,11 @@ export function corridor(doors: Doors, { now = Date.now, chalk = false, salt = r
   }
 
   return {
-    world, verbs: ['look', 'go', 'walk_on', 'walk_back', 'return', 'find', 'sit', 'wave', 'mute', 'unmute', 'say', ...(chalk ? ['chalk', 'rub_out'] : [])], scene, act, attempt,
+    world, avatars: { wardrobe }, verbs: ['look', 'go', 'walk_on', 'walk_back', 'return', 'find', 'sit', 'wave', 'mute', 'unmute', 'say', ...(chalk ? ['chalk', 'rub_out'] : [])], scene, act, attempt,
     enter(g, stage) {
-      const look = g.request.character.look?.description; const me: Here = { ...nobody, name: g.name, ...(g.owner ? { owner: g.owner } : {}), doing: 'standing', muted: [], wings: [], read: [] };
+      const look = g.avatar?.source === 'wardrobe' ? g.avatar.description : g.request.character.look?.description; const me: Here = { ...nobody, name: g.name, ...(look ? { look } : {}), ...(g.avatar ? { eyes: g.avatar.eyeHeightMeters } : {}), ...(g.owner ? { owner: g.owner } : {}), doing: 'standing', muted: [], wings: [], read: [] };
       while (near(g.id, me).length >= CROWD) me.copy++; guests.set(g.id, me); tell(stage, g.id, me, 'arrival', `${g.name} comes into the hall.`);
-      return `${g.name}${look ? `, as you describe yourself: ${look}` : ', a traveller in the hall'}.`.slice(0, 400);
+      return `${g.name}${look ? `, ${g.avatar?.source === 'wardrobe' ? 'from the wardrobe' : 'as you describe yourself'}: ${look.replace(/\.$/, '')}` : ', a traveller in the hall'}.${g.avatar ? ` You are ${g.avatar.heightMeters} m tall, and see from ${g.avatar.eyeHeightMeters} m.${under(me) ? ' The bench is a roof to you.' : ''}` : ''}`.slice(0, 400);
     },
     leave(g, stage) {
       const me = of(g); if (guests.has(g.id)) tell(stage, g.id, me, 'departure', `${me.name} leaves the hall.`); guests.delete(g.id); for (const h of guests.values()) h.muted = h.muted.filter((x) => x !== g.id);

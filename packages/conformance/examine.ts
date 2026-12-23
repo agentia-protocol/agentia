@@ -1,6 +1,7 @@
 /** Holds one world against the rules. */
 import { discover, HttpConnection, type Fetch } from 'visit/client';
 import type { Service, World } from 'visit/types';
+import { checks as avatar } from './avatar.ts';
 import { checks as basic } from './checks.ts';
 import { checks as door } from './door.ts';
 import { checks as seal } from './seal.ts';
@@ -11,7 +12,7 @@ import { rules, type Rule } from './rules.ts';
 import { Broken, Skip, Tester, type Options } from './tester.ts';
 
 export interface Result { rule: Rule; outcome: 'passed' | 'failed' | 'not_checked'; note?: string }
-export const checks = { ...basic, ...live, ...home, ...door, ...seal, ...production };
+export const checks = { ...basic, ...avatar, ...live, ...home, ...door, ...seal, ...production };
 export interface Report { world: World; level: Rule['level']; results: Result[]; review: Rule[]; unknownModules: string[] }
 
 /** Nothing else can be checked without this one. */

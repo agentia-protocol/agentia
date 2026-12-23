@@ -94,6 +94,19 @@ const ALWAYS = {
     'publickey-credentials-get=(self), publickey-credentials-create=(self), camera=(), microphone=(), geolocation=()',
 };
 
+/** The most in a call to anything but the hall. */
+const BODY = 65_536;
+/** The same call, once it is sure that there isn't much in it. */
+async function small(req: Request): Promise<Request> {
+  const parts: Uint8Array<ArrayBuffer>[] = [];
+  let size = 0;
+  for await (const p of req.body as unknown as AsyncIterable<Uint8Array<ArrayBuffer>>) {
+    if ((size += p.length) > BODY) throw new Refused('That is too much at once.', 413);
+    parts.push(p);
+  }
+  return new Request(req.url, { method: req.method, headers: req.headers, body: new Blob(parts), signal: req.signal });
+}
+
 export function openApp(o: AppOptions) {
   const origin = new URL(o.origin).origin;
   if (origin !== o.origin) throw new Error(`SITE_URL is only the start of the address, such as ${origin}`);
@@ -242,6 +255,13 @@ export function openApp(o: AppOptions) {
     if (req.method === 'GET') {
       if (path === 'site') return json(site(owner));
       if (path === 'corridor') return json(hall.front());
+      if (path.startsWith('corridor/wardrobe/')) {
+        const figure = hall.figure(path.slice('corridor/wardrobe/'.length));
+        if (!figure) throw new Refused('There is no such thing in the wardrobe.', 404);
+        return new Response(figure as Uint8Array<ArrayBuffer>, {
+          headers: { 'Content-Type': 'model/gltf-binary', 'Cache-Control': 'public, max-age=3600' },
+        });
+      }
       if (path.startsWith('corridor/doors/')) {
         const seen = hall.look(path.slice('corridor/doors/'.length));
         if (!seen) throw new Refused('There is no such door.', 404);
@@ -448,12 +468,15 @@ export function openApp(o: AppOptions) {
   }
 
   const broke = (e: unknown) => log(`the site broke: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`);
-  async function answer(req: Request, address: string): Promise<Response> {
+  async function answer(asked: Request, address: string): Promise<Response> {
+    let req = asked;
     const { pathname } = new URL(req.url);
     const from =
       (o.clientAddressHeader && req.headers.get(o.clientAddressHeader)?.split(',').at(-1)?.trim()) || address;
     try {
       counter.count('everything', from);
+      // only the hall takes files, and it counts for itself
+      if (req.body && !pathname.startsWith('/v1/')) req = await small(req);
       const [, owner, what] =
         pathname.match(
           /^\/h\/([A-Za-z0-9_-]{1,64})\/(keys|shares|passes|door|knocks(?:\/[A-Za-z0-9_-]{1,64}(?:\/answers)?)?)$/,

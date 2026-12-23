@@ -39,7 +39,8 @@ const stop = app.start();
 const server = Bun.serve({
   port,
   hostname: env.HOST ?? (local ? '127.0.0.1' : '0.0.0.0'),
-  maxRequestBodySize: 65_536,
+  // somebody may walk into the hall with a file to look like. Everything else is held to far less, in app.ts
+  maxRequestBodySize: 21_000_000,
   // somebody in the hall is told what happens there as it happens, and may hear nothing for a while
   idleTimeout: 60,
   fetch: (req, s) => app.fetch(req, s.requestIP(req)?.address),

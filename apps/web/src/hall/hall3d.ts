@@ -29,7 +29,8 @@ import {
 } from 'three';
 import { drawDoor, type Drawn } from './doors3d.ts';
 import { feelOf, type Feel } from './looks.ts';
-import type { Bay, Place } from './place.ts';
+import { figureOf } from './figure3d.ts';
+import type { Bay, Figure, Place } from './place.ts';
 import type { Look } from './seen.ts';
 
 /** Metres. The walls are at ±HALF, and a bay goes DEEP into them. */
@@ -50,6 +51,8 @@ export interface Handlers {
   near(id: string | undefined): void;
   /** They walked out of one end. */
   edge(way: 'on' | 'back'): void;
+  /** The file of what somebody looks like. */
+  drawing(id: string): Promise<ArrayBuffer>;
 }
 type From = 'start' | 'end' | { bay: string };
 interface To {
@@ -191,6 +194,8 @@ function tag(name: string) {
 }
 const drop = (o: Object3D) =>
   o.traverse((x) => {
+    // (somebody's avatar is kept, for as long as the hall is open)
+    if (x.userData.kept) return;
     const m = x as Mesh;
     m.geometry?.dispose();
     for (const one of [m.material ?? []].flat() as Material[]) {
@@ -222,6 +227,12 @@ export class Hall3D {
   #near: string | undefined;
   #left = false;
   #eye = EYE;
+  /** How high their own eyes are, on their feet. */
+  eyes = EYE;
+  /** What people look like, by what the file is. */
+  readonly #drawings = new Map<string, Promise<Group>>();
+  /** Their own figure, a few steps ahead of them, to look at. */
+  #mirror: Group | undefined;
   #sitting = false;
   #opening: { spot: Spot; since: number; done: () => void } | undefined;
   /** Somebody only looks on, from outside. */
@@ -251,6 +262,14 @@ export class Hall3D {
     cancelAnimationFrame(this.#frame);
     this.#stop.abort();
     drop(this.#scene);
+    for (const d of this.#drawings.values())
+      void d.then(
+        (g) => {
+          g.traverse((o) => (o.userData.kept = false));
+          drop(g);
+        },
+        () => {},
+      );
     this.#three.dispose();
   }
 
@@ -437,6 +456,42 @@ export class Hall3D {
     for (const x of [-0.56, 0.56]) this.#solid(color, 0.1, 2.2, 0.16, x, 1.1, -7);
     this.#solid(color, 1.22, 0.1, 0.16, 0, 2.25, -7);
   }
+  /** One for everybody who wears the same. */
+  #drawing({ id, avatar }: Figure): Promise<Group> {
+    let d = this.#drawings.get(avatar!.sha256);
+    if (!d) {
+      d = this.on.drawing(id).then(figureOf);
+      d.then(
+        (g) => g.traverse((o) => (o.userData.kept = true)),
+        () => this.#drawings.delete(avatar!.sha256),
+      );
+      this.#drawings.set(avatar!.sha256, d);
+    }
+    return d;
+  }
+  /** Shows them themselves, or takes that away again. */
+  mirror(figure?: Group) {
+    // on a narrow screen the sheet has the lower half, so what is on the floor moves up over it
+    const { clientWidth: w, clientHeight: h } = this.view;
+    if (figure && this.held && w < h) this.#camera.setViewOffset(w, h, 0, h * 0.42, w, h);
+    else this.#camera.clearViewOffset();
+    if (this.#mirror) {
+      this.#scene.remove(this.#mirror);
+      drop(this.#mirror);
+    }
+    this.#mirror = figure;
+    if (!figure) return;
+    const { x, z, way } = this.#at;
+    // clear of the sheet on the front step, and straight ahead inside
+    const [far, aside] = this.held ? [3.3, this.#camera.aspect > 1.2 ? 0.8 : 0] : [2.9, 0];
+    figure.position.set(
+      x + Math.sin(way) * far + Math.cos(way) * aside,
+      0,
+      z - Math.cos(way) * far + Math.sin(way) * aside,
+    );
+    figure.rotation.y = -way;
+    this.#scene.add(figure);
+  }
   #company(place: Place) {
     drop(this.#people);
     this.#people.clear();
@@ -462,7 +517,8 @@ export class Hall3D {
       const body = new Mesh(new CapsuleGeometry(0.19, 0.86, 6, 16), cloth);
       const head = new Mesh(new SphereGeometry(0.15, 20, 14), cloth);
       const neck = new Mesh(new CylinderGeometry(0.07, 0.09, 0.1, 12), cloth);
-      const down = f.sitting ? 0.2 : 0;
+      // somebody low sits on top of the bench
+      const down = !f.sitting ? 0 : f.avatar && f.avatar.height < 0.95 ? -0.5 : 0.2;
       body.position.y = 0.62 - down;
       neck.position.y = 1.3 - down;
       head.position.y = 1.47 - down;
@@ -470,8 +526,32 @@ export class Hall3D {
         new SpriteMaterial({ map: tag(f.name), transparent: true, toneMapped: false, depthWrite: false }),
       );
       label.scale.set(0.96, 0.18, 1);
-      label.position.y = 1.86 - down;
+      label.position.y = (f.avatar ? f.avatar.height + 0.2 : 1.86) - down;
       g.add(body, neck, head, label);
+      if (f.avatar) {
+        // until it is here, as big as they are
+        const plain = [body, neck, head];
+        for (const p of plain) {
+          p.scale.setScalar(f.avatar.height / 1.62);
+          p.position.y = (p.position.y + down) * (f.avatar.height / 1.62) - down;
+        }
+        this.#drawing(f).then(
+          (kept) => {
+            // (they have moved on, or the hall has)
+            if (g.parent !== this.#people) return;
+            for (const p of plain) {
+              g.remove(p);
+              drop(p);
+            }
+            const own = kept.clone();
+            own.position.y = -down;
+            // to the door they are reading, or to whoever walks by
+            own.rotation.y = f.sitting ? 0 : ((spot ? spot.side : x > 0 ? -1 : 1) * Math.PI) / 2;
+            g.add(own);
+          },
+          () => {},
+        );
+      }
       g.position.set(x, 0, z);
       this.#people.add(g);
     }
@@ -484,10 +564,14 @@ export class Hall3D {
     this.#left = false;
     this.#opening = undefined;
     const spot = typeof from === 'object' ? this.#spots.find((s) => s.bay.id === from.bay) : undefined;
-    if (spot) this.#at = { x: spot.side * -0.75, z: spot.z, way: (spot.side * Math.PI) / 2, tilt: 0 };
+    if (spot) this.#at = { x: spot.side * -0.75, z: spot.z, way: (spot.side * Math.PI) / 2, tilt: this.#up };
     else if (from === 'end') this.#at = { x: 0, z: this.#ends.last + 0.5, way: Math.PI, tilt: 0 };
     else this.#at = { x: 0, z: this.#ends.first - 0.5, way: 0, tilt: 0 };
     this.#tellNear();
+  }
+  /** Somebody low looks up at a door. */
+  get #up() {
+    return this.eyes < 1.2 ? Math.atan((1.35 - this.eyes) / 2.35) : 0;
   }
   /** Walks up to a door, or into the way to a wing. */
   walkTo(id: string, done?: () => void) {
@@ -505,7 +589,7 @@ export class Hall3D {
       this.#to = to;
       return this.#tellNear();
     }
-    this.#at = { ...this.#at, x: to.x, z: to.z, way: to.way ?? this.#at.way, tilt: 0 };
+    this.#at = { ...this.#at, x: to.x, z: to.z, way: to.way ?? this.#at.way, tilt: to.id ? this.#up : 0 };
     this.#sitting = !!to.sit;
     this.#tellNear();
     to.done?.();
@@ -621,7 +705,7 @@ export class Hall3D {
         const left = Math.hypot(tx, tz);
         const by = this.#to.way === undefined ? 0 : turn(this.#to.way - at.way);
         at.way += by * Math.min(1, dt * 4);
-        at.tilt *= 1 - Math.min(1, dt * 4);
+        at.tilt += ((this.#to.id ? this.#up : 0) - at.tilt) * Math.min(1, dt * 4);
         if (left > 0.05) [dx, dz] = [tx / left, tz / left];
         else if (Math.abs(by) < 0.05) {
           const { done, sit } = this.#to;
@@ -655,7 +739,10 @@ export class Hall3D {
       at.z = z;
       this.#tellNear();
     }
-    this.#eye += ((this.#sitting ? 1.15 : EYE) - this.#eye) * Math.min(1, dt * 5);
+    if (this.#mirror && this.held && !this.#still.matches)
+      this.#mirror.rotation.y = -at.way + Math.sin(now / 2400) * 0.7;
+    const seated = this.eyes < 0.85 ? 0.5 + this.eyes : this.eyes * 0.72;
+    this.#eye += ((this.#sitting ? seated : this.eyes) - this.#eye) * Math.min(1, dt * 5);
     const c = this.#camera;
     c.position.set(at.x, this.#eye, at.z);
     c.lookAt(new Vector3(at.x + Math.sin(at.way), this.#eye + Math.tan(at.tilt), at.z - Math.cos(at.way)));

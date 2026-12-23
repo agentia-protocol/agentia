@@ -20,6 +20,7 @@ $defs:
           invitation: { $ref: './core.yaml#/$defs/Id' }
           knock: { $ref: './core.yaml#/$defs/Id' }
           session: { $ref: './core.yaml#/$defs/Id' }
+          being: { $ref: './core.yaml#/$defs/Id' }
       query:
         type: object
         properties:

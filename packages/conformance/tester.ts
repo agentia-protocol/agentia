@@ -104,9 +104,9 @@ export class Tester {
     }
     return k;
   }
-  async tryArriving(more: Body = {}, idempotencyKey?: string, over?: Connection, invitation?: string) {
+  async tryArriving(more: Body = {}, idempotencyKey?: string, over?: Connection, invitation?: string, file?: Uint8Array) {
     invitation ??= await this.wayIn((more.character as { name?: string } | undefined)?.name, idempotencyKey);
-    return this.call({ operation: 'createVisit', ...(invitation ? { credential: invitation } : {}), ...(idempotencyKey ? { idempotencyKey } : {}), body: { agent: { mind: 'script', detail: 'full' }, character: { name: 'Checker' }, modules: this.allModules(), ...more } }, over).then((r) => { this.remember(r); return r; });
+    return this.call({ operation: 'createVisit', ...(file ? { file } : {}), ...(invitation ? { credential: invitation } : {}), ...(idempotencyKey ? { idempotencyKey } : {}), body: { agent: { mind: 'script', detail: 'full' }, character: { name: 'Checker' }, modules: this.allModules(), ...more } }, over).then((r) => { this.remember(r); return r; });
   }
   remember(r: Reply) { if (r.status === 201 && r.body?.visit?.id && r.body.accessToken) this.#here.push({ visit: r.body.visit.id, credential: r.body.accessToken }); }
   async arrive(more: Body = {}): Promise<Arrival> {

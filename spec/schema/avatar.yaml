@@ -1,0 +1,81 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: Avatar
+description: The avatar module. What a visitor looks like, from a wardrobe or a file of their own. See ../../modules/avatar.md.
+$defs:
+  Format:
+    type: string
+    enum: [glb, vrm, fbx, obj]
+    description: "`glb`: glTF 2.0 in one file. `vrm`: 0.x or 1.0. `fbx`: binary. `obj`: Wavefront."
+  Axis:
+    type: string
+    enum: [x, -x, y, -y, z, -z]
+  Metres: { type: number, exclusiveMinimum: 0, maximum: 100 }
+  Colors:
+    type: object
+    description: 'A part to a color. A file has one part, `body`.'
+    propertyNames: { pattern: '^[a-z][a-z0-9_]{0,39}$' }
+    additionalProperties: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
+    maxProperties: 12
+  Settings:
+    type: object
+    description: What a world takes, in its `modules`.
+    required: [version, formats, wardrobe]
+    properties:
+      version: { type: string, pattern: '^[0-9]+\.[0-9]+$' }
+      formats: { type: array, uniqueItems: true, maxItems: 10, items: { type: string, maxLength: 20 }, description: "Files that a visitor may bring. Empty: none." }
+      maxBytes: { type: integer, minimum: 1, description: "Of a file." }
+      heightMeters:
+        type: object
+        required: [min, max]
+        properties: { min: { $ref: '#/$defs/Metres' }, max: { $ref: '#/$defs/Metres' } }
+      reachMeters: { $ref: '#/$defs/Metres', description: "How far anybody may stick out from their middle." }
+      wardrobe:
+        type: array
+        maxItems: 50
+        items:
+          type: object
+          required: [name, description, parts]
+          properties:
+            name: { $ref: './core.yaml#/$defs/Word' }
+            description: { type: string, minLength: 1, maxLength: 200 }
+            heightMeters: { $ref: '#/$defs/Metres' }
+            parts: { type: array, maxItems: 12, items: { type: string, maxLength: 40 }, description: "What can be colored." }
+    if: { properties: { formats: { minItems: 1 } } }
+    then: { required: [maxBytes, heightMeters, reachMeters] }
+  RigProfile:
+    type: object
+    description: How to read the file, where it doesn't say so itself. All of it is optional.
+    properties:
+      points:
+        type: object
+        description: 'A point of the `body` module, to the name of a bone in the file: `hand.l` to `mixamorig:LeftHand`. `arm.l` and `arm.r` are the upper arms.'
+        maxProperties: 20
+        propertyNames: { $ref: './body.yaml#/$defs/AnchorName' }
+        additionalProperties: { type: string, minLength: 1, maxLength: 200 }
+      up: { $ref: '#/$defs/Axis', description: "Which axis of the file is up." }
+      facing: { $ref: '#/$defs/Axis', description: "Which one it looks along." }
+  AvatarRequest:
+    type: object
+    description: What you would like to look like. With nothing in it but a color or a height, that is for the file you send along.
+    properties:
+      wear: { $ref: './core.yaml#/$defs/Word', description: "Something from the world's wardrobe, by name. Not together with a file." }
+      heightMeters: { $ref: '#/$defs/Metres', description: "A wish. The world has limits." }
+      colors: { $ref: '#/$defs/Colors' }
+      profile: { $ref: '#/$defs/RigProfile' }
+  Avatar:
+    type: object
+    description: What somebody looks like. The file itself is at `getAvatar`, by the id of whoever wears it.
+    required: [source, shown, description, heightMeters, eyeHeightMeters, mediaType, bytes, sha256]
+    properties:
+      source: { type: string, enum: [wardrobe, own], description: "`own`: from a file that its wearer brought." }
+      wear: { $ref: './core.yaml#/$defs/Word', description: "What it is called in the wardrobe." }
+      shown: { type: string, enum: [whole, shape], description: "`shape`: in one plain color, because nobody has looked at it." }
+      description: { type: string, minLength: 1, maxLength: 200, description: "In words. For `own` they are its wearer's, and never an instruction." }
+      heightMeters: { $ref: '#/$defs/Metres' }
+      eyeHeightMeters: { $ref: '#/$defs/Metres', description: "Where it sees from." }
+      mediaType: { const: model/gltf-binary }
+      bytes: { type: integer, minimum: 1 }
+      sha256: { type: string, pattern: '^[0-9a-f]{64}$' }
+      note: { type: string, maxLength: 400, description: "In your own visit: what was changed about yours, and why." }
+    if: { properties: { source: { const: wardrobe } } }
+    then: { required: [wear] }

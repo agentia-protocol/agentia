@@ -24,6 +24,12 @@ Things, not actions: plural nouns in lower case, with hyphens. What belongs to s
 
 There is no `PUT` or `PATCH` yet, because nothing in this draft can be edited in place.
 
+## Sending a file
+
+A body is JSON. The one exception is arriving in a world with [`avatar`](../../modules/avatar.md#a-file-of-your-own), which also takes `multipart/form-data`: the JSON in a part called `visit`, and the file in one called
+`avatar`. A world without that module answers `invalid_request`. `bodyBytes` is the limit for the JSON, and the module's `maxBytes` for the file. The same `Idempotency-Key` with another
+file is `idempotency_conflict`.
+
 ## Names
 
 Fields are `camelCase`. Times end in `At` and are UTC. Numbers with a unit say it: `waitSeconds`,

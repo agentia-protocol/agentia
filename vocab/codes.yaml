@@ -21,6 +21,7 @@ host_failed: { means: "The host broke and can't say what happened. Send it again
 not_permitted: { means: "The world's rules don't allow it", at: action }
 seal_invalid: { means: "The seal is no good: it was altered, used before, for somewhere else, or from another time", at: call }
 not_welcome: { means: "You were removed from this world", at: call }
+avatar_refused: { means: "What you brought to look like can't be used, so you haven't arrived", at: call }
 not_now: { means: "Not at this moment", at: action }
 out_of_reach: { means: "It can't be done from where you are", at: action }
 unsupported_action: { means: "This world has no such thing to do", at: action }

@@ -3,10 +3,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ask } from '../ask.ts';
 import { Button } from '../parts.tsx';
 import { Beyond, type Home } from './beyond.tsx';
+import { Cloakroom, keep, kept } from './cloakroom.tsx';
 import type { Hall3D } from './hall3d.ts';
 import { placeOf, type Bay, type Place } from './place.ts';
 import type { Hall, Look } from './seen.ts';
-import { Stay, Trouble, type Heard } from './stay.ts';
+import { Stay, Trouble, type Heard, type Outfit } from './stay.ts';
 import { Talk } from './talk.tsx';
 import { Threshold } from './threshold.tsx';
 
@@ -44,6 +45,12 @@ export function HallApp() {
   const [said, say] = useState('');
   const [name, setName] = useState(() => localStorage.getItem(NAME) ?? '');
   const [entering, setEntering] = useState(false);
+  const [hall, setHall] = useState<Hall>();
+  const [outfit, setOutfit] = useState<Outfit>(kept);
+  const [mirror, setMirror] = useState(false);
+  /** They came as something, so there is something to see. */
+  const [dressed, setDressed] = useState(false);
+  const [ready, setReady] = useState(false);
   const [at, setAt] = useState<Look>();
   const [world, setWorld] = useState<{ stay: Stay; look: Look; name: string }>();
   const [going, setGoing] = useState(false);
@@ -103,15 +110,14 @@ export function HallApp() {
         if (gone || !canvas.current) return;
         three = new Hall3D(canvas.current, {
           near: setNear,
+          drawing: (id) => stay.current?.drawing(id) ?? Promise.reject(new Error('nobody is in the hall')),
           edge: (way) =>
             void act(way === 'on' ? 'walk_on' : 'walk_back', undefined, undefined, way === 'on' ? 'start' : 'end'),
         });
         drawn.current = three;
         three.show(FRONT);
-        const front = await ask<Hall>('corridor');
-        if (!stay.current)
-          three.show({ ...FRONT, key: 'front, with its wings', bays: front.wings.map((w) => ({ ...w, wing: true })) });
-        else show(placeOf(stay.current.scene));
+        setReady(true);
+        if (stay.current) show(placeOf(stay.current.scene));
       })
       // no 3D on this device: the words do the same
       .catch(() => setFlat(true));
@@ -122,16 +128,62 @@ export function HallApp() {
     };
   }, [show, act]);
 
+  useEffect(() => {
+    ask<Hall>('corridor').then(setHall, () => {});
+  }, []);
+  // the front step, with the wings to see from it
+  useEffect(() => {
+    if (!ready || !hall || inside || world) return;
+    drawn.current?.show({
+      ...FRONT,
+      key: 'front, with its wings',
+      bays: hall.wings.map((w) => ({ ...w, wing: true })),
+    });
+  }, [ready, hall, inside, world]);
+  // themselves: tried on at the front step, and as everybody sees them inside
+  const { wear, colors, heightMeters } = outfit;
+  useEffect(() => {
+    const three = drawn.current;
+    if (!ready || !three || (inside ? !mirror : !wear)) return;
+    let gone = false;
+    const tall = hall?.wardrobe.figures.find((f) => f.name === wear)?.heightMeters;
+    const file = inside
+      ? stay.current?.drawing()
+      : fetch(`/api/corridor/wardrobe/${wear}`).then((r) => (r.ok ? r.arrayBuffer() : undefined));
+    void Promise.all([file, import('./figure3d.ts')])
+      .then(async ([bytes, { figureOf, paint }]) => {
+        if (!bytes) return;
+        const figure = await figureOf(bytes);
+        if (gone) return;
+        if (!inside) {
+          paint(figure, colors ?? {});
+          if (heightMeters && tall) figure.scale.setScalar(heightMeters / tall);
+        }
+        three.mirror(figure);
+      })
+      .catch(() => {});
+    return () => {
+      gone = true;
+      three.mirror();
+    };
+  }, [ready, inside, mirror, wear, colors, heightMeters, hall]);
+
   const walkIn = async () => {
     const who = name.trim() || 'A passer-by';
     setEntering(true);
     say('');
     try {
-      const s = await Stay.arrive(HALL, who);
+      const s = await Stay.arrive(HALL, who, '', outfit);
       stay.current = s;
+      keep(outfit);
+      say(s.avatar?.note ?? '');
       localStorage.setItem(NAME, name.trim());
       setInside(true);
-      if (drawn.current) drawn.current.held = false;
+      setDressed(!!s.avatar);
+      if (drawn.current) {
+        drawn.current.held = false;
+        drawn.current.eyes = s.avatar?.eyes ?? 1.6;
+      }
       show(placeOf(s.scene));
       void s.follow(
         (e) => {
@@ -145,8 +197,7 @@ export function HallApp() {
         },
         (over) => {
           stay.current = undefined;
-          if (drawn.current) drawn.current.held = true;
-          setInside(false);
+          out();
           say(over);
         },
       );
@@ -155,6 +206,23 @@ export function HallApp() {
     } finally {
       setEntering(false);
     }
+  };
+  const out = () => {
+    if (drawn.current) {
+      drawn.current.held = true;
+      drawn.current.eyes = 1.6;
+    }
+    setMirror(false);
+    setInside(false);
+    setHeard([]);
+  };
+  /** Back to the front step, because nobody changes in the middle of the hall. */
+  const change = () => {
+    const s = stay.current;
+    stay.current = undefined;
+    void s?.leave();
+    out();
+    say('');
   };
   // the hall keeps their place for as long as they are somewhere else, and hears it when they close the page
   useEffect(() => {
@@ -224,9 +292,10 @@ export function HallApp() {
                 onChange={(e) => setName(e.target.value)}
               />
               <Button type="submit" look="main" disabled={entering}>
-                Walk in
+                {entering && outfit.file ? 'Sending…' : 'Walk in'}
               </Button>
             </div>
+            {hall && <Cloakroom has={hall.wardrobe} on={outfit} onChange={setOutfit} />}
           </form>
           <p className="error" role="alert">
             {said}
@@ -242,6 +311,16 @@ export function HallApp() {
             <h1>{place.where.replace(/^the /, 'The ').replace(/^a /, 'A ')}</h1>
             {place.kind === 'end' && <p>The floor stops here. The next world could go in that frame.</p>}
             {place.kind === 'bend' && <p>The lamps led you here.</p>}
+            <div className="row">
+              {dressed && !flat && (
+                <Button look="quiet" aria-pressed={mirror} onClick={() => setMirror(!mirror)}>
+                  {mirror ? 'Look away' : 'See yourself'}
+                </Button>
+              )}
+              <Button look="quiet" onClick={change}>
+                Change clothes
+              </Button>
+            </div>
           </header>
           <nav aria-label="What is here">
             <ul>

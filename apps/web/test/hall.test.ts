@@ -9,6 +9,7 @@ import { Host } from 'visit/host';
 import { serve } from 'visit/http';
 import { openApp, type AppOptions } from '../server/app.ts';
 import { drawDoor } from '../src/hall/doors3d.ts';
+import { figureOf, paint } from '../src/hall/figure3d.ts';
 import { placeOf } from '../src/hall/place.ts';
 import type { Hall, Look } from '../src/hall/seen.ts';
 import { AtDoor, lookAt, Stay } from '../src/hall/stay.ts';
@@ -133,4 +134,39 @@ test('only the hall may call other addresses, and the page with accounts on it m
   expect(hall).toContain("connect-src 'self' https:");
   expect(home).toContain("connect-src 'self';");
   for (const r of [hall, home]) expect(r).toContain("script-src 'self';");
+});
+
+test('two people come as something, see each other and themselves, and a file is only taken where files belong', async () => {
+  const { origin, hall, get } = await open([]);
+  const { wardrobe } = await get<Hall>('corridor');
+  const [fox] = wardrobe.figures;
+  expect(fox).toMatchObject({ name: 'fox', heightMeters: 0.62 });
+  const tried = await figureOf(await (await fetch(`${origin}/api/corridor/wardrobe/fox`)).arrayBuffer());
+  paint(tried, { coat: '#0000ff' });
+  expect(new Box3().setFromObject(tried).max.y).toBeCloseTo(0.64, 1);
+  expect((await fetch(`${origin}/api/corridor/wardrobe/constructor`)).status).toBe(404);
+
+  const me = await Stay.arrive(hall, 'Rust', '', { wear: 'fox', colors: { coat: '#0000ff' }, heightMeters: 0.5 });
+  expect(me.avatar).toMatchObject({ height: 0.5, note: '' });
+  const tent = new File(['v -1 0 -1\nv 1 0 -1\nv 0 0 1\nv 0 2 0\nf 1 2 3\nf 1 4 2\nf 2 4 3\nf 3 4 1\n'], 'tent.obj');
+  const other = await Stay.arrive(hall, 'Canvas', '', {
+    own: true,
+    file: tent,
+    description: 'A tent.',
+    heightMeters: 9,
+  });
+  expect(other.avatar!.note).toContain('you are 2.4 m tall');
+  await me.look();
+  const [seen] = placeOf(me.scene).figures;
+  expect(seen).toMatchObject({ name: 'Canvas', avatar: { height: 2.4, about: 'A tent.' } });
+  expect(new Box3().setFromObject(await figureOf(await me.drawing(seen!.id))).max.y).toBeCloseTo(2.4, 2);
+  expect(new Box3().setFromObject(await figureOf(await me.drawing())).max.y).toBeCloseTo(0.51, 1);
+  const odd = { own: true, file: new File(['hello'], 'me.glb'), description: 'Something.' };
+  await expect(Stay.arrive(hall, 'X', '', odd)).rejects.toThrow("isn't a .glb");
+  await other.leave();
+  await expect(me.drawing(seen!.id)).rejects.toThrow();
+  await me.leave();
+
+  const big = await fetch(`${origin}/api/me`, { method: 'POST', body: 'x'.repeat(70_000) });
+  expect(big.status).toBe(413);
 });

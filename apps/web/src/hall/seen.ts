@@ -3,6 +3,13 @@ import type { Shape } from 'visit-examples/corridor/shape';
 
 export interface Hall {
   wings: { id: string; name: string }[];
+  wardrobe: Wardrobe;
+}
+/** What there is to wear in the hall, and what a file of one's own may be. */
+export interface Wardrobe {
+  figures: { name: string; description: string; heightMeters: number; parts: { name: string; color: string }[] }[];
+  heightMeters: { min: number; max: number };
+  maxBytes: number;
 }
 export interface Look {
   id: string;

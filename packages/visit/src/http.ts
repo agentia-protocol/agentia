@@ -14,6 +14,8 @@ import type { Call, Reply } from './types.ts';
 const routes = operations.filter((o) => !o.path.startsWith('/.well-known')).map((o) => ({ ...o, match: new RegExp(`^${o.path.replace(/\{(\w+)\}/g, '(?<$1>[A-Za-z0-9._~-]{1,128})')}$`) }));
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'Location, ETag, Retry-After, WWW-Authenticate, X-Request-Id, RateLimit-Limit, RateLimit-Remaining, RateLimit-Reset, Deprecation, Sunset, Link' };
 const PREFLIGHT = { ...CORS, 'Access-Control-Allow-Methods': 'GET, POST, DELETE', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, Idempotency-Key, If-None-Match, Last-Event-ID, traceparent, DPoP', 'Access-Control-Max-Age': '86400' };
+/** Files that are being taken in at once, so that nobody fills the memory with them. */
+const FILES = 6; /** From one address, so that nobody keeps the others out. */ const FILES_EACH = 2; const FILE_SECONDS = 60;
 /** Public descriptions, with an `ETag`. */
 const OPEN = new Set(['getHost', 'listWorlds', 'getWorld', 'getDoor']);
 /** These may have to ask somebody else first. */
@@ -26,7 +28,7 @@ type Calls = Extract<Socket, { kind: 'calls' }>;
 export interface Served { url: string; port: number; /** With `ownerPage`: a link that signs its reader in as the owner of these worlds, or of all. It works once, within an hour. */ ownerLink(worlds?: string[]): string; stop(): Promise<void> }
 
 /** What the bindings need. `Host` is one. */
-export type Hosting = Pick<Host, 'call' | 'follow' | 'tick' | 'service' | 'live' | 'atDoor' | 'seals'> & Partial<Pick<Host, 'doorModel' | 'homes' | 'doors' | 'hasDoors' | 'owner' | 'signing' | 'worlds'>>;
+export type Hosting = Pick<Host, 'call' | 'follow' | 'tick' | 'service' | 'live' | 'atDoor' | 'seals'> & Partial<Pick<Host, 'takesFile' | 'doorModel' | 'homes' | 'doors' | 'hasDoors' | 'owner' | 'signing' | 'worlds'>>;
 export interface ServeOptions {
   port?: number; hostname?: string; tickMs?: number;
   /** To serve HTTPS itself. Otherwise something in front has to (SECURE-1). */
@@ -48,7 +50,7 @@ export interface ServeOptions {
 }
 /** Live sockets one address may have open before it says who it is, and a fiftieth of all there may be. */
 const STRANGERS = 20;
-interface Site { host: Hosting; /** Served from inside another program, which takes no sockets. */ noSockets?: boolean; peers?: Peers; root: (req: Request) => string; oauth?: Authorizer; /** By world. */ homes: Map<string, HomeTrust>; guideUrl?: string; resource: string; maxBytes: number; always: Record<string, string>; retiresAt?: string; silence: number }
+interface Site { host: Hosting; /** Served from inside another program, which takes no sockets. */ noSockets?: boolean; peers?: Peers; root: (req: Request) => string; oauth?: Authorizer; /** By world. */ homes: Map<string, HomeTrust>; guideUrl?: string; resource: string; maxBytes: number; always: Record<string, string>; retiresAt?: string; silence: number; files?: string[] }
 
 export function serve(host: Hosting, o: ServeOptions = {}): Served {
   const maxBytes = host.service?.limits.bodyBytes ?? 65_536; const callSeconds = Math.ceil(host.service?.timeouts.callSeconds ?? 30);
@@ -60,7 +62,7 @@ export function serve(host: Hosting, o: ServeOptions = {}): Served {
   const strangers = new Map<string, number>(); let all = 0; const known = (d: Extract<Socket, { kind: 'live' }>) => { if (!d.late) return; clearTimeout(d.late); delete d.late; all--; const n = strangers.get(d.from)! - 1; if (n) strangers.set(d.from, n); else strangers.delete(d.from); };
   const address = (req: Request, ip?: string) => (o.clientAddressHeader ? req.headers.get(o.clientAddressHeader)?.split(',').at(-1)?.trim() : undefined) ?? ip ?? '';
   const server = Bun.serve<Socket>({
-    port: o.port ?? 0, hostname: o.hostname ?? '127.0.0.1', idleTimeout: 60, maxRequestBodySize: 16 * maxBytes, ...(o.tls ? { tls: o.tls } : {}),
+    port: o.port ?? 0, hostname: o.hostname ?? '127.0.0.1', idleTimeout: 60, maxRequestBodySize: Math.max(16 * maxBytes, 2 * maxBytes + Math.max(0, ...(host.worlds ?? []).map((w) => host.takesFile?.(w) ?? 0))), ...(o.tls ? { tls: o.tls } : {}),
     fetch: (req, srv) => {
       const url = new URL(req.url); const from = address(req, srv.requestIP(req)?.address);
       if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: PREFLIGHT });
@@ -155,10 +157,15 @@ async function answer(site: Site, req: Request, url: URL, from: string): Promise
     ...some({ credential, idempotencyKey: h.get('idempotency-key'), dpop: h.get('dpop'), traceparent: h.get('traceparent'), cursor: q.get('cursor'), status: q.get('status'), visitId: q.get('visitId'), invitationId: q.get('invitationId') }),
   };
   if (req.method === 'POST') {
-    if (!h.get('content-type')?.startsWith('application/json')) { if (route.body) return no('invalid_request', 'The body must be application/json.'); }
+    const most = route.id === 'createVisit' && /^multipart\/form-data\b/i.test(h.get('content-type') ?? '') ? site.host.takesFile?.(call.world ?? '') ?? 0 : undefined;
+    if (most !== undefined) {
+      if (!most) return no('invalid_request', 'This world takes no files. The body must be application/json.');
+      const going = (site.files ??= []); const from = call.from ?? ''; if (going.length >= FILES || going.filter((x) => x === from).length >= FILES_EACH) return respond(site, problem(new CallError('busy', 'Too many files are coming in now.', {}, 5), requestId), req);
+      going.push(from);
+      try { const sent = await form(req, most, site.maxBytes); if (typeof sent === 'string') return no(sent === TOO_BIG ? 'avatar_refused' : 'invalid_request', sent === TOO_BIG ? `A file here is at most ${most} bytes.` : sent); call = { ...call, ...sent }; } finally { going.splice(going.indexOf(from), 1); }
+    } else if (!h.get('content-type')?.startsWith('application/json')) { if (route.body) return no('invalid_request', 'The body must be application/json.'); }
     else {
-      const text = await req.text();
-      if (Buffer.byteLength(text) > site.maxBytes) return no('invalid_request', `The body is over ${site.maxBytes} bytes.`);
+      const raw = await upTo(req, site.maxBytes); if (!raw) return no('invalid_request', `The body is over ${site.maxBytes} bytes.`); const text = raw.toString('utf8');
       try { call.body = JSON.parse(text); } catch { return no('invalid_request', 'The body is not JSON.'); }
     }
   }
@@ -168,6 +175,22 @@ async function answer(site: Site, req: Request, url: URL, from: string): Promise
   if (route.id === 'listEvents' && h.get('accept')?.includes('text/event-stream')) return stream(site, { ...call, ...(h.has('last-event-id') ? { cursor: h.get('last-event-id')! } : {}) }, req, requestId);
   const reply = await answered(site, call, AT_DOOR.has(route.id) ? await site.host.atDoor(call, requestId) : site.host.call(call, requestId));
   return respond(site, reply.location ? { ...reply, location: `/v1${reply.location}` } : reply, req, OPEN.has(route.id) && credential === undefined);
+}
+
+/** The body, or nothing if there is more of it than that. No more than that is ever held. */
+async function upTo(req: Request, most: number, seconds?: number): Promise<Buffer | undefined> {
+  if (Number(req.headers.get('content-length') ?? 0) > most) return undefined; const parts: Uint8Array[] = []; let size = 0; const reader = req.body?.getReader(); if (!reader) return Buffer.alloc(0);
+  const late = seconds && setTimeout(() => void reader.cancel().catch(() => {}), seconds * 1000);
+  try { for (let p = await reader.read(); !p.done; p = await reader.read()) { if ((size += p.value.length) > most) { void reader.cancel().catch(() => {}); return undefined; } parts.push(p.value); } } finally { if (late) clearTimeout(late); } return Buffer.concat(parts);
+}
+const TOO_BIG = 'too big';
+/** Arriving with a file: `visit` is what the JSON would have been, and `avatar` is the file. A string: what is wrong with it. */
+async function form(req: Request, most: number, maxBytes: number): Promise<{ body: unknown; file?: Uint8Array } | string> {
+  const raw = await upTo(req, most + 2 * maxBytes, FILE_SECONDS); if (!raw) return TOO_BIG; let sent: FormData; try { sent = await new Response(raw as Uint8Array<ArrayBuffer>, { headers: { 'Content-Type': req.headers.get('content-type')! } }).formData(); } catch { return 'The form can not be read.'; }
+  const odd = [...sent.keys()].find((k) => k !== 'visit' && k !== 'avatar'); if (odd !== undefined || sent.getAll('visit').length !== 1 || sent.getAll('avatar').length > 1) return 'The form has a part called `visit`, one called `avatar`, and no more.';
+  const [visit, avatar] = [sent.get('visit')!, sent.get('avatar')] as (string | Blob | null)[]; const text = typeof visit === 'string' ? visit : await visit!.text(); if (Buffer.byteLength(text) > maxBytes) return `\`visit\` is over ${maxBytes} bytes.`; let body: unknown; try { body = JSON.parse(text); } catch { return '`visit` is not JSON.'; }
+  // (a form in a browser sends an empty file when nobody picked one)
+  const file = avatar === null ? undefined : typeof avatar === 'string' ? new TextEncoder().encode(avatar) : new Uint8Array(await avatar.arrayBuffer()); if (file && file.length > most) return TOO_BIG; return { body, ...(file?.length ? { file } : {}) };
 }
 
 function respond(site: Site, r: Reply, req: Request, open = false): Response {
@@ -180,6 +203,7 @@ function respond(site: Site, r: Reply, req: Request, open = false): Response {
   if (r.rate) { headers.set('RateLimit-Limit', String(r.rate.limit)); headers.set('RateLimit-Remaining', String(r.rate.remaining)); headers.set('RateLimit-Reset', String(r.rate.resetSeconds)); }
   if (r.status === 204) return new Response(null, { status: 204, headers });
   if (open) headers.set('Vary', 'Accept');
+  if (r.file) { headers.set('Content-Type', 'model/gltf-binary'); headers.set('X-Content-Type-Options', 'nosniff'); return new Response(r.file as Uint8Array<ArrayBuffer>, { status: r.status, headers }); }
   const text = JSON.stringify(r.body);
   if (open && r.status === 200) {
     const etag = `"${createHash('sha256').update(text).digest('base64url').slice(0, 22)}"`; headers.set('ETag', etag);
@@ -217,8 +241,8 @@ async function hear(site: Site, ws: ServerWebSocket<Calls>, data: string | Buffe
   if (wrong.length) return void reply(typeof m?.id === 'string' && m.id ? m.id.slice(0, 64) : 'unknown', problem(new CallError('invalid_request', undefined, { errors: wrong }), requestId));
   if (m.type === 'unfollow') { ws.data.follows.get(m.callId)?.(); ws.data.follows.delete(m.callId); return; }
   // only what the schema names, so that nobody can say who they are
-  const { world, visit, action, invitation, session, knock } = m.path ?? {}; const { cursor, limit, status, visitId, invitationId } = m.query ?? {}; const { operation, credential, idempotencyKey, dpop, traceparent, body } = m;
-  let call = Object.fromEntries(Object.entries({ operation, world, visit, action, invitation, session, knock, cursor, limit, status, visitId, invitationId, credential, idempotencyKey, dpop, traceparent, body, from: ws.data.from, base: ws.data.base }).filter(([, v]) => v !== undefined)) as unknown as Call;
+  const { world, visit, action, invitation, session, knock, being } = m.path ?? {}; const { cursor, limit, status, visitId, invitationId } = m.query ?? {}; const { operation, credential, idempotencyKey, dpop, traceparent, body } = m;
+  let call = Object.fromEntries(Object.entries({ operation, world, visit, action, invitation, session, knock, being, cursor, limit, status, visitId, invitationId, credential, idempotencyKey, dpop, traceparent, body, from: ws.data.from, base: ws.data.base }).filter(([, v]) => v !== undefined)) as unknown as Call;
   // an ordinary call is answered at once, so that calls sent together are done in order
   if (dpop !== undefined || ((site.oauth || site.homes.size) && credential?.split('.').length === 3)) try { call = await identify(site, call); } catch (e) { return void reply(m.id, problem(e instanceof CallError ? e : new CallError('host_failed'), requestId)); }
   if (m.follow && operation === 'listEvents') {
@@ -231,7 +255,7 @@ async function hear(site: Site, ws: ServerWebSocket<Calls>, data: string | Buffe
     if (f.reply.status === 200) { ws.data.follows.set(m.id, f.stop); f.start(); }
     return;
   }
-  let r = AT_DOOR.has(operation) ? await site.host.atDoor(call, requestId) : site.host.call(call, requestId); if (operation === 'createLiveSession') r = await answered(site, call, r);
+  let r = AT_DOOR.has(operation) ? await site.host.atDoor(call, requestId) : site.host.call(call, requestId); if (operation === 'createLiveSession') r = await answered(site, call, r); if (r.file) r = problem(new CallError('invalid_request', 'A file only comes over HTTP.'), requestId);
   reply(m.id, r.location ? { ...r, location: `/v1${r.location}` } : r);
 }
 function live(site: Site, ws: ServerWebSocket<Socket>, d: Extract<Socket, { kind: 'live' }>, data: string | Buffer) {

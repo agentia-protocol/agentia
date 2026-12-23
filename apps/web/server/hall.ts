@@ -1,7 +1,9 @@
 /** The Corridor, as the site has it: an ordinary world at `/v1/worlds/corridor`, for people in a browser and for anybody's AI. */
 import { createHmac } from 'node:crypto';
+import { wardrobe } from 'visit-examples/avatars/wardrobe';
 import { corridor, stateOf, WINGS } from 'visit-examples/corridor/corridor';
 import { Doors, type Hanging } from 'visit-examples/corridor/doors';
+import { AVATARS, fromWardrobe } from 'visit/avatar';
 import { Host, type Guest, type HostOptions } from 'visit/host';
 import { within } from 'visit/http';
 import type { Hall, Look } from '../src/hall/seen.ts';
@@ -43,7 +45,19 @@ export function openHall(o: HallOptions) {
         const wing = WINGS.find((w) => `wing_${w.id}` === t.id);
         return wing ? [{ id: t.id, name: t.name }] : [];
       }),
+      wardrobe: {
+        ...AVATARS,
+        figures: Object.entries(wardrobe).map(([name, { description, heightMeters, parts }]) => ({
+          name,
+          description,
+          heightMeters,
+          parts: parts.map((p) => ({ name: p.name, color: p.color })),
+        })),
+      },
     }),
+    /** Something from the wardrobe, to try on before walking in. */
+    figure: (name: string): Uint8Array | undefined =>
+      Object.hasOwn(wardrobe, name) ? fromWardrobe(name, wardrobe[name]!, {}).file : undefined,
     /** One door, for whoever has seen its id in the hall. */
     look(id: string): Look | undefined {
       const d = doors.up().find((x) => x.id === id);

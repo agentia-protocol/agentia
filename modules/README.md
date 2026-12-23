@@ -6,6 +6,7 @@ Everything beyond core. A module has an id, a version, a page here, and a schema
 |---|---|---|
 | `core` | A world, a visit, a scene with a summary and a menu of quick picks, actions, events | Draft: [rules](../spec/rules.md), [schema](../spec/schema/core.yaml) |
 | [`body`](body.md) | Where your senses and hands are | Draft |
+| [`avatar`](avatar.md) | What you look like: something from a wardrobe, or a file of your own | Draft: [schema](../spec/schema/avatar.yaml) |
 | [`sight`, `hearing`](senses.md) | Near and far, seen and heard, and which way | Draft |
 | [`positions`](positions.md) | Where things are, in metres, in the world's own frame | Draft |
 | [`speech`](speech.md) | Talking to the people there | Draft |
