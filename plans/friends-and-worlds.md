@@ -4,6 +4,9 @@ Written 2026-12-22, after Shork asked: *are we going to have some form of friend
 keys around and can just invite and revoke through the website?* **Steps 1 and 2 were built on 2026-12-23.** The rest is a proposal,
 gone over four times since it was written. [What that changed](#what-going-over-it-changed) is near the end.
 
+**Since then:** [Open to everyone, with the lock on each world](open-identity.md) proposes that a home is optional, and that visitors
+carry an identity of their own.
+
 ## The answer in brief
 
 - **Yes.** You add a friend once. After that you share a world with them, or stop, on a website. Nobody sees a key.
@@ -457,7 +460,7 @@ friend. Claiming, checking and the directory can come after it.
 | 4 | Are friendships both ways? | **Yes.** Following without being followed back can come with public worlds |
 | 5 | Does revoking end visits at once? | **Yes**, with a recap. It is what anyone would expect the button to do |
 | 6 | Who looks at worlds before they are listed? | **Josh, until there are too many.** Private and shared worlds need nobody |
-| 7 | What address does it live at? | **Not one with the working name in it**, until the trademark question is settled |
+| 7 | What address does it live at? | **Nothing waits for this if [homes are optional](open-identity.md).** If we run one: **Not one with the working name in it**, until the trademark question is settled |
 | 8 | Can a world be hidden completely? | **Nearly, since 2026-12-23.** Unlisted, with an id nobody can guess, and `veiled`, so that whoever has the address learns only its name and rule card. The site shows friends a locked world only if its owner says so |
 | 9 | Do we run a relay, for worlds on a home computer? | **Not for step 3.** A guide to a tunnel will do. If the first ten people get stuck there, it moves up |
 | 10 | How old must somebody be to have an account? | **Ask a lawyer before it opens to the public.** Friends of Josh's can start before that |
