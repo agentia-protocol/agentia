@@ -1,10 +1,16 @@
 # Changelog
 
-## Unreleased
+## 1.0.0-draft.10 (2026-12-23)
 
 Friends without keys, and the fourth, fifth and seventh steps of [Live](plans/live.md), and half of the sixth: the hostile script, WebRTC for people in a
-browser, a connection to a real model, and checks for live worlds. Nothing breaks for anyone on draft 9.
+browser, a connection to a real model, and checks for live worlds. **Two things break for a host on draft 9:** every world has to answer a knock, and a
+refused knock needs a `reason`. Nothing breaks for a visitor.
 
+- **[Every world answers a knock](spec/rules.md#knocking).** "May I come in?" is in core now: come in, not yet, or no and why. Before, an open world answered
+  `404`, and a full one could only be found out by arriving. New rules KNOCK-1 to KNOCK-6. `GET .../door` says whether it is `locked`, a knock
+  can bring a line for whoever answers and say what it `can` do, `DELETE .../knocks/{knock}` takes it back, and a world has an
+  [`entrance`](vocab/entrances.yaml): how it would like you to come in. **For hosts:** a door needs `locked`, and the first two
+  calls are for every world. A visitor file has `alone: true`, for when no person is there.
 - **[A world decides what it takes to get in](modules/door.md): the `door` module, 0.1.** A world lists the ways in, and each has any number of
   locks: a code, a password, a question, signing in somewhere, being in a Discord server, a yes from the owner, or anything a service of
   yours decides. A visitor's software doesn't have to know the kinds, only three forms of asking. New rules DOOR-1 to DOOR-10, four calls,

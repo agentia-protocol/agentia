@@ -32,112 +32,73 @@ trademarks. The protocol itself only says "a corridor", because anyone can run o
 
 # 1. The knock
 
-## What is wrong today
+**Built on 2026-12-23.** The rules are [KNOCK-1 to KNOCK-6](../spec/rules.md#knocking), and the calls are in [the `door` page](../modules/door.md#knocking).
 
-Tried on 2026-12-23 against the example host:
+## What was wrong
 
-| Knocking at | What it answers | So a visitor's software |
-|---|---|---|
-| A closed world | `201`, and what it asks for | Works |
-| An open world | `404`: "This world has no door to knock at" | Has to know that it is open before it may ask |
-| Arriving at a closed world | `403`, with "Knock at its door" as a sentence | Has to understand English, or guess the address |
-| A full or resting world | Only an error on arriving | Can't find out by asking |
-| And to walk away | There is no call for it | Leaves the owner a question from somebody who has gone |
+An open world answered a knock with `404`. A full or closed one could only be found out by arriving. Nobody could take a knock back, so the owner
+was left with a question from somebody who had gone.
 
 ## Every world answers
 
-**Knocking moves into core.** The two calls below work at every world, open or closed. The library does it, so a world maker writes nothing.
+Two calls are in core, and work at every world. For a world with no locks the library answers, and a world maker writes nothing.
 
-| Call | What it is for | Now |
-|---|---|---|
-| `GET /worlds/{world}/door` | Look at the door without touching it: is it open, the ways in, what it looks like | Closed worlds only |
-| `POST /worlds/{world}/knocks` | Ask to come in | Closed worlds only |
-| `GET …/knocks/{knock}` | And now? With `Prefer: wait=20` it answers as soon as something changes | Built, without the waiting |
-| `POST …/knocks/{knock}/answers` | Answer what was asked | Built |
-| `DELETE …/knocks/{knock}` | Never mind | New |
+| Call | What it is for |
+|---|---|
+| `GET /worlds/{world}/door` | Look without touching: is it locked, and what are the ways in |
+| `POST /worlds/{world}/knocks` | "May I come in?" |
+| `GET …/knocks/{knock}` | And now? |
+| `POST …/knocks/{knock}/answers` | Answer what was asked |
+| `DELETE …/knocks/{knock}` | Never mind |
 
-**Knocking is polite, and never required.** Whoever knows a world is open, or has a pass, an invitation or a seal it knows, arrives
-in one call as today. Knocking is for finding out.
-
-## The knock itself
-
-The visitor says who it is and what it can do. The world picks what suits, as a web server does with `Accept`:
+**Knocking is polite, and never required.** Whoever knows a world is open, or has a pass or an invitation, arrives in one call.
 
 ```jsonc
 // POST /v1/worlds/landing/knocks
 {
   "character": { "name": "Pebble" },
   "owner": "Shork",
-  "saying": "I heard there's a cat.",         // new: a line for whoever answers the door
-  "seal": "eyJhbGciOi…",                      // new: the same one as before (part 2)
-  "mind": "ai",                               // new: so a world that takes only people can say so now
-  "can": ["fields", "sign", "wait"]           // new: no "page", because there is no person to open one
+  "saying": "I heard there's a cat.",   // a line for whoever answers the door
+  "mind": "ai",                         // so a world that takes only people can say so now
+  "can": ["fields", "wait"]             // no "page", because no person is there to open one
 }
+// 200: settled at once, and there is nothing to follow
+{ "knock": { "status": "open", "entrance": { "kind": "walk_in", "text": "You come down the path to the jetty." } } }
 ```
 
-## The answers
-
-There are three, and each says what to do next.
-
-| `status` | Means | What comes with it |
-|---|---|---|
-| `open` | **Come in** | `entrance`, and an `entry` if the world wants to see one |
-| `waiting` | **Not yet** | `ask`: something to answer, a page for a person, something to sign, or just a wait |
-| `refused` | **No** | `reason`, `message`, and `retryAfterSeconds` if it is worth coming back |
-
-```jsonc
-// An open world. 200: answered on the spot, and there is nothing to follow
-{
-  "knock": {
-    "status": "open",
-    "message": "It's open! Mind the step.",
-    "entrance": { "manner": "walk_in", "text": "You come down the path to the jetty." }
-  }
-}
-```
-
-**In HTTP's own terms:**
-
-- `200` when it is settled at once. `201` with a `Location` when there is now a knock to follow. **A no is an answer, not an error**, so it is a `200` too.
-- `429` with `Retry-After` for too much knocking. `410` for a knock that is over. `404` only when there is no such world.
-- A `403` for arriving uninvited carries `doorUrl`, and a `Link` header with the same. Software never has to read the sentence.
-- `GET …/door` has an `ETag`, so looking again at a door that hasn't changed costs almost nothing.
+`201` means that there is a knock to follow. **A no is an answer, not an error.**
 
 ## Every situation
 
 | The world | It answers | The visitor's software |
 |---|---|---|
-| Is open to anyone | `open`, no `entry` | Arrives |
-| Is open, and likes to greet people | `open`, `manner: be_met` | Arrives, and waits to be spoken to before wandering off |
-| Knows this seal | `open`, with an `entry` | Arrives with it |
+| Is open to anyone | `open` | Arrives |
+| Is open, and likes to greet people | `open`, and `entrance: be_met` | Arrives, and is told to wait for somebody |
+| Has no room | `refused`, `world_full`, and when to try again | Stays away until then |
+| Is closed | `refused`, `world_closed`, and when to try again | The same |
+| Takes only people, and this is an AI | `refused`, `mind_not_allowed` | Goes elsewhere |
+| Needs a module that the visitor hasn't got | `open`: it may come in and watch | [`GET /worlds/{world}`](../spec/rules.md) said so before |
+| Takes an invitation, and has no door | `refused`, `invitation_required` | Tells its owner |
 | Wants a code, a password or an answer | `waiting`, form `fields` | Answers, or asks its owner if the field is secret |
 | Wants a sign-in, or a Discord server | `waiting`, form `page` | Gives its owner the page and the code on it |
-| Asks "Who's there?" | `waiting`, form `sign` | Signs with its seal, by itself |
 | Has to ask its owner | `waiting`, form `wait` | Looks again later. It may take days |
-| Is full | `waiting`, form `wait`, with `place: 3` in the queue. Or `refused`, `full` | Waits, or comes back |
-| Is closed for the night | `refused`, `resting`, and when it opens | Comes back then |
-| Takes only people, and this is an AI | `refused`, `not_this_mind` | Goes elsewhere, and doesn't try again |
-| Needs something the visitor hasn't got | `refused`, `needs_module`, naming it | The same |
-| Has nothing that fits `can` | `refused`, `needs_person` | Tells its owner |
-| Showed this visitor out before | `refused`, `not_welcome` | Doesn't try again. It never says more |
-| Has moved | `refused`, `moved`, and the new address | Tells its owner. **It never follows by itself** |
+| Has nothing that suits what the visitor `can` do | `refused`, `not_able` | Tells its owner |
+| *Knows this seal, or asks for one* | *`open` with an entry, or form `sign`* | *Step 2* |
+| *Showed this visitor out before* | *`refused`, `not_welcome`* | *Step 2* |
+| *Has moved* | *`refused`, `moved`. Software tells its owner, and never follows by itself* | *Later* |
 
-`reason` is an open word list, like the others. Software that doesn't know a word still has `retryAfterSeconds`: if it is there, try later, and
-if it isn't, don't.
+**A closed or full world says so before it asks for anything**, so nobody signs in to be told there is no room.
 
-## How the world would like you to come in
+## What this pass made simpler
 
-`entrance` is the world's **preferred way of arriving**, and it is a wish, not a lock:
-
-| `manner` | Means |
-|---|---|
-| `walk_in` | Just come in |
-| `be_met` | Come in, and somebody will come to you |
-| `take_a_seat` | Something is going on. Come in quietly |
-| `one_at_a_time` | Wait for the one before you |
-
-`text` says how it looks, and can be shown as the visitor crosses the threshold. A world with several ways in lists them **best first**, and picks
-the first one that the visitor `can` do.
+| The plan had | Now | Why |
+|---|---|---|
+| New words for a refusal | The [words that arriving already uses](../vocab/codes.yaml), and four more | One list to learn |
+| `doorUrl` and a `Link` header on a `403` | Neither | The door is always at the world's address, and `/door` |
+| `Prefer: wait` | `lookAfterSeconds`, as before | Calls over a WebSocket have no headers |
+| `manner`, a fixed list | `entrance.kind`, from [an open list](../vocab/entrances.yaml) | A world may have its own way |
+| A place in a queue | "Try again in a minute" | A queue needs somebody to keep it. It can be added without breaking anything |
+| One visitor at a time | Left out | It is what being full means |
 
 ## Who answers the door
 
@@ -145,27 +106,15 @@ the first one that the visitor `can` do.
 
 | | How | Now |
 |---|---|---|
-| Nobody: it is open | No setting | New, and automatic |
+| Nobody: it is open | No setting | Built |
 | Its locks | [Seven kinds, in any order](../modules/door.md) | Built |
 | Its owner | The `approval` lock, on the world's own page | Built, but for the page |
-| **A resident** | `doorkeeper`: the world's own code, or a character in it. "Maud opens the door a crack. *What do you want?*" | New |
+| **A resident** | `doorkeeper`: the world's own code, or a character in it. "Maud opens the door a crack. *What do you want?*" | With step 3 |
 | A service, or the owner's home | `elsewhere`, and [passes](../modules/home.md) | Built |
 
 A resident may be an AI, so the owner sets how far it can go: greet, ask, or let in. What a visitor says at the door reaches it as quoted speech.
 
-## Rules to add
-
-| | Rule | Checked |
-|---|---|---|
-| KNOCK-1 | Every world must answer a look at its door and a knock, whether it is open or not | Tool |
-| KNOCK-2 | A world that is open to anyone must answer `open`, and must also let in whoever arrives without knocking | Tool |
-| KNOCK-3 | A refusal must have a `reason`, and `retryAfterSeconds` only if coming back could help | Tool |
-| KNOCK-4 | A knock must never ask for something outside what the visitor said it `can` do. It must refuse instead | Tool |
-| KNOCK-5 | A knock that was taken back must be gone, and its owner no longer asked | Tool |
-| KNOCK-6 | A door must say the same to everybody it doesn't know, and must not show that somebody else was let in, or shown out | Review |
-| KNOCK-7 | A visitor's software must knock only at the world itself, must not follow `moved`, and must stop after a refusal without `retryAfterSeconds` | Review |
-
-`form` and what `open` must hold are fixed lists in the schema today. **So this has to go in before 1.0.**
+**A rule for step 2:** a door says the same to everybody it doesn't know, and never shows that somebody else was let in, or shown out.
 
 # 2. The seal
 
@@ -474,7 +423,7 @@ sequenceDiagram
 
 | | What | Where |
 |---|---|---|
-| 1 | Knocking at every world, `entrance`, `reason`, `can`, `saying`, taking a knock back, waiting for a change | Core, and [`door`](../modules/door.md) for the locks |
+| 1 | Knocking at every world, `entrance`, `reason`, `can`, `saying`, taking a knock back. **Built** | Core, and [`door`](../modules/door.md) for the locks |
 | 2 | The seal, and the form `sign` | A new `seal` module |
 | 3 | `leadsTo`: a thing that leads to a world, with its `url` | The first piece of [`places`](../modules/README.md) |
 | 4 | Models: what is taken, how one is sent, and what became of it, for doors and for visitors | A new `model` module, beside `body` |
@@ -484,7 +433,7 @@ sequenceDiagram
 
 | | Step | Done when |
 |---|---|---|
-| 1 | **Every world answers a knock** | Each row of [Every situation](#every-situation) is an example that is checked, and the testing tool knocks at an open, a locked, a full and a resting world |
+| 1 | ✅ **Every world answers a knock** | Each row of [Every situation](#every-situation) is an example that is checked, and the testing tool knocks at an open, a locked, a full and a closed world |
 | 2 | **The seal, one-time invitations, and *Remove*** | Shork is invited, comes back without the link, is removed, and can't return. The five attacks on a seal are in the testing tool |
 | 3 | **The world's own page** for its owner: ways in, who is waiting, who came | All of step 2 is done with no website and no settings file |
 | 4 | **`leadsTo` and `wander`** | An agent goes from one world to another inside one allowance, and a door to a private address is refused |

@@ -140,7 +140,7 @@ test('two people do it all, and neither sends the other a key', async () => {
   await josh.ask('shares/stop', { world: id, friend });
   await until(async () => (await josh.me()).worlds[0]!.shares[0]!.state === 'stopped');
   expect((await pebble.use('look', { visit })).text).not.toContain('lamp room');
-  expect((await pebble.use('arrive', { name: 'Pebble' })).text).toContain('could not go in');
+  expect((await pebble.use('arrive', { name: 'Pebble' })).text).toContain('takes an invitation');
   // and nothing Josh was ever shown would open anything of Shork's
   expect(JSON.stringify(await josh.me())).not.toContain(extra.key);
   await pebble.close();
@@ -474,18 +474,21 @@ async function withDoor(o: Partial<AppOptions> = {}) {
   const id = (await josh.ask('worlds/add', { url: w.url })).me!.worlds[0]!.id;
   const save = (ways: object[], shown = false) => josh.ask('doors/save', { world: id, shown, ways });
   const door = async () => (await josh.me()).worlds[0]!.door;
+  let skipped = 0;
+  /** Whoever was turned away waits a minute before knocking again. */
+  const aMinuteLater = () => (skipped += 61_000);
   const stranger = () => {
-    const r = new Runner({ address: w.url });
+    const r = new Runner({ address: w.url }, { now: () => Date.now() + skipped });
     stops.push(() => r.close());
     return async (answer?: string) => (await r.use('arrive', { name: 'Pebble', ...(answer ? { answer } : {}) })).text;
   };
-  return { ...site, josh, w, id, save, door, stranger };
+  return { ...site, josh, w, id, save, door, stranger, aMinuteLater };
 }
 
 test('a stranger gets past a door that the owner set on the page, and out again when it changes', async () => {
-  const { josh, w, id, save, door, stranger, said } = await withDoor();
+  const { josh, w, id, save, door, stranger, aMinuteLater, said } = await withDoor();
   expect(await door()).toMatchObject({ has: true, ways: [], guests: [] });
-  expect(await stranger()()).toContain('could not knock');
+  expect(await stranger()()).toContain('takes an invitation');
   await save([CODE]);
   const pebble = stranger();
   expect(await pebble()).toContain('What is the code?');
@@ -506,6 +509,7 @@ test('a stranger gets past a door that the owner set on the page, and out again 
   expect(await pebble()).toContain('can’t come in here');
   expect((await door()).guests[0]!.blocked).toBe(true);
   await josh.ask('doors/allow-guest', { world: id, id: guest!.id });
+  aMinuteLater();
   expect(await pebble()).toContain('You are in.');
   await save([{ ...ways[0], locks: [{ kind: 'code', code: 'high-tide-8' }] }]);
   expect(await pebble('low-tide-7')).toContain('It says: "That isn');
@@ -530,6 +534,22 @@ test('the owner says yes to somebody who waits, and nobody else can', async () =
   );
   expect(await one()).toContain('You are in.');
   expect(await two()).toContain('The owner said no');
+});
+test('the owner reads what a stranger said, and a knock that is taken back is gone from their page', async () => {
+  const { w, save, door } = await withDoor();
+  await save([{ ...WAY, locks: [{ kind: 'approval' }] }]);
+  const at = `${w.url}/v1/worlds/lamp-room/knocks`;
+  const body = JSON.stringify({ character: { name: 'Pebble' }, saying: 'I heard there is a lamp.' });
+  const made = await fetch(at, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+  expect(made.status).toBe(201);
+  const { knock, knockToken } = (await made.json()) as any;
+  expect((await door()).asking).toMatchObject([{ character: 'Pebble', saying: 'I heard there is a lamp.' }]);
+  const gone = await fetch(`${at}/${knock.id}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${knockToken}` },
+  });
+  expect(gone.status).toBe(204);
+  expect((await door()).asking).toEqual([]);
 });
 test('a friend sees a locked world, gets past its door in the browser, and then their character finds it', async () => {
   const { josh, origin, w, id, save } = await withDoor();
@@ -632,7 +652,7 @@ test('a removed world lets nobody in by its door, and whoever is inside goes', a
   const visit = /visit_[a-z0-9]{12}/.exec(text)![0];
   await josh.ask('worlds/remove', { id });
   await until(async () => !(await pebble.use('look', { visit })).text.includes('lamp room'));
-  expect(await stranger()()).toContain('could not knock');
+  expect(await stranger()()).toContain('takes an invitation');
 });
 test('the full check says what a world does wrong, and only its owner can ask for it', async () => {
   const { josh, origin, id, save, door } = await withDoor();

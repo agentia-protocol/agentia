@@ -397,6 +397,7 @@ export function Asking({ worlds, act, busy }: { worlds: MyWorld[]; act: Act; bus
                       : 'Doesn’t say whose. '}
                   Knocked at {a.world.name} {ago(a.at)}
                 </span>
+                {a.saying && <span className="state">“{a.saying}”</span>}
               </div>
               <Button look="main" disabled={busy} onClick={() => say(true)}>
                 Let them in

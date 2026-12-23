@@ -1,7 +1,7 @@
 openapi: 3.2.0
 info:
   title: visit
-  version: 1.0.0-draft.9
+  version: 1.0.0-draft.10
   summary: An open protocol for visiting any kind of world.
   description: |
     The HTTP binding, and the one that defines the protocol. The messages are in `spec/schema`, what
@@ -18,7 +18,8 @@ info:
     6. `DELETE /worlds/{world}/visits/{visit}` leaves, and returns a recap.
 
     `x-level` on each call says which level of host must serve it: `basic` or `production`. The calls
-    under Live sessions are only for worlds with the `live` module, those under Friends for ones with `home`, and those under Doors for ones with `door`.
+    under Live sessions are only for worlds with the `live` module, those under Friends for ones with `home`, and those about a knock that is under
+    way for ones with `door`. Every world answers `GET .../door` and `POST .../knocks`.
     A call with `x-module` is only for worlds with that module.
 
     **Draft.** Anything may change before 1.0.0.
@@ -43,7 +44,7 @@ tags:
   - name: Friends
     description: The `home` module. What the home of a world's owner may ask of it.
   - name: Doors
-    description: The `door` module. Getting into a world that isn't open to everyone.
+    description: Asking to come in, which works at every world, and the `door` module, for one that isn't open to everyone.
   - name: Privacy
     description: What is kept about a visit, and having it erased.
   - name: Audit
@@ -897,21 +898,25 @@ paths:
     get:
       tags: [Doors]
       operationId: getDoor
-      summary: "See the ways in"
+      summary: "Look at the door"
       description: |
-        Only for worlds with the `door` module. What each way takes, and what the world learns from it. Any one will do. See `modules/door.md`.
+        Every world answers. `locked: false` means come straight in. Otherwise it lists the ways in, what each takes, and what the world learns
+        from it. Any one will do. See `modules/door.md`.
       x-level: basic
-      x-module: door
       security: []
+      parameters:
+        - $ref: '#/components/parameters/IfNoneMatch'
       responses:
         '200':
-          description: "The ways in."
+          description: "The door."
           headers:
             X-Request-Id: { $ref: '#/components/headers/RequestId' }
             Cache-Control: { $ref: '#/components/headers/CacheControl' }
+            ETag: { $ref: '#/components/headers/ETag' }
           content:
             application/json:
               schema: { $ref: '../../spec/schema/door.yaml#/$defs/Door' }
+        '304': { $ref: '#/components/responses/NotModified' }
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '500': { $ref: '#/components/responses/HostFailed' }
@@ -924,12 +929,13 @@ paths:
       operationId: createKnock
       summary: "Knock"
       description: |
+        May I come in? Every world answers, whether it is open or not. Where `locked` is false nobody has to ask: arriving works without it.
+
         For one character, by one way. Bring the key from last time as the credential, if there is one. A key that no longer works is
         ignored, and the locks are asked.
 
         Sent again it is another knock, which does no harm, so there is no `Idempotency-Key`.
       x-level: basic
-      x-module: door
       security: [{}, { doorKey: [] }]
       requestBody:
         required: true
@@ -937,8 +943,16 @@ paths:
           application/json:
             schema: { $ref: '../../spec/schema/door.yaml#/$defs/KnockRequest' }
       responses:
+        '200':
+          description: "Settled at once: come in, or no and why. A no is an answer, and not an error."
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
+          content:
+            application/json:
+              schema: { $ref: '../../spec/schema/door.yaml#/$defs/KnockSettled' }
         '201':
-          description: "Somebody heard. It may be open already."
+          description: "Somebody heard, and there is a knock to follow. It may be open already, with an entry to arrive with."
           headers:
             X-Request-Id: { $ref: '#/components/headers/RequestId' }
             Cache-Control: { $ref: '#/components/headers/CacheControl' }
@@ -973,6 +987,26 @@ paths:
           content:
             application/json:
               schema: { $ref: '../../spec/schema/door.yaml#/$defs/Knock' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/HostFailed' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    delete:
+      tags: [Doors]
+      operationId: endKnock
+      summary: "Never mind"
+      description: |
+        Takes a knock back. It is forgotten, and whoever had to decide about it is no longer asked.
+      x-level: basic
+      x-module: door
+      security: [{ knock: [] }]
+      responses:
+        '204':
+          description: "Forgotten."
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/RateLimited' }

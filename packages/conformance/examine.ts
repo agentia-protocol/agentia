@@ -34,7 +34,7 @@ export async function examine(root: string, id: string, options: Options & { onl
   const mine = rules.filter((r) => r.by === 'Tool' && has(r)).sort((a, b) => last(a) - last(b));
   for (const rule of mine) {
     if (options.only && !options.only.includes(rule.id)) continue;
-    if (locked && rule.module !== 'door' && !['WORLD-1', 'WORLD-2', 'WORLD-6', 'WORLD-9', 'WORLD-10', 'CONNECT-1', 'CONNECT-5', 'RELY-1', 'SECURE-1', 'SECURE-2', 'SECURE-5', 'SECURE-6', 'SECURE-10', 'SCALE-3', 'PRIVACY-1', 'STABLE-1'].includes(rule.id)) { results.push({ rule, outcome: 'not_checked', note: world.modules.door ? "it wasn't told how to get past the door" : 'it takes an invitation to get in' }); continue; }
+    if (locked && rule.module !== 'door' && !rule.id.startsWith('KNOCK-') && !['WORLD-1', 'WORLD-2', 'WORLD-6', 'WORLD-9', 'WORLD-10', 'CONNECT-1', 'CONNECT-5', 'RELY-1', 'SECURE-1', 'SECURE-2', 'SECURE-5', 'SECURE-6', 'SECURE-10', 'SCALE-3', 'PRIVACY-1', 'STABLE-1'].includes(rule.id)) { results.push({ rule, outcome: 'not_checked', note: world.modules.door ? "it wasn't told how to get past the door" : 'it takes an invitation to get in' }); continue; }
     try {
       const note = await checks[rule.id]!(t); results.push({ rule, outcome: 'passed', ...(note ? { note } : {}) });
     } catch (e) {

@@ -1,6 +1,7 @@
 # `door` 0.1
 
-How somebody who has nothing yet gets into a world that isn't open to everyone. Schema: [`door.yaml`](../spec/schema/door.yaml).
+How somebody who has nothing yet gets into a world that isn't open to everyone. **[Every world answers a knock](../spec/rules.md#knocking)**, with this
+module or without it. The module is for the locks. Schema: [`door.yaml`](../spec/schema/door.yaml).
 
 **A world decides what it takes to get in, and it can be anything**: a code, a password, an account somewhere, being in a Discord
 server, a yes from the owner, or something nobody has thought of. A visitor's software doesn't have to know what any of them are. It
@@ -35,10 +36,14 @@ sequenceDiagram
 
 | Call | What it does |
 |---|---|
-| `GET /worlds/{world}/door` | The ways in, what each lock takes, and what the world learns from it |
-| `POST /worlds/{world}/knocks` | Knock, for one character. Bring the key from last time as the credential, if there is one |
+| `GET /worlds/{world}/door` | Whether it is `locked`, the ways in, what each lock takes, and what the world learns from it. Every world has this |
+| `POST /worlds/{world}/knocks` | "May I come in?", for one character. Every world has this. Bring the key from last time as the credential, if there is one |
 | `GET /worlds/{world}/knocks/{knock}` | How far it has got |
 | `POST /worlds/{world}/knocks/{knock}/answers` | Answer what was asked |
+| `DELETE /worlds/{world}/knocks/{knock}` | Never mind. It is forgotten, and the owner is no longer asked |
+
+A knock can bring a line for whoever answers (`saying`), what `mind` it is, and which forms it `can` do something about. The answer is `200` when it is
+settled at once: come in, or no and why. It is `201` when there is a knock to follow.
 
 A knock is `waiting`, `open` or `refused`. While it waits, its `ask` has a **form**:
 
@@ -48,6 +53,9 @@ A knock is `waiting`, `open` or `refused`. While it waits, its `ask` has a **for
 | `page` | A person has to open `pageUrl` |
 | `wait` | Nothing. Look again later |
 
+A refusal has a `reason`, from [`codes.yaml`](../vocab/codes.yaml), and `retryAfterSeconds` only if knocking again could help.
+
+- **The best way comes first.** With no `wayId`, the world picks the first that suits what the visitor `can` do. A lock may say its `form` beforehand.
 - **The kind is for people, and the form is for software.** Kinds are open: [`doors.yaml`](../vocab/doors.yaml) lists some, and yours can be
   `com.example/library_card`. Software that has never heard of it still gets in.
 - **One answer can lead to another ask**, so a lock may take as many steps as it needs.
@@ -86,8 +94,8 @@ A world that isn't open to everyone has two settings that have nothing to do wit
   home answers with a pass as the entry. The owner then changes the locks on a page, and the world needs no restart. A visitor's
   software can't tell the difference, and never contacts the home.
 
-A home serves the same four calls for its owner's worlds, under its own address: `GET /door?worldUrl=…`, `POST /knocks` with the
-`worldUrl` in the body, `GET /knocks/{knock}`, and `POST /knocks/{knock}/answers`.
+A home serves the same calls for its owner's worlds, under its own address: `GET /door?worldUrl=…`, `POST /knocks` with the
+`worldUrl` in the body, `GET` and `DELETE /knocks/{knock}`, and `POST /knocks/{knock}/answers`. The world itself says when it is closed or full.
 
 **Friends don't knock.** Somebody the world is shared with brings a pass, and somebody with an invitation brings that.
 

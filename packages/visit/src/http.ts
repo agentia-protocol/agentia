@@ -12,9 +12,9 @@ import type { Call, Reply } from './types.ts';
 const routes = operations.filter((o) => !o.path.startsWith('/.well-known')).map((o) => ({ ...o, match: new RegExp(`^${o.path.replace(/\{(\w+)\}/g, '(?<$1>[A-Za-z0-9._~-]{1,128})')}$`) }));
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'Location, ETag, Retry-After, WWW-Authenticate, X-Request-Id, RateLimit-Limit, RateLimit-Remaining, RateLimit-Reset, Deprecation, Sunset, Link' };
 /** Public descriptions, with an `ETag`. */
-const OPEN = new Set(['getHost', 'listWorlds', 'getWorld']);
+const OPEN = new Set(['getHost', 'listWorlds', 'getWorld', 'getDoor']);
 /** These may have to ask somebody else first. */
-const AT_DOOR = new Set(['getDoor', 'createKnock', 'getKnock', 'createKnockAnswer']);
+const AT_DOOR = new Set(['getDoor', 'createKnock', 'getKnock', 'createKnockAnswer', 'endKnock']);
 const METADATA = '/.well-known/oauth-protected-resource';
 
 /** A socket for calls, or for one live session. */
@@ -23,7 +23,7 @@ type Calls = Extract<Socket, { kind: 'calls' }>;
 export interface Served { url: string; port: number; stop(): Promise<void> }
 
 /** What the bindings need. `Host` is one. */
-export type Hosting = Pick<Host, 'call' | 'follow' | 'tick' | 'service' | 'live'> & Partial<Pick<Host, 'homes' | 'atDoor' | 'doors' | 'hasDoors'>>;
+export type Hosting = Pick<Host, 'call' | 'follow' | 'tick' | 'service' | 'live' | 'atDoor'> & Partial<Pick<Host, 'homes' | 'doors' | 'hasDoors'>>;
 export interface ServeOptions {
   port?: number; hostname?: string; tickMs?: number;
   /** To serve HTTPS itself. Otherwise something in front has to (SECURE-1). */
@@ -141,7 +141,7 @@ async function answer(site: Site, req: Request, url: URL, from: string): Promise
   }
   try { call = await identify(site, call); } catch (e) { return respond(site, problem(e instanceof CallError ? e : new CallError('host_failed'), requestId), req); }
   if (route.id === 'listEvents' && h.get('accept')?.includes('text/event-stream')) return stream(site, { ...call, ...(h.has('last-event-id') ? { cursor: h.get('last-event-id')! } : {}) }, req, requestId);
-  const reply = await answered(site, call, AT_DOOR.has(route.id) && site.host.atDoor ? await site.host.atDoor(call, requestId) : site.host.call(call, requestId));
+  const reply = await answered(site, call, AT_DOOR.has(route.id) ? await site.host.atDoor(call, requestId) : site.host.call(call, requestId));
   return respond(site, reply.location ? { ...reply, location: `/v1${reply.location}` } : reply, req, OPEN.has(route.id) && credential === undefined);
 }
 
@@ -205,7 +205,7 @@ async function hear(site: Site, ws: ServerWebSocket<Calls>, data: string | Buffe
     if (f.reply.status === 200) { ws.data.follows.set(m.id, f.stop); f.start(); }
     return;
   }
-  let r = AT_DOOR.has(operation) && site.host.atDoor ? await site.host.atDoor(call, requestId) : site.host.call(call, requestId); if (operation === 'createLiveSession') r = await answered(site, call, r);
+  let r = AT_DOOR.has(operation) ? await site.host.atDoor(call, requestId) : site.host.call(call, requestId); if (operation === 'createLiveSession') r = await answered(site, call, r);
   reply(m.id, r.location ? { ...r, location: `/v1${r.location}` } : r);
 }
 function live(site: Site, ws: ServerWebSocket<Socket>, d: Extract<Socket, { kind: 'live' }>, data: string | Buffer) {

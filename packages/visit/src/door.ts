@@ -9,7 +9,7 @@ import { textOf } from './client.ts';
 import { CallError, plain } from './host.ts';
 import { homeAddress } from './home.ts';
 import { faults, vocabulary } from './schemas.ts';
-import type { Call, PassLimits, Reply } from './types.ts';
+import type { Call, KnockRequest, PassLimits, Reply } from './types.ts';
 
 // --- what a lock is ------------------------------------------------------------------------------
 export interface Field { name: string; label: string; secret: boolean }
@@ -22,11 +22,13 @@ export type Wants =
   | { form: 'wait'; text: string };
 /** What came of it. After `wrong` the same thing is asked again. */
 export type Turn = { open: Who } | { refused: string } | { wrong: string } | { ask: Wants };
-export interface AtDoor { id: string; worldUrl: string; character: string; /** Only what they say. */ owner?: string; code: string; /** For the lock to keep what it needs from one step to the next. Never shown. */ notes: Record<string, string> }
+export interface AtDoor { id: string; worldUrl: string; character: string; /** Only what they say. */ owner?: string; saying?: string; code: string; /** For the lock to keep what it needs from one step to the next. Never shown. */ notes: Record<string, string> }
 export interface Lock {
   /** A word from vocab/doors.yaml, or your own: `com.example/library_card`. */
   kind: string;
   text: string; learns: string[];
+  /** How it begins, if that is always the same. Then a visitor who can't do that is put at another way. */
+  form?: Wants['form'];
   /** All that it goes by. When this changes, keys stop working (DOOR-6). */
   basis: unknown;
   begin(at: AtDoor): Turn | Promise<Turn>;
@@ -55,13 +57,13 @@ const WRONG = 'That isn’t right.';
 /** A code that the owner gives out. A model may be told it by its owner, and say it. */
 export function code({ code, text = 'The code' }: { code: string; text?: string }): Lock {
   const right = code.normalize('NFKC').trim(); if (right.length < 6) throw new Error('A code has at least 6 characters, or it is soon guessed');
-  return { kind: 'code', text, learns: [], basis: sha(right), begin: () => ({ ask: { form: 'fields', text: 'What is the code?', fields: [{ name: 'code', label: 'Code', secret: false }] } }), answer: (_, f) => (equal((f.code ?? '').normalize('NFKC').trim(), right) ? { open: {} } : { wrong: WRONG }) };
+  return { kind: 'code', form: 'fields', text, learns: [], basis: sha(right), begin: () => ({ ask: { form: 'fields', text: 'What is the code?', fields: [{ name: 'code', label: 'Code', secret: false }] } }), answer: (_, f) => (equal((f.code ?? '').normalize('NFKC').trim(), right) ? { open: {} } : { wrong: WRONG }) };
 }
 /** Names and passwords for this world alone. `hash` is from `Bun.password.hash`. */
 export function password({ accounts, text = 'A name and password for this world' }: { accounts: { name: string; hash: string }[]; text?: string }): Lock {
   let nobody: Promise<string> | undefined;
   return {
-    kind: 'password', text, learns: ['Which name you use here'], basis: accounts, begin: () => ({ ask: { form: 'fields', text: 'Your name and password for this world.', fields: [{ name: 'name', label: 'Name', secret: false }, { name: 'password', label: 'Password', secret: true }] } }),
+    kind: 'password', form: 'fields', text, learns: ['Which name you use here'], basis: accounts, begin: () => ({ ask: { form: 'fields', text: 'Your name and password for this world.', fields: [{ name: 'name', label: 'Name', secret: false }, { name: 'password', label: 'Password', secret: true }] } }),
     async answer(_, f) {
       const a = accounts.find((x) => x.name === (f.name ?? '').trim());
       // a name that isn't there takes as long as one that is
@@ -73,11 +75,11 @@ export function password({ accounts, text = 'A name and password for this world'
 /** Something the visitor may answer by itself. It keeps nobody out who can think. */
 export function question({ question, answers }: { question: string; answers: string[] }): Lock {
   const right = answers.map(fold).filter(Boolean); if (!right.length) throw new Error('A question needs an answer');
-  return { kind: 'question', text: 'A question to answer', learns: ['Your answer'], basis: [question, right], begin: () => ({ ask: { form: 'fields', text: question, fields: [{ name: 'answer', label: 'Your answer', secret: false }] } }), answer: (_, f) => (right.includes(fold(f.answer ?? '')) ? { open: {} } : { wrong: 'That isn’t the answer.' }) };
+  return { kind: 'question', form: 'fields', text: 'A question to answer', learns: ['Your answer'], basis: [question, right], begin: () => ({ ask: { form: 'fields', text: question, fields: [{ name: 'answer', label: 'Your answer', secret: false }] } }), answer: (_, f) => (right.includes(fold(f.answer ?? '')) ? { open: {} } : { wrong: 'That isn’t the answer.' }) };
 }
 /** Somebody has to say yes: see `Doors.waiting` and `Doors.decide`. */
 export function approval({ text = 'The owner says yes' }: { text?: string } = {}): Lock {
-  return { kind: 'approval', text, learns: ['The name of your character, and whose you say it is'], basis: 'approval', approval: true, begin: () => ({ ask: { form: 'wait', text: 'The owner has been asked, and has to say yes.' } }) };
+  return { kind: 'approval', form: 'wait', text, learns: ['The name of your character, and whose you say it is'], basis: 'approval', approval: true, begin: () => ({ ask: { form: 'wait', text: 'The owner has been asked, and has to say yes.' } }) };
 }
 
 const TOO_SLOW = 10_000;
@@ -108,7 +110,7 @@ export function signIn({ issuer, clientId, clientSecret, name = new URL(issuer).
     try { return await about.it; } catch { about = undefined; throw AWAY(name); }
   };
   return {
-    kind: 'sign_in', text: `Signing in with ${name}`, learns: [`Who you are at ${name}`, ...(wanted.split(' ').includes('email') ? ['Your email address there'] : [])], basis: [issuer, clientId, allow ?? null],
+    kind: 'sign_in', form: 'page', text: `Signing in with ${name}`, learns: [`Who you are at ${name}`, ...(wanted.split(' ').includes('email') ? ['Your email address there'] : [])], basis: [issuer, clientId, allow ?? null],
     async begin() { return { ask: { form: 'page', text: `Sign in with ${name}.`, leads: new URL((await find()).authorization_endpoint).host } }; },
     async go(at, back, state) {
       const { authorization_endpoint } = await find(); at.notes.verifier = randomBytes(32).toString('base64url'); at.notes.nonce = randomBytes(16).toString('base64url'); const u = new URL(authorization_endpoint);
@@ -134,7 +136,7 @@ export function discord({ clientId, clientSecret, server, serverName, roles = []
   if (![server, ...roles].every((id) => /^\d{5,25}$/.test(id))) throw new Error('A Discord id is a long number');
   const lost = { wrong: 'Discord didn’t say who you are.' };
   return {
-    kind: 'discord', text: `Being in the Discord server ${serverName}${roles.length ? `, with ${rolesName ?? 'the right role'}` : ''}`, learns: ['Your Discord name', `Whether you are in ${serverName}, and your roles there`], basis: [server, [...roles].sort()],
+    kind: 'discord', form: 'page', text: `Being in the Discord server ${serverName}${roles.length ? `, with ${rolesName ?? 'the right role'}` : ''}`, learns: ['Your Discord name', `Whether you are in ${serverName}, and your roles there`], basis: [server, [...roles].sort()],
     begin: () => ({ ask: { form: 'page', text: `Show that you are in ${serverName}, with your Discord account.`, leads: 'discord.com' } }),
     go(at, back, state) {
       at.notes.verifier = randomBytes(32).toString('base64url');
@@ -158,8 +160,8 @@ export interface Elsewhere { /** HTTPS, and yours. */ url: string; /** At least 
 /** Asks a service of the owner's own, so that a door can go by anything at all. */
 export function elsewhere({ url, secret, text, learns, kind = 'elsewhere', get = fetch }: Elsewhere): Lock {
   homeAddress(url); if (secret.length < 32) throw new Error('The secret for a service has at least 32 characters'); const host = new URL(url).host;
-  const say = async (event: 'begin' | 'answer' | 'look', { id, worldUrl, character, owner, code }: AtDoor, fields?: Record<string, string>): Promise<Turn> => {
-    const body = JSON.stringify({ event, knockId: id, worldUrl, character, ...(owner ? { owner } : {}), code, ...(fields ? { fields } : {}) }); const t = Math.floor(Date.now() / 1000);
+  const say = async (event: 'begin' | 'answer' | 'look', { id, worldUrl, character, owner, saying, code }: AtDoor, fields?: Record<string, string>): Promise<Turn> => {
+    const body = JSON.stringify({ event, knockId: id, worldUrl, character, ...(owner ? { owner } : {}), ...(saying ? { saying } : {}), code, ...(fields ? { fields } : {}) }); const t = Math.floor(Date.now() / 1000);
     const { status, body: d } = await ask(get, url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Visit-Signature': `t=${t},v1=${createHmac('sha256', secret).update(`${t}.${body}`).digest('hex')}` }, body }).catch(() => { throw AWAY(host); });
     if (status !== 200 || faults('door#DoorDecision', d).length) throw AWAY(host);
     if (d.status === 'open') return { open: { ...(d.subject ? { subject: `${url} ${d.subject}` } : {}), ...(d.name ? { name: d.name } : {}) } };
@@ -187,8 +189,8 @@ const LETTERS = 'ACDEFGHJKLMNPQRTUVWXY34679';
 
 /** One knock, as it is kept. All of it is JSON. */
 export interface Kept {
-  id: string; world: string; url: string; name: string; origin: string; wayId: string; mark: string; code: string; character: string; owner?: string; /** For whoever runs the door. */ tag?: string;
-  at: number; status: 'waiting' | 'open' | 'refused'; ask?: Wants & { id: string; kind: string; problem?: string }; message?: string; notes: Record<string, string>; who: Who; wrong: number; createdAt: number; expiresAt: number; /** When the key they came with, or will get, runs out. */ keyUntil?: number;
+  id: string; world: string; url: string; name: string; origin: string; wayId: string; mark: string; code: string; character: string; owner?: string; saying?: string; can?: string[]; /** For whoever runs the door. */ tag?: string;
+  at: number; status: 'waiting' | 'open' | 'refused'; ask?: Wants & { id: string; kind: string; problem?: string }; message?: string; reason?: string; retryAfterSeconds?: number; notes: Record<string, string>; who: Who; wrong: number; createdAt: number; expiresAt: number; /** When the key they came with, or will get, runs out. */ keyUntil?: number;
 }
 export interface Place { /** What the door goes by. */ world: string; url: string; name: string; /** Where its pages are, without a slash at the end. */ origin: string }
 export interface Admission { world: string; url: string; wayId: string; mark: string; /** The same each time they come, by the same way. */ subject: string; /** What the lock found out. Without it, `owner` is only what they say. */ name?: string; owner?: string; character: string; limits: PassLimits }
@@ -207,6 +209,12 @@ export interface DoorsOptions {
   now?: () => number; log?: (line: string) => void;
 }
 type Answer = Omit<Reply, 'requestId'>;
+/** A way in, as anybody may see it. */
+export const asWay = (w: Way) => ({ id: w.id, locks: w.locks.map(({ kind, text, learns, form }) => ({ kind, text, learns, ...(form ? { form } : {}) })) });
+/** Whether whoever knocked can do something about a form. A person at the page can fill things in too. */
+const able = (can: string[] | undefined, form: Wants['form']) => !can || can.includes(form) || (form === 'fields' && can.includes('page'));
+/** No, at once, with nothing to follow (KNOCK-3). */
+export const settled = (reason: string, message: string, retryAfterSeconds?: number): Answer => ({ status: 200, body: { knock: { status: 'refused', reason, message, ...(retryAfterSeconds ? { retryAfterSeconds } : {}) } } });
 const id = (kind: string) => `${kind}_${randomBytes(9).toString('base64url')}`;
 const iso = (ms: number) => new Date(ms).toISOString();
 
@@ -240,47 +248,54 @@ export class Doors {
   async call(p: Place, c: Pick<Call, 'operation' | 'knock' | 'credential' | 'from' | 'body'>): Promise<Answer> {
     this.tick();
     switch (c.operation) {
-      case 'getDoor': return { status: 200, body: { ways: this.#o.ways(p.world).map((w) => ({ id: w.id, locks: w.locks.map(({ kind, text, learns }) => ({ kind, text, learns })) })) } };
-      case 'createKnock': { valid('door#KnockRequest', c.body); const { knock, token } = await this.knock(p, c.body as KnockRequest, c); return { status: 201, location: `/worlds/${p.url.split('/').at(-1)}/knocks/${knock.id}`, body: { knock: await this.#inTurn(knock.id, async () => { const seen = await this.#view(knock); this.#save(knock); return seen; }), knockToken: token } }; }
+      case 'getDoor': return { status: 200, body: { locked: true, ways: this.#o.ways(p.world).map(asWay) } };
+      case 'createKnock': { valid('door#KnockRequest', c.body); if (!this.#o.ways(p.world).length) return settled('invitation_required', 'Nobody gets in by knocking here. It takes an invitation.'); const { knock, token } = await this.knock(p, c.body as KnockRequest, c); return { status: 201, location: `/worlds/${p.url.split('/').at(-1)}/knocks/${knock.id}`, body: { knock: await this.#inTurn(knock.id, async () => { const seen = await this.#view(knock); this.#save(knock); return seen; }), knockToken: token } }; }
       case 'getKnock': return this.#mine(p, c, (k) => this.#look(k));
       case 'createKnockAnswer': return this.#mine(p, c, async (k) => { valid('door#KnockAnswer', c.body); const { askId, fields } = c.body as { askId: string; fields: Record<string, string> }; if (k.ask?.id === askId) await this.#answer(k, fields); });
+      case 'endKnock': return this.#mine(p, c, async () => {}, true);
       default: throw new CallError('not_found', 'This host does not offer that.');
     }
   }
   /** Somebody is at the door. With a `tag`, what comes of it goes to `opened`. */
-  async knock(p: Place, { wayId, character, owner }: KnockRequest, { credential, from = '', tag }: { credential?: string; from?: string; tag?: string } = {}): Promise<{ knock: Kept; token: string }> {
-    const name = character.name.trim(); if (!name || !plain(name) || (owner !== undefined && !plain(owner))) throw new CallError('invalid_request', "A name is plain words on one line, without links, markup or letters that can't be seen.");
+  async knock(p: Place, { wayId, character, owner, saying, can }: KnockRequest, { credential, from = '', tag }: { credential?: string; from?: string; tag?: string } = {}): Promise<{ knock: Kept; token: string }> {
+    const name = character.name.trim(); if (!name || !plain(name) || (owner !== undefined && !plain(owner)) || (saying !== undefined && !plain(saying))) throw new CallError('invalid_request', "A name, and what you say, are plain words on one line, without links, markup or letters that can't be seen.");
     const ways = this.#o.ways(p.world); const key = credential === undefined ? undefined : this.#key(p.world, credential);
     // a key is worth something, so whoever has one isn't held up by those who guess
-    this.#count(`knock ${key ? `key ${p.world} ${key.s}` : `${p.world} ${from}`}`, key ? MOST.keysAMinute : MOST.knocksAMinute); const way = ways.find((w) => w.id === (wayId ?? key?.w ?? ways[0]?.id)); if (!way) throw new CallError('not_found', 'There is no such way in.');
+    this.#count(`knock ${key ? `key ${p.world} ${key.s}` : `${p.world} ${from}`}`, key ? MOST.keysAMinute : MOST.knocksAMinute); const way = ways.find((w) => w.id === (wayId ?? key?.w ?? (ways.find((x) => x.locks.every((l) => !l.form || able(can, l.form))) ?? ways[0])?.id)); if (!way) throw new CallError('not_found', 'There is no such way in.');
     // whoever knocks the most can't push out somebody who is on the way in
     if (this.#knocks.size >= MOST.knocks) throw new CallError('busy', 'Too many are at the door.', {}, 60);
-    const now = this.#o.now(); const k: Kept = { id: id('knk'), world: p.world, url: p.url, name: p.name, origin: p.origin, wayId: way.id, mark: this.mark(p.world, way), code: Array.from({ length: 4 }, () => LETTERS[randomInt(LETTERS.length)]).join(''), character: name, ...(owner ? { owner } : {}), ...(tag === undefined ? {} : { tag }), at: 0, status: 'waiting', notes: {}, who: {}, wrong: 0, createdAt: now, expiresAt: now + LASTS };
+    const now = this.#o.now(); const k: Kept = { id: id('knk'), world: p.world, url: p.url, name: p.name, origin: p.origin, wayId: way.id, mark: this.mark(p.world, way), code: Array.from({ length: 4 }, () => LETTERS[randomInt(LETTERS.length)]).join(''), character: name, ...(owner ? { owner } : {}), ...(saying ? { saying } : {}), ...(can ? { can } : {}), ...(tag === undefined ? {} : { tag }), at: 0, status: 'waiting', notes: {}, who: {}, wrong: 0, createdAt: now, expiresAt: now + LASTS };
     if (key && key.w === way.id && key.m === k.mark) { k.who = { subject: key.s, ...(key.n === undefined ? {} : { name: key.n }) }; k.keyUntil = key.u; this.#open(k); } else await this.#start(k, way);
     this.#save(k); return { knock: k, token: this.#mac(`token ${k.id}`) };
   }
-  async #mine(p: Place, c: Pick<Call, 'knock' | 'credential'>, what: (k: Kept) => Promise<void>): Promise<Answer> {
+  async #mine(p: Place, c: Pick<Call, 'knock' | 'credential'>, what: (k: Kept) => Promise<void>, over = false): Promise<Answer> {
     const k = this.#knocks.get(c.knock ?? ''); if (!k || k.world !== p.world) throw new CallError('not_found', 'There is no such knock, or it was forgotten. Knock again.');
     if (!c.credential || !equal(c.credential, this.#mac(`token ${k.id}`))) throw new CallError('unauthorized', "That is not this knock's token.");
     this.#count(`look ${k.id}`, MOST.looksAMinute);
-    return this.#inTurn(k.id, async () => { await what(k); const body = await this.#view(k); this.#save(k); return { status: 200, body }; });
+    return this.#inTurn(k.id, async () => { if (!this.#knocks.has(k.id)) throw new CallError('not_found', 'That knock is over.'); if (over) { this.#forget(k.id); return { status: 204 }; } await what(k); const body = await this.#view(k); this.#save(k); return { status: 200, body }; });
   }
 
   // --- getting further
-  async #start(k: Kept, way: Way) { const first = way.locks[0]; if (!first) return this.#open(k); await this.#turn(k, way, await first.begin(this.#at(k))); }
-  #at(k: Kept): AtDoor { return { id: k.id, worldUrl: k.url, character: k.character, ...(k.owner ? { owner: k.owner } : {}), code: k.code, notes: k.notes }; }
-  #refuse(k: Kept, why: string) { k.status = 'refused'; k.message = [...why].slice(0, 400).join('') || 'You can’t come in.'; delete k.ask; k.notes = {}; }
+  async #start(k: Kept, way: Way) {
+    // the whole way is looked at first, so that nobody gives a code and then finds a lock that they can't do
+    const first = way.locks[0]; if (!first) return this.#open(k); const beyond = way.locks.find((l) => l.form && !able(k.can, l.form)); if (beyond) return this.#unable(k, beyond.form!);
+    await this.#turn(k, way, await first.begin(this.#at(k)));
+  }
+  #unable(k: Kept, form: Wants['form']) { this.#refuse(k, form === 'page' ? 'A person has to do something here, and you said there is none.' : 'It takes something that you said you can’t do.', 'not_able'); }
+  #at(k: Kept): AtDoor { return { id: k.id, worldUrl: k.url, character: k.character, ...(k.owner ? { owner: k.owner } : {}), ...(k.saying ? { saying: k.saying } : {}), code: k.code, notes: k.notes }; }
+  #refuse(k: Kept, why: string, reason = 'turned_away', again?: number) { k.status = 'refused'; k.reason = reason; if (again) k.retryAfterSeconds = again; k.message = [...why].slice(0, 400).join('') || 'You can’t come in.'; delete k.ask; k.notes = {}; }
   #open(k: Kept) { k.status = 'open'; delete k.ask; k.notes = {}; if (k.tag !== undefined) this.#o.opened?.(k); }
   async #turn(k: Kept, way: Way, turn: Turn): Promise<void> {
     for (;;) {
       if ('refused' in turn) return this.#refuse(k, turn.refused);
       if ('wrong' in turn) {
-        this.#count(`wrong ${k.world}`, Infinity, 60 * MINUTE); if (++k.wrong >= TRIES) return this.#refuse(k, 'That was wrong too many times. Knock again.');
+        this.#count(`wrong ${k.world}`, Infinity, 60 * MINUTE); if (++k.wrong >= TRIES) return this.#refuse(k, 'That was wrong too many times. Knock again.', 'too_many_tries', 60);
         if (k.ask) k.ask = { ...k.ask, id: id('ask'), problem: turn.wrong.slice(0, 200) }; return;
       }
       if ('ask' in turn) {
         const lock = way.locks[k.at]!; const same = JSON.stringify(turn.ask) === JSON.stringify(k.ask && (({ id: _, kind: __, problem: ___, ...rest }) => rest)(k.ask)); if (same) return;
-        if (lock.approval && this.waiting(k.world).length >= MOST.waiting) return this.#refuse(k, 'Too many are waiting for the owner already. Try another day.');
+        if (lock.approval && this.waiting(k.world).length >= MOST.waiting) return this.#refuse(k, 'Too many are waiting for the owner already. Try another day.', 'busy', 1440 * 60);
+        if (!able(k.can, turn.ask.form)) return this.#unable(k, turn.ask.form);
         k.ask = { id: id('ask'), kind: lock.kind, ...turn.ask }; if (turn.ask.form === 'page') k.notes.leads = turn.ask.leads; k.expiresAt = this.#o.now() + (turn.ask.form === 'wait' ? WAITS : LASTS); return;
       }
       // the first lock that knows them says who they are
@@ -290,7 +305,7 @@ export class Doors {
   }
   /** What a step does to a knock whose way is still as it was. */
   async #step(k: Kept, what: (lock: Lock, at: AtDoor) => Turn | undefined | Promise<Turn | undefined>) {
-    if (k.status !== 'waiting') return; const way = this.#way(k); if (!way) return this.#refuse(k, 'The door has changed. Knock again.');
+    if (k.status !== 'waiting') return; const way = this.#way(k); if (!way) return this.#refuse(k, 'The door has changed. Knock again.', 'door_changed', 1);
     const at = this.#at(k); const turn = await what(way.locks[k.at]!, at); if (turn) await this.#turn(k, way, turn);
   }
   #look(k: Kept) { return this.#step(k, (lock, at) => lock.look?.(at)); }
@@ -306,10 +321,10 @@ export class Doors {
         e = await this.#o.admit({ world: k.world, url: k.url, wayId: k.wayId, mark: k.mark, subject, ...(k.who.name ? { name: k.who.name } : {}), ...(k.owner ? { owner: k.owner } : {}), character: k.character, limits: way.limits ?? {} });
         if (e) { this.#entries.set(k.id, e); k.expiresAt = e.expiresAt; k.keyUntil ??= this.#o.now() + (way.keyDays ?? 30) * DAY; }
       }
-      if (!e) this.#refuse(k, way ? 'You can’t come in here.' : 'The door has changed. Knock again.');
+      if (!e) { if (way) this.#refuse(k, 'You can’t come in here.'); else this.#refuse(k, 'The door has changed. Knock again.', 'door_changed', 1); }
       else return { ...base, expiresAt: iso(k.expiresAt), entry: e.entry, entryExpiresAt: iso(e.expiresAt), ...(k.keyUntil! > this.#o.now() ? { key: this.#newKey(k), keyExpiresAt: iso(k.keyUntil!) } : {}) };
     }
-    if (k.status === 'refused') return { ...base, status: 'refused', expiresAt: iso(k.expiresAt), message: k.message };
+    if (k.status === 'refused') return { ...base, status: 'refused', expiresAt: iso(k.expiresAt), reason: k.reason ?? 'turned_away', message: k.message, ...(k.retryAfterSeconds ? { retryAfterSeconds: k.retryAfterSeconds } : {}) };
     const { id: aid, kind, form, text, problem } = k.ask!; const fields = (k.ask as { fields?: Field[] }).fields;
     return { ...base, expiresAt: iso(k.expiresAt), ask: { id: aid, kind, form, text, ...(fields ? { fields } : {}), ...(problem ? { problem } : {}) }, pageUrl: this.pageOf(k), pageCode: k.code, lookAfterSeconds: form === 'wait' ? 30 : 2 };
   }
@@ -322,8 +337,8 @@ export class Doors {
 
   // --- the owner
   /** Who is waiting for the owner to say yes, the oldest first. */
-  waiting(world: string): { id: string; character: string; owner?: string; /** Found out by a lock before this one. */ name?: string; wayId: string; createdAt: number }[] {
-    return [...this.#knocks.values()].filter((k) => k.world === world && k.status === 'waiting' && k.expiresAt > this.#o.now() && this.#way(k)?.locks[k.at]?.approval).map((k) => ({ id: k.id, character: k.character, ...(k.owner ? { owner: k.owner } : {}), ...(k.who.name ? { name: k.who.name } : {}), wayId: k.wayId, createdAt: k.createdAt }));
+  waiting(world: string): { id: string; character: string; owner?: string; /** What they said when they knocked: a stranger's words. */ saying?: string; /** Found out by a lock before this one. */ name?: string; wayId: string; createdAt: number }[] {
+    return [...this.#knocks.values()].filter((k) => k.world === world && k.status === 'waiting' && k.expiresAt > this.#o.now() && this.#way(k)?.locks[k.at]?.approval).map((k) => ({ id: k.id, character: k.character, ...(k.owner ? { owner: k.owner } : {}), ...(k.saying ? { saying: k.saying } : {}), ...(k.who.name ? { name: k.who.name } : {}), wayId: k.wayId, createdAt: k.createdAt }));
   }
   /** Yes, or no. False: nobody is waiting with that id. */
   decide(world: string, knock: string, yes: boolean): Promise<boolean> {
@@ -397,7 +412,6 @@ export class Doors {
     ].join(''));
   }
 }
-interface KnockRequest { wayId?: string; character: { name: string }; owner?: string }
 function valid(name: string, body: unknown) { const errors = faults(name, body); if (errors.length) throw new CallError('invalid_request', undefined, { errors }); }
 /** A name from somewhere else, if it will do as one here. */
 const known = (name: string) => { const n = [...name.normalize('NFC').trim()].slice(0, 80).join(''); return plain(n) ? n : undefined; };
@@ -420,17 +434,21 @@ function shown(title: string, body: string, status = 200, more: Record<string, s
 // --- a door that the owner's home keeps
 /** Passes a knock on to the home a world was set up with, and nowhere else. The home answers with a pass for its entry. */
 export async function askHomeDoor(address: string, worldUrl: string, c: Pick<Call, 'operation' | 'knock' | 'credential' | 'body'>, get: Get = fetch): Promise<Answer> {
-  const at = homeAddress(address); const [path, shape] = ({ getDoor: [`door?${new URLSearchParams({ worldUrl })}`, 'Door'], createKnock: ['knocks', 'KnockCreated'], getKnock: [`knocks/${c.knock}`, 'Knock'], createKnockAnswer: [`knocks/${c.knock}/answers`, 'Knock'] } as Record<string, [string, string]>)[c.operation]!;
+  const at = homeAddress(address); const [path, shape] = ({ getDoor: [`door?${new URLSearchParams({ worldUrl })}`, 'Door'], createKnock: ['knocks', 'KnockCreated'], getKnock: [`knocks/${c.knock}`, 'Knock'], createKnockAnswer: [`knocks/${c.knock}/answers`, 'Knock'], endKnock: [`knocks/${c.knock}`, ''] } as Record<string, [string, string]>)[c.operation]!;
   if (c.operation === 'createKnock') valid('door#KnockRequest', c.body); if (c.operation === 'createKnockAnswer') valid('door#KnockAnswer', c.body);
   const post = c.body !== undefined && ['createKnock', 'createKnockAnswer'].includes(c.operation); const away = new CallError('busy', "The home that keeps this door can't be reached.", {}, 10);
   let status: number; let body: any; let wait: number | undefined;
   try {
-    const r = await get(`${at}/${path}`, { method: post ? 'POST' : 'GET', redirect: 'error', signal: AbortSignal.timeout(15_000), headers: { ...(c.credential ? { Authorization: `Bearer ${c.credential}` } : {}), ...(post ? { 'Content-Type': 'application/json' } : {}) }, ...(post ? { body: JSON.stringify(c.operation === 'createKnock' ? { ...(c.body as object), worldUrl } : c.body) } : {}) });
+    const r = await get(`${at}/${path}`, { method: post ? 'POST' : c.operation === 'endKnock' ? 'DELETE' : 'GET', redirect: 'error', signal: AbortSignal.timeout(15_000), headers: { ...(c.credential ? { Authorization: `Bearer ${c.credential}` } : {}), ...(post ? { 'Content-Type': 'application/json' } : {}) }, ...(post ? { body: JSON.stringify(c.operation === 'createKnock' ? { ...(c.body as object), worldUrl } : c.body) } : {}) });
     status = r.status; wait = Number(r.headers.get('retry-after')) || undefined; const text = await textOf(r, 262_144); try { body = JSON.parse(text); } catch { /* nothing to read: the status says it */ }
   } catch { throw away; }
-  if (status < 300) { if (faults(`door#${shape}`, body).length) throw away; return { status: c.operation === 'createKnock' ? 201 : 200, body, ...(c.operation === 'createKnock' ? { location: `/worlds/${worldUrl.split('/').at(-1)}/knocks/${body.knock.id}` } : {}) }; }
+  if (status === 204 && c.operation === 'endKnock') return { status };
+  if (status === 200 && c.operation === 'createKnock') { if (faults('door#KnockSettled', body).length || body.knock.status !== 'refused') throw away; return { status, body }; }
+  if (status < 300) { if (!shape || faults(`door#${shape}`, body).length) throw away; return { status: c.operation === 'createKnock' ? 201 : 200, body, ...(c.operation === 'createKnock' ? { location: `/worlds/${worldUrl.split('/').at(-1)}/knocks/${body.knock.id}` } : {}) }; }
   // a home that keeps no doors has no ways in
-  if (status === 404 && c.operation === 'getDoor') return { status: 200, body: { ways: [] } };
+  // (a home that keeps no door has no way in, and that is an answer)
+  if (status === 404 && c.operation === 'getDoor') return { status: 200, body: { locked: true, ways: [] } };
+  if (status === 404 && c.operation === 'createKnock') return settled('invitation_required', 'Nobody gets in by knocking here. It takes an invitation.');
   if ([400, 401, 404, 429].includes(status) && !faults('core#Problem', body).length && Object.hasOwn(vocabulary.codes, body.code)) throw new CallError(body.code, body.detail, body.errors ? { errors: body.errors } : {}, wait);
   throw away;
 }

@@ -37,7 +37,7 @@ export function ferryLanding({ pace = 1, world: changes = {} }: LandingOptions =
     idleTimeoutSeconds: 600, maxVisitors: 50,
     modules: { core: { version: '1.0' }, speech: { version: '0.1', answers: 'Maud answers anyone on the landing. She knows about the ferry, the tea and the cat.', maxLines: 20 }, intents: { version: '0.2', kinds: ['look', 'keep', 'try'] } },
     ruleCard: { appearanceChanges: 'never', conflict: 'none', atStake: 'nothing', retention: 'nothing', contentRating: 'general', audience: { access: 'none', recorded: false }, allowedMinds: ['ai', 'person', 'script', 'mixed'], externalEffects: 'none' },
-    rules: ['You can carry one pebble.', 'Maud hears you only on the landing.'], manners: ['Be kind to the cat.'], tempo: { mode: 'real_time', responseSeconds: { typical: 0.1, max: 5 } },
+    rules: ['You can carry one pebble.', 'Maud hears you only on the landing.'], manners: ['Be kind to the cat.'], entrance: { kind: 'walk_in', text: 'You come down the path to the jetty.' }, tempo: { mode: 'real_time', responseSeconds: { typical: 0.1, max: 5 } },
     ...changes,
   };
   interface Here { at: Place; doing: string; facing?: string; pebble: boolean; lines: number; did: { text: string; who?: string }[]; name: string; owner?: string }

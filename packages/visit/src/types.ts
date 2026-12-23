@@ -5,7 +5,10 @@ export interface World {
   protocol: 'visit/1'; id: string; /** Its full address, which is what tells it from every other. */ url: string; name: string; description: string; owner: string; open: boolean;
   /** False: left out of the list. */ listed?: boolean; /** True: what it is like is only told to those inside. */ veiled?: boolean; kinds?: Words; languages?: string[]; goodFor?: string[]; pictureUrl?: string;
   access: 'anyone' | 'invitation'; idleTimeoutSeconds: number; maxVisitors?: number; maxVisitSeconds?: number;
-  modules: Modules; ruleCard: Record<string, unknown>; rules?: string[]; manners?: string[]; tempo?: Record<string, unknown>;
+  modules: Modules; ruleCard: Record<string, unknown>; rules?: string[]; manners?: string[]; /** How it would like you to come in. */ entrance?: { kind: string; text?: string }; tempo?: Record<string, unknown>;
+}
+export interface KnockRequest {
+  wayId?: string; character: { name: string }; owner?: string; /** A line for whoever answers the door. */ saying?: string; mind?: string; /** The forms of asking they can do something about. Left out: all of them. */ can?: string[];
 }
 export interface VisitRequest {
   owner?: string;

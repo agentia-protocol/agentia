@@ -278,10 +278,25 @@
   value: { type: 'https://visit.example/problems/too-many-visits', title: No more visits at once, status: 409, code: too_many_visits, requestId: req_9f3k }
 - name: Three ways into a world
   shape: door#Door
-  value: { ways: [{ id: friends, locks: [{ kind: code, text: The code, learns: [] }] }, { id: crew, locks: [{ kind: discord, text: 'Being in the Discord server The Dock', learns: [Your Discord name] }, { kind: approval, text: The owner says yes, learns: [The name of your character] }] }, { id: library, locks: [{ kind: com.example/library_card, text: A library card, learns: [The number of your card] }] }] }
+  value: { locked: true, ways: [{ id: friends, locks: [{ kind: code, text: The code, learns: [] }] }, { id: crew, locks: [{ kind: discord, text: 'Being in the Discord server The Dock', learns: [Your Discord name] }, { kind: approval, text: The owner says yes, learns: [The name of your character] }] }, { id: library, locks: [{ kind: com.example/library_card, text: A library card, learns: [The number of your card] }] }] }
 - name: A world that anybody may knock at and come into
   shape: door#Door
-  value: { ways: [{ id: open, locks: [] }] }
+  value: { locked: true, ways: [{ id: open, locks: [] }] }
+- name: The door of a world that is open to anyone
+  shape: door#Door
+  value: { locked: false, ways: [] }
+- name: Knocking, and saying something, with no person there to help
+  shape: door#KnockRequest
+  value: { character: { name: Pebble }, owner: Shork, saying: I heard there is a cat., mind: ai, can: [fields, wait, sign] }
+- name: Come in
+  shape: door#KnockSettled
+  value: { knock: { status: open, entrance: { kind: walk_in, text: You come down the path to the jetty. } } }
+- name: No room, but try again
+  shape: door#KnockSettled
+  value: { knock: { status: refused, reason: world_full, message: No room for another visitor, retryAfterSeconds: 60 } }
+- name: No, and there is no use in asking again
+  shape: door#KnockSettled
+  value: { knock: { status: refused, reason: mind_not_allowed, message: Only people come in here. } }
 - name: Pebble knocks
   shape: door#KnockRequest
   value: { wayId: friends, character: { name: Pebble }, owner: Shork }
@@ -296,7 +311,7 @@
   value: { id: knk_4Tq9, status: open, wayId: friends, createdAt: '2026-12-23T12:00:00Z', expiresAt: '2026-12-23T12:15:00Z', entry: Yp8sD3kVn6QwEr2TgBz9Lm5C, entryExpiresAt: '2026-12-23T12:05:00Z', key: Uj4xF7aPz1KdSo8HvRc3Wn6E, keyExpiresAt: '2027-01-22T12:00:00Z' }
 - name: The owner said no
   shape: door#Knock
-  value: { id: knk_4Tq9, status: refused, wayId: crew, createdAt: '2026-12-23T12:00:00Z', expiresAt: '2026-12-23T12:15:00Z', message: The owner said no. }
+  value: { id: knk_4Tq9, status: refused, wayId: crew, createdAt: '2026-12-23T12:00:00Z', expiresAt: '2026-12-23T12:15:00Z', reason: turned_away, message: The owner said no. }
 - name: A world asks its owner's own service
   shape: door#DoorService
   value: { event: answer, knockId: knk_4Tq9, worldUrl: 'https://apartment.example/v1/worlds/apartment', character: Pebble, code: K7QD, fields: { card: '2207' } }

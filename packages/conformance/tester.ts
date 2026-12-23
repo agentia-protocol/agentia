@@ -69,6 +69,8 @@ export class Tester {
     if (!operations.find((o) => o.id === operation)?.statuses.includes(r.status)) this.unlisted.add(`${operation} answered ${r.status}`);
     const note = (shape: string, v: unknown) => { for (const f of faults(shape, v)) this.mismatches.add(`${operation} ${r.status}: ${f.pointer} ${f.detail} (${shape})`); };
     if (r.status >= 400) note('core#Problem', r.body);
+    else if (operation === 'createKnock' && r.status === 200) note('door#KnockSettled', r.body);
+    else if (r.status === 204) return;
     else if (ANSWERS[operation]) note(ANSWERS[operation], r.body);
     else if (LISTS[operation]) { if (Array.isArray(r.body?.items)) for (const i of r.body.items) note(LISTS[operation], i); else this.mismatches.add(`${operation} ${r.status}: no list of items`); }
   }
@@ -88,7 +90,7 @@ export class Tester {
   /** Knocks, and gives the answers it was given. */
   async throughDoor(name: string): Promise<{ id: string; status: string; entry?: string; key?: string; entryExpiresAt?: string }> {
     const { door } = this.options; if (!door) this.skip("it wasn't told how to get past the door (see VISIT_DOOR)");
-    const r = await this.call({ operation: 'createKnock', body: { character: { name }, ...(door.way ? { wayId: door.way } : {}) }, ...(this.#doorKey ? { credential: this.#doorKey } : {}) }); this.expect(r.status === 201, `knocking answered ${say(r)}`);
+    const r = await this.call({ operation: 'createKnock', body: { character: { name }, ...(door.way ? { wayId: door.way } : {}) }, ...(this.#doorKey ? { credential: this.#doorKey } : {}) }); if (r.status === 200) this.skip(`it was turned away at the door: ${r.body.knock?.message ?? r.body.knock?.status}`); this.expect(r.status === 201, `knocking answered ${say(r)}`);
     const k = await this.answerDoor(r.body.knock, r.body.knockToken); if (k.status !== 'open') this.skip(`couldn't get past the door: ${k.message ?? k.ask?.text ?? k.status}`); this.#doorKey = k.key; return k;
   }
   /** As far as the answers go, or as many steps as it is told. */

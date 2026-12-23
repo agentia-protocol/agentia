@@ -1,0 +1,4 @@
+# How a world would like you to come in (`entrance`). A wish, and never a lock.
+walk_in: { means: "Just come in" }
+be_met: { means: "Come in, and wait. Somebody will come to you" }
+quietly: { means: "Something is going on. Come in without disturbing it" }

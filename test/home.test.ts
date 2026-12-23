@@ -121,7 +121,7 @@ test("a home answers its own owner's software, and nobody else's", async () => {
 test('HOME-14: the model never sees a pass or the key to its home, and neither does the record', async () => {
   const h = await homes(); const [josh, shork] = [await h.addOwner('Josh'), await h.addOwner('Shork')]; befriend(josh, shork); const w = world(josh.address); josh.addWorld(w.at); josh.share(w.at, shork.id); const key = shork.newSoftwareKey(); const seen: Entry[] = [];
   const r = new Runner({ address: w.url, home: { address: shork.address, key } }, { record: (e) => seen.push(e) }); const { text } = await r.use('arrive', { name: 'Pebble' }); await r.close(); expect(text).toContain('You are in.'); for (const s of [text, JSON.stringify(seen)]) { expect(s).not.toContain(key); expect(s).not.toContain('eyJ'); }
-  const out = new Runner({ address: w.url, home: { address: shork.address, key: 'wrong' } }, { record: (e) => seen.push(e) }); expect((await out.use('arrive', { name: 'Pebble' })).text).toContain('could not go in'); expect(seen).toContainEqual(expect.objectContaining({ what: 'no_pass', status: 401 }));
+  const out = new Runner({ address: w.url, home: { address: shork.address, key: 'wrong' } }, { record: (e) => seen.push(e) }); expect((await out.use('arrive', { name: 'Pebble' })).text).toContain('takes an invitation'); expect(seen).toContainEqual(expect.objectContaining({ what: 'no_pass', status: 401 }));
   expect(() => checkVisitor({ address: w.url, home: { address: 'http://home.example/h/1', key } })).toThrow('HTTPS'); expect(() => checkVisitor({ address: w.url, home: { address: shork.address } as any })).toThrow('key');
 });
 test("HOME-14: a world that calls itself by a friend's address is handed nothing", async () => {

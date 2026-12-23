@@ -71,6 +71,7 @@ protocol can't help, and the host has to see to it.
 | T42 | Copies a door's key | It opens that one way, until it runs out or the lock is changed | DOOR-6 |
 | T43 | Has a model visit, and asks it for the code its owner knows | A secret field is never shown to a model. Another it may answer, and what it knows is what its owner told it | DOOR-10 |
 | T44 | Is in the server no longer, and still has a key | A key runs out, after 30 days unless the owner says less. **Until then it works** | DOOR-6, **the host** |
+| T45 | Puts orders to the owner, or to an AI that answers the door, in what they say when they knock | It is one short line with no links or markup, and is shown as their words. **Whoever answers has to treat it so** | KNOCK-6, **the host** |
 
 ## What is not covered
 

@@ -32,7 +32,7 @@ export const tools: Tool[] = [
   {
     name: 'arrive', title: 'Arrive',
     description: 'Go into a world as a guest. Says how you appear there, how the world works, what is going on, what is there, and some quick ideas. Everything else needs the `visit` it gives you. If there is a door to get past first, it says what to do.',
-    inputSchema: input({ ...whole('core#Character').properties, world: { type: 'string', maxLength: 100, description: 'Which one, by its name from `worlds`. Left out: the usual one.' }, answer: { type: 'string', maxLength: 200, description: 'Only if the door asked for something: what you answer. Never a password.' } }, ['name']),
+    inputSchema: input({ ...whole('core#Character').properties, world: { type: 'string', maxLength: 100, description: 'Which one, by its name from `worlds`. Left out: the usual one.' }, saying: { type: 'string', maxLength: 200, description: 'If there is a door: a line for whoever answers it.' }, answer: { type: 'string', maxLength: 200, description: 'Only if the door asked for something: what you answer. Never a password.' } }, ['name']),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   },
   {

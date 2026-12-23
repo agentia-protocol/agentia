@@ -43,6 +43,22 @@ test, an error report or an argument can point at it. **Checked** says who can c
 **If a world moves to another address, it is a new world to its visitors.** A way to prove it is the same one comes with
 identity, in [milestone 5](../ROADMAP.md).
 
+## Knocking
+
+"May I come in?" can be asked of any world, and always gets an answer: come in, not yet, or no and why.
+
+| Rule | | Checked |
+|---|---|---|
+| KNOCK-1 | Every world must say whether its door is locked, and answer a knock, whoever may arrive there | Tool |
+| KNOCK-2 | A world that is open to anyone must say `locked: false`. It must answer a knock with `open` whenever it would let that visitor in, and must let in whoever arrives without knocking | Tool |
+| KNOCK-3 | A knock that is refused must have a `reason`. If arriving would be turned down for the same thing, it is the same word. `retryAfterSeconds` is there only if knocking again could help | Tool |
+| KNOCK-4 | A world must not ask for anything in a form that the visitor left out of `can`. It takes another way, or refuses with `not_able` | Tool |
+| KNOCK-5 | A knock that was taken back must be forgotten, and whoever had to decide about it must no longer be asked | Tool |
+| KNOCK-6 | A visitor's software must knock only at the world itself. It must not knock again before `retryAfterSeconds`, or on its own accord if there was none. What a visitor says at the door is a stranger's words for whoever reads them | Review |
+
+**How to come in** is the world's to say, in `entrance`: just walk in, wait to be met, or come in quietly. It is a wish. What it takes to get
+in is the [door](../modules/door.md).
+
 ## Visits
 
 | Rule | | Checked |

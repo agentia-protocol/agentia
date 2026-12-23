@@ -60,8 +60,9 @@ export const operations: Operation[] = Object.entries(api.paths as Record<string
 
 export const vocabulary = {
   verbs: yaml('vocab/verbs.yaml') as Record<string, { means: string; or?: string; module?: string }>,
-  codes: yaml('vocab/codes.yaml') as Record<string, { means: string; at: 'call' | 'action' }>,
+  codes: yaml('vocab/codes.yaml') as Record<string, { means: string; at: 'call' | 'action' | 'knock' }>,
   effects: yaml('vocab/effects.yaml') as Record<string, { means: string }>,
   events: yaml('vocab/events.yaml') as Record<string, { means: string }>,
+  entrances: yaml('vocab/entrances.yaml') as Record<string, { means: string }>,
   endReasons: yaml('vocab/end-reasons.yaml') as Record<string, { means: string }>,
 };

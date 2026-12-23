@@ -55,6 +55,8 @@ export interface Visitor {
   invitation?: string;
   /** Which way in to take, and what to answer there, by the name of each field. The mind never sees it. */
   door?: { way?: string; answers?: Record<string, string> };
+  /** Nobody is there to open a page. A door that needs one says so at once, and nothing waits for it. */
+  alone?: boolean;
   /** The owner's own home, which knows what friends have shared and gives out passes to it, and the key to that home. */
   home?: { address: string; key: string };
   /** Who answers for this visitor. The world is told. */
@@ -77,9 +79,10 @@ export interface RunnerOptions {
 export function checkVisitor(v: unknown): Visitor {
   const known = (o: object, keys: string[], what: string) => { for (const k of Object.keys(o)) if (!keys.includes(k)) throw new Error(`${what} has no ${k}. It has: ${keys.join(', ')}`); };
   if (!v || typeof v !== 'object') throw new Error('A visitor is an object');
-  const o = v as Visitor; known(o, ['address', 'world', 'invitation', 'door', 'home', 'owner', 'character', 'limits'], 'A visitor');
+  const o = v as Visitor; known(o, ['address', 'world', 'invitation', 'door', 'alone', 'home', 'owner', 'character', 'limits'], 'A visitor');
   if (o.address === undefined ? !o.home : typeof o.address !== 'string' || !URL.canParse(o.address)) throw new Error('A visitor needs the address of a world, or a home that knows of some');
   if (o.address === undefined) for (const k of ['world', 'invitation', 'door'] as const) if (o[k] !== undefined) throw new Error(`${k} goes with an address`);
+  if (o.alone !== undefined && typeof o.alone !== 'boolean') throw new Error('alone is true or false');
   if (o.door !== undefined) { if (!o.door || typeof o.door !== 'object') throw new Error('door is a way and answers'); known(o.door, ['way', 'answers'], 'door'); if (o.door.way !== undefined && typeof o.door.way !== 'string') throw new Error('door: way is text'); if (o.door.answers !== undefined && (!o.door.answers || typeof o.door.answers !== 'object' || Object.values(o.door.answers).some((a) => typeof a !== 'string'))) throw new Error('door: answers are text, by the name of each field'); }
   for (const k of ['world', 'invitation', 'owner'] as const) if (o[k] !== undefined && (typeof o[k] !== 'string' || !o[k])) throw new Error(`${k} is text`);
   if (o.home !== undefined) { if (!o.home || typeof o.home !== 'object') throw new Error('home is an address and a key'); known(o.home, ['address', 'key'], 'home'); if (typeof o.home.key !== 'string' || !o.home.key) throw new Error('home: key is text'); homeAddress(String(o.home.address)); }
@@ -113,15 +116,16 @@ export function itemNeeds(i: Pick<MenuItem, 'hints' | 'stakes'>): Effect[] {
 
 // --- the visit ----------------------------------------------------------------------------------
 /** Which world, by its name in the list, and what to say at its door. */
-export interface Going { world?: string; answer?: string }
+export interface Going { world?: string; answer?: string; saying?: string }
 const LINE = { maxBytes: 1_048_576, timeoutMs: 25_000 };
 export interface Answer { text: string; isError?: boolean }
 /** A world to go to. `line` is its host. */
 interface Place { name?: string; owner?: string; locked?: boolean; /** The one the owner set by hand. */ set?: boolean; line: () => Promise<Connection>; world?: string; url?: string }
 interface Ask { id: string; form: string; text: string; problem?: string; fields?: { name: string; label: string; secret: boolean }[] }
-interface Knock { id: string; status: 'waiting' | 'open' | 'refused'; ask?: Ask; pageUrl?: string; pageCode?: string; message?: string; entry?: string; key?: string }
+interface Settled { status: 'open' | 'refused'; reason?: string; message?: string; retryAfterSeconds?: number }
+interface Knock { id: string; status: 'waiting' | 'open' | 'refused'; ask?: Ask; pageUrl?: string; pageCode?: string; reason?: string; message?: string; retryAfterSeconds?: number; entry?: string; key?: string }
 /** What is remembered of a door. */
-interface AtDoor { key?: string; knock?: { id: string; token: string; as: string } }
+interface AtDoor { key?: string; /** Turned away, and until when (KNOCK-6). */ shut?: { until: number; text: string }; knock?: { id: string; token: string; as: string } }
 interface Line { menuId: string; item: number; text: string }
 interface Stay {
   handle: string; line: Promise<Connection>; path: { world: string; visit: string }; token: string; since: number; cursor: string; speaks: boolean; tries: boolean;
@@ -323,7 +327,7 @@ export class Runner {
   }
 
   // --- arriving
-  async #arrive({ world: called, answer, ...character }: VisitRequest['character'] & Going, live?: (s: Stay, scene: Scene) => void): Promise<Answer> {
+  async #arrive({ world: called, answer, saying, ...character }: VisitRequest['character'] & Going, live?: (s: Stay, scene: Scene) => void): Promise<Answer> {
     const day = this.#o.now() - 86_400_000; while (this.#arrivals.length && this.#arrivals[0]! < day) this.#arrivals.shift();
     const enough = () => this.#arrivals.length >= this.limits.visits ? no(`Your owner allows ${plural(this.limits.visits, 'visit')} a day, and you have made them.`) : undefined;
     if (enough()) return enough()!;
@@ -345,15 +349,15 @@ export class Runner {
     };
     // its own owner's home is asked, and never one that the world names. (`at`: a pass only ever goes where it is for)
     const pass = at && this.#v.home && world.modules.home ? await this.#pass(this.#v.home, world.url, body.character.name) : undefined;
-    const invitation = place.set && world.access === 'invitation' ? this.#v.invitation : undefined; const atDoor = !pass && !invitation && at && world.access === 'invitation' && world.modules.door ? await this.#knock(c, world, body, place, answer) : undefined; if (typeof atDoor === 'object') return atDoor;
-    const credential = pass ?? invitation ?? atDoor;
+    const invitation = place.set && world.access === 'invitation' ? this.#v.invitation : undefined; const atDoor = !pass && !invitation && at && world.access === 'invitation' ? await this.#knock(c, world, body, place, answer, saying) : undefined; if (typeof atDoor === 'object') return atDoor;
+    const credential = pass ?? invitation ?? (atDoor || undefined);
     // (asked again, because another arrival may have got here first)
     if (enough()) return enough()!;
     const now = this.#o.now(); this.#arrivals.push(now);
     const r = await this.#send(c, { operation: 'createVisit', world: id, body, ...(credential ? { credential } : {}) });
     if (r.status !== 201 && r.status !== 200) { this.#arrivals.splice(this.#arrivals.indexOf(now), 1); if (atDoor && r.status === 401) delete this.#doors.get(world.url)!.knock; return no(`You could not go in. ${this.#refusal(r)}`); }
     const { visit, accessToken, returnToken, scene } = this.#as<{ visit: { id: string; role: string; appearance: string; modules: { speech?: { maxLines?: unknown }; intents?: { version: string; kinds?: unknown } } }; accessToken: string; returnToken?: string; scene: Scene }>('core#VisitCreated', r.body);
-    this.#secrets.add(accessToken); if (returnToken) this.#secrets.add(returnToken); if (atDoor) delete this.#doors.get(world.url)!.knock;
+    this.#secrets.add(accessToken); if (returnToken) this.#secrets.add(returnToken); if (atDoor !== undefined) delete this.#doors.get(world.url)!.knock;
     // what a veiled world is like is told to those inside
     if (world.veiled) { const all = await this.#send(c, { operation: 'getWorld', world: id, credential: accessToken }); if (all.status === 200) world = this.#as<World>('core#World', all.body); }
     const s: Stay = {
@@ -365,7 +369,7 @@ export class Runner {
     this.#note({ by: 'visitor', what: 'arrived', visit: s.handle, as: body.character, world: this.#clean(world.name, 80) });
     return this.#tell(s, [
       live ? 'You are in.' : `You are in. Your visit is ${s.handle}.`, ...(visit.role === 'audience' ? ['You are here to watch.'] : []), ...(s.speaks ? [`You can talk here. You have ${plural(lines, 'line')}.`] : []),
-      `The world: ${this.#quote(world.name, 80)}. ${this.#quote(world.description, 400)}`, `How you appear: ${this.#quote(visit.appearance, 400)}`,
+      `The world: ${this.#quote(world.name, 80)}. ${this.#quote(world.description, 400)}`, `How you appear: ${this.#quote(visit.appearance, 400)}`, ...(world.entrance ? [`How it would like you to come in: ${this.#quote([vocabulary.entrances[world.entrance.kind]?.means, world.entrance.text].filter(Boolean).join('. ') || world.entrance.kind, 400)}`] : []),
       ...[['How it works', world.rules], ['What it asks of guests', world.manners]].flatMap(([what, list]) => ((list as string[] | undefined) ?? []).slice(0, 8).map((x) => `${what as string}: ${this.#quote(x, 400)}`)),
     ], scene);
   }
@@ -376,21 +380,26 @@ export class Runner {
     const { pass } = this.#as<{ pass: string }>('home#PassCreated', r.body); this.#secrets.add(pass); return pass;
   }
   /**
-   * Gets past the door, as far as it can without a person: the entry, or what has to happen first. A secret comes from the owner's
+   * Gets past the door, as far as it can without a person: the entry, nothing if the door just stands open, or what has to happen first. A secret comes from the owner's
    * settings, for the one world they are for, or from a person at the door's own page. It is never asked of the mind (DOOR-10).
    */
-  async #knock(c: Connection, world: World, body: VisitRequest, place: Place, answer?: string): Promise<string | Answer> {
-    const mine = this.#doors.get(world.url) ?? {}; this.#doors.set(world.url, mine); const as = body.character.name; const mineToGive = place.set ? this.#v.door : undefined; const got = (r: Reply) => this.#as<Knock>('door#Knock', r.body); let k: Knock | undefined; let given = false;
+  async #knock(c: Connection, world: World, body: VisitRequest, place: Place, answer?: string, saying?: string): Promise<string | Answer> {
+    const mine = this.#doors.get(world.url) ?? {}; this.#doors.set(world.url, mine); const as = body.character.name; const mineToGive = place.set ? this.#v.door : undefined; const got = (r: Reply) => this.#as<Knock>('door#Knock', r.body); let k: Knock | undefined; let given = false; const now = this.#o.now();
+    // somebody else is going now, or it is to be tried another way
+    if (mine.knock && mine.knock.as !== as) { const { id, token } = mine.knock; delete mine.knock; void this.#send(c, { operation: 'endKnock', world: world.id, knock: id, credential: token }).catch(() => {}); }
+    if (mine.shut && mine.shut.until > now) return no(mine.shut.text); delete mine.shut;
+    const away = (x: Omit<Settled, 'status'>) => { delete mine.knock; const wait = x.retryAfterSeconds; const text = `You were turned away at the door. It says: ${this.#quote(x.message, 400)} ${wait ? `You can try again in ${wait < 90 ? plural(wait, 'second') : wait < 5400 ? plural(Math.round(wait / 60), 'minute') : wait < 129_600 ? plural(Math.round(wait / 3600), 'hour') : plural(Math.round(wait / 86_400), 'day')}.` : 'There is no use in knocking again, unless something has changed.'}`; if (!wait || wait > 5) mine.shut = { text, /* with no time given, long enough that nobody hammers on it, and short enough for an owner to change their mind */ until: now + (wait ?? 60) * 1000 }; this.#note({ by: 'world', what: 'turned_away', why: this.#clean(x.reason ?? '', 60) }); return no(text); };
     if (mine.knock && mine.knock.as === as) { const r = await this.#send(c, { operation: 'getKnock', world: world.id, knock: mine.knock.id, credential: mine.knock.token }); if (r.status === 200) k = got(r); else if (![401, 404].includes(r.status)) return no(this.#refusal(r)); }
     if (!k) {
-      const r = await this.#send(c, { operation: 'createKnock', world: world.id, body: { character: { name: as }, ...(body.owner ? { owner: body.owner } : {}), ...(mineToGive?.way ? { wayId: mineToGive.way } : {}) }, ...(mine.key ? { credential: mine.key } : {}) }); if (r.status !== 201) return no(`You could not knock. ${this.#refusal(r)}`);
+      const r = await this.#send(c, { operation: 'createKnock', world: world.id, body: { character: { name: as }, ...(body.owner ? { owner: body.owner } : {}), ...(mineToGive?.way ? { wayId: mineToGive.way } : {}), ...(saying && this.limits.lines > 0 ? { saying } : {}), mind: 'ai', ...(this.#v.alone ? { can: ['fields', 'wait'] } : {}) }, ...(mine.key ? { credential: mine.key } : {}) }); if (r.status !== 200 && r.status !== 201) return no(`You could not knock. ${this.#refusal(r)}`);
+      if (r.status === 200) { const { knock } = this.#as<{ knock: Settled }>('door#KnockSettled', r.body); return knock.status === 'open' ? '' : away(knock); }
       const { knock, knockToken } = this.#as<{ knock: Knock; knockToken: string }>('door#KnockCreated', r.body); this.#secrets.add(knockToken); mine.knock = { id: knock.id, token: knockToken, as }; k = knock; this.#note({ by: 'visitor', what: 'knocked', world: this.#clean(world.name, 80) });
     }
     for (let steps = 0; steps < 10; steps++) {
       if (k.status === 'open') {
         this.#secrets.add(k.entry!); if (k.key && k.key !== mine.key) { this.#secrets.add(k.key); mine.key = k.key; this.#o.keys?.save(Object.fromEntries([...this.#doors].flatMap(([url, d]) => (d.key ? [[url, d.key]] : [])))); } return k.entry!;
       }
-      if (k.status === 'refused') { delete mine.knock; return no(`You were turned away at the door. It says: ${this.#quote(k.message, 400)}`); }
+      if (k.status === 'refused') return away(k);
       const ask: Ask = k.ask!; const fields = ask.fields ?? []; const set = mineToGive?.answers ?? {}; const open = fields.length === 1 && !fields[0]!.secret;
       const reply = ask.form !== 'fields' ? undefined : !given && fields.every((f) => Object.hasOwn(set, f.name)) ? Object.fromEntries(fields.map((f) => [f.name, set[f.name]!])) : open && answer !== undefined ? { [fields[0]!.name]: answer.trim() } : undefined;
       if (!reply) return no(this.#asked(k, ask, open));

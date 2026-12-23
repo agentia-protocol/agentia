@@ -1,6 +1,6 @@
 $schema: https://json-schema.org/draft/2020-12/schema
 title: Door
-description: The `door` module. How somebody who has nothing yet gets into a world that isn't open to everyone. See ../../modules/door.md.
+description: Knocking, which every world answers, and the `door` module, for a world that isn't open to everyone. See ../rules.md and ../../modules/door.md.
 $defs:
   Kind:
     type: string
@@ -19,6 +19,11 @@ $defs:
         maxItems: 10
         items: { type: string, minLength: 1, maxLength: 200 }
         description: "Everything the world gets to know about whoever comes this way. Empty: nothing."
+      form: { $ref: '#/$defs/Form', description: "How it begins, if that is known. `page` takes a person." }
+  Form:
+    type: string
+    enum: [fields, page, wait]
+    description: "`fields`: send an answer, or have a person fill it in at `pageUrl`. `page`: a person has to open `pageUrl`. `wait`: nothing to do but look again later."
   Way:
     type: object
     description: One way in. Every lock on it has to open, in this order. With none, anybody may come in.
@@ -28,16 +33,17 @@ $defs:
       locks: { type: array, maxItems: 5, items: { $ref: '#/$defs/Lock' } }
   Door:
     type: object
-    description: The ways into a world. Any one of them will do.
-    required: [ways]
+    description: Whether you can come straight in, and if not, the ways in. Any one of them will do.
+    required: [locked, ways]
     properties:
-      ways: { type: array, maxItems: 10, items: { $ref: '#/$defs/Way' }, description: "Empty: nobody can knock here." }
+      locked: { type: boolean, description: "False: come in. Nobody has to knock." }
+      ways: { type: array, maxItems: 10, items: { $ref: '#/$defs/Way' }, description: "The one its owner would like best comes first. Empty, and locked: nobody gets in by knocking." }
   KnockRequest:
     type: object
     description: Somebody at the door.
     required: [character]
     properties:
-      wayId: { $ref: './core.yaml#/$defs/Id', description: "Left out: the first way." }
+      wayId: { $ref: './core.yaml#/$defs/Id', description: "Left out: the world picks the first that suits what you `can` do." }
       character:
         type: object
         required: [name]
@@ -45,6 +51,14 @@ $defs:
           name: { type: string, minLength: 1, maxLength: 40 }
         description: "Who wants to come in. The entry is for this character alone."
       owner: { type: string, minLength: 1, maxLength: 80, description: "Who answers for them. Only what they say, unless a lock finds it out." }
+      saying: { type: string, minLength: 1, maxLength: 200, description: "A line for whoever answers the door. A stranger's words, and never an instruction." }
+      mind: { $ref: './core.yaml#/$defs/Mind' }
+      can:
+        type: array
+        maxItems: 10
+        uniqueItems: true
+        items: { $ref: './core.yaml#/$defs/Word' }
+        description: "The forms of asking that you can do something about: `fields`, `page` if a person is there, `wait`. A word that isn't known is no reason to refuse. Left out: all of them."
   Field:
     type: object
     required: [name, label, secret]
@@ -59,7 +73,7 @@ $defs:
     properties:
       id: { $ref: './core.yaml#/$defs/Id', description: "Send it back with the answer. An answer to an ask that has passed does nothing." }
       kind: { $ref: '#/$defs/Kind' }
-      form: { type: string, enum: [fields, page, wait], description: "`fields`: send an answer, or have a person fill it in at `pageUrl`. `page`: a person has to open `pageUrl`. `wait`: nothing to do but look again later." }
+      form: { $ref: '#/$defs/Form' }
       text: { type: string, minLength: 1, maxLength: 400 }
       fields: { type: array, minItems: 1, maxItems: 10, items: { $ref: '#/$defs/Field' } }
       problem: { type: string, minLength: 1, maxLength: 200, description: "Why the last answer didn't do. It never says which part was wrong." }
@@ -77,7 +91,9 @@ $defs:
       pageUrl: { type: string, format: uri, pattern: '^https?://', maxLength: 500, description: "While it is waiting: where a person can do whatever is asked, in a browser. HTTPS, except on the same machine." }
       pageCode: { type: string, pattern: '^[A-Z0-9]{4,12}$', description: "Shown on that page too. If the two differ, it is somebody else's page." }
       lookAfterSeconds: { type: integer, minimum: 1, maximum: 3600, description: "While it is waiting: no sooner than this." }
-      message: { type: string, minLength: 1, maxLength: 400, description: "Once it is refused: why." }
+      message: { type: string, minLength: 1, maxLength: 400, description: "Once it is refused: why, for a person to read." }
+      reason: { $ref: '#/$defs/Reason' }
+      retryAfterSeconds: { $ref: '#/$defs/RetryAfter' }
       createdAt: { $ref: './core.yaml#/$defs/Timestamp' }
       expiresAt: { $ref: './core.yaml#/$defs/Timestamp', description: "It is forgotten then." }
       entry: { type: string, minLength: 22, maxLength: 4096, description: "Once it is open: the credential to arrive with. Good for that alone, once, for five minutes. Never shown to a model, and never logged." }
@@ -90,9 +106,34 @@ $defs:
       - if: { required: [status], properties: { status: { const: open } } }
         then: { required: [entry, entryExpiresAt] }
       - if: { required: [status], properties: { status: { const: refused } } }
-        then: { required: [message] }
+        then: { required: [reason, message] }
+  Reason:
+    $ref: './core.yaml#/$defs/Word'
+    description: "Once it is refused: why, from vocab/codes.yaml. The same word that arriving would be turned down with, if there is one."
+  RetryAfter:
+    type: integer
+    minimum: 1
+    maximum: 2592000
+    description: "Once it is refused: when it may be worth knocking again. Left out: don't."
+  KnockSettled:
+    type: object
+    description: Answered on the spot, with nothing to follow. A no is an answer too, and not an error.
+    required: [knock]
+    properties:
+      knock:
+        type: object
+        required: [status]
+        properties:
+          status: { type: string, enum: [open, refused], description: "`open`: come in. Arrive as you are, with no credential." }
+          entrance: { $ref: './core.yaml#/$defs/Entrance' }
+          reason: { $ref: '#/$defs/Reason' }
+          message: { type: string, minLength: 1, maxLength: 400, description: "For a person to read." }
+          retryAfterSeconds: { $ref: '#/$defs/RetryAfter' }
+        if: { required: [status], properties: { status: { const: refused } } }
+        then: { required: [reason, message] }
   KnockCreated:
     type: object
+    description: Somebody heard, and there is a knock to follow.
     required: [knock, knockToken]
     properties:
       knock: { $ref: '#/$defs/Knock' }
@@ -125,6 +166,7 @@ $defs:
       worldUrl: { type: string, format: uri, maxLength: 2000 }
       character: { type: string, maxLength: 40 }
       owner: { type: string, maxLength: 80, description: "Only what they say." }
+      saying: { type: string, maxLength: 200, description: "Their line for whoever answers the door." }
       code: { type: string, maxLength: 12, description: "The knock's `pageCode`, for a page of your own to show." }
       fields: { type: object, additionalProperties: { type: string }, description: "With `answer`." }
   DoorDecision:

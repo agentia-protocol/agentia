@@ -14,7 +14,7 @@ type Read = (path: string) => string | undefined;
 type Node = Record<string, any>;
 type Way = 'sent' | 'received';
 const API = 'bindings/http/openapi.yaml';
-const LISTS = ['verbs', 'codes', 'effects', 'events', 'end-reasons'].map((f) => `vocab/${f}.yaml`);
+const LISTS = ['verbs', 'codes', 'effects', 'events', 'end-reasons', 'entrances', 'doors'].map((f) => `vocab/${f}.yaml`);
 
 class Version {
   readonly #files = new Map<string, Node>();
@@ -87,7 +87,8 @@ export function breaking(readOld: Read, readNew: Read): { from: string; to: stri
   }
   // (a call for a module that is new itself asks nothing of anybody who doesn't take the module)
   const fresh = (op: Node) => op['x-module'] !== undefined && a.read(`modules/${op['x-module']}.md`) === undefined;
-  for (const [at, op] of after) if (!before.has(at) && op['x-level'] === 'basic' && !fresh(op)) say(at, 'is new, and every Basic host has to serve it');
+  for (const [at, op] of after) if (op['x-level'] === 'basic' && before.get(at)?.['x-module'] && !op['x-module']) say(at, `was only for hosts with \`${before.get(at)!['x-module']}\`, and now every Basic host has to serve it`);
+  for (const [at, op] of after) if (!before.has(at) && op['x-level'] === 'basic' && !fresh(op)) say(at, `is new, and every ${op['x-module'] ? `host with \`${op['x-module']}\`` : 'Basic host'} has to serve it`);
   const WS = 'spec/schema/websocket.yaml'; if (a.read(WS)) for (const [k, way] of [['FromVisitor', 'sent'], ['FromHost', 'received']] as const) compare({ $ref: `#/$defs/${k}` }, WS, { $ref: `#/$defs/${k}` }, WS, way, k);
   for (const f of LISTS) for (const w of Object.keys(a.file(f))) if (!(w in b.file(f))) say(f, `${w} is gone`);
   return { from: a.file(API).info.version, to: b.file(API).info.version, breaks: [...breaks] };

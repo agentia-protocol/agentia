@@ -21,6 +21,7 @@ const breaks: [string, string, string | RegExp, string, string][] = [
   ['a fixed word is no longer taken', CORE, 'enum: [lean, full]', 'enum: [lean]', 'no longer takes full'],
   ['a type changed', CORE, 'remainingAllowance: { type: integer', 'remainingAllowance: { type: string', 'was integer, and is string'],
   ['a credential is no longer taken', API, 'security: [{}, { invitation: [] }, ', 'security: [{ invitation: [] }, ', 'no longer takes nothing'],
+  ['a call for one module is now for every host', API, /(operationId: getKnock[\s\S]*?)      x-module: door\n/, '$1', 'and now every Basic host has to serve it'],
   ['every Basic host has more to do', API, /(operationId: listActions[\s\S]*?x-level: )production/, '$1basic', 'every Basic host now has to serve it'],
   ['a header is gone', API, "            Location: { $ref: '#/components/headers/Location' }\n", '', '201 no longer has Location'],
   ['a condition is new for whoever sends', WS, '    required: [type, id, operation]', '    if: { required: [follow] }\n    then: { required: [query] }\n    required: [type, id, operation]', 'has a new condition'],

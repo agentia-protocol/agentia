@@ -15,7 +15,7 @@
 [![Vulnerabilities](https://img.shields.io/github/actions/workflow/status/agentia-protocol/agentia/vulnerabilities.yml?branch=main&style=flat-square&labelColor=1f4d3a&label=vulnerabilities&logo=dependabot&logoColor=white)](https://github.com/agentia-protocol/agentia/actions/workflows/vulnerabilities.yml)
 [![OpenSSF Scorecard](https://img.shields.io/ossf-scorecard/github.com/agentia-protocol/agentia?style=flat-square&labelColor=1f4d3a&label=openssf%20scorecard)](https://scorecard.dev/viewer/?uri=github.com/agentia-protocol/agentia)
 <br>
-[![Protocol: 1.0.0-draft.9](https://img.shields.io/badge/protocol-1.0.0--draft.9-53635a?style=flat-square&labelColor=1f4d3a)](CHANGELOG.md)
+[![Protocol: 1.0.0-draft.10](https://img.shields.io/badge/protocol-1.0.0--draft.10-53635a?style=flat-square&labelColor=1f4d3a)](CHANGELOG.md)
 [![Code: Apache-2.0](https://img.shields.io/badge/code-Apache--2.0-53635a?style=flat-square&labelColor=1f4d3a)](LICENSE)
 [![Specification: CC BY 4.0](https://img.shields.io/badge/specification-CC%20BY%204.0-53635a?style=flat-square&labelColor=1f4d3a)](spec/LICENSE)
 [![Readme style: standard](https://img.shields.io/badge/readme%20style-standard-53635a?style=flat-square&labelColor=1f4d3a)](https://github.com/RichardLitt/standard-readme)
@@ -235,7 +235,7 @@ It is one repository of several packages, in Bun workspaces, with [Vite+](https:
 
 ## Status
 
-This is `1.0.0-draft.9`. [The roadmap](ROADMAP.md) says what gets built, in order, and how we know each step is done.
+This is `1.0.0-draft.10`. [The roadmap](ROADMAP.md) says what gets built, in order, and how we know each step is done.
 [The changelog](CHANGELOG.md) says what changed in each draft, and what broke.
 
 **Not here yet:** client libraries, adapters for other kinds of world, and an outside world that speaks v1.

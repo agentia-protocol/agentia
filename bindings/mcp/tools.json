@@ -99,6 +99,11 @@
             "maxLength": 100,
             "description": "Which one, by its name from `worlds`. Left out: the usual one."
           },
+          "saying": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "If there is a door: a line for whoever answers it."
+          },
           "answer": {
             "type": "string",
             "maxLength": 200,

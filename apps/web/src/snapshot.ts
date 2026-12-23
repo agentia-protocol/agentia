@@ -52,7 +52,7 @@ export interface DoorShown {
   /** Friends see it on their page, before it is open to them. */
   shown: boolean;
   ways: WayShown[];
-  asking: { id: string; character: string; owner?: string; name?: string; at: number }[];
+  asking: { id: string; character: string; owner?: string; saying?: string; name?: string; at: number }[];
   guests: Guest[];
 }
 interface Finding {

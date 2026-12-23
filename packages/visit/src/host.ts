@@ -5,11 +5,11 @@
  */
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { readOffer } from './sdp.ts';
-import { askHomeDoor, Doors, ENTRY_SECONDS, type Admission, type Way } from './door.ts';
+import { askHomeDoor, Doors, ENTRY_SECONDS, asWay, settled, type Admission, type Way } from './door.ts';
 import { LiveSessions, type LiveLimits, type LiveSessionRequest, type LiveWorld } from './live.ts';
 import { faults, vocabulary } from './schemas.ts';
 import type { Item, Store } from './store.ts';
-import type { Action, AuditRecord, Being, Body, BodyFit, Call, Effect, Event, Invitation, MenuAction, MenuItem, Modules, Perception, Placement, Problem, Recap, Reply, Scene, Service, Span, Thing, Verb, VerbAction, Visit, VisitRequest, Words, World } from './types.ts';
+import type { Action, AuditRecord, Being, Body, BodyFit, Call, Effect, Event, Invitation, KnockRequest, MenuAction, MenuItem, Modules, Perception, Placement, Problem, Recap, Reply, Scene, Service, Span, Thing, Verb, VerbAction, Visit, VisitRequest, Words, World } from './types.ts';
 
 // --- what a game is ---------------------------------------------------------------------------
 export type { BodyFit };
@@ -191,7 +191,7 @@ interface Follower { event(e: Event): void; ended(): void }
 interface Actor { role: AuditRecord['actor']['role']; id?: string }
 
 /** Calls that change something. Reads by anyone but the visitor are recorded too, and so is every bad credential. */
-const CHANGES = new Set(['createVisit', 'endVisit', 'createAction', 'stopAction', 'eraseVisitRecord', 'createInvitation', 'revokeInvitation', 'createInvitationKey', 'createLiveTicket', 'createLiveSession', 'endLiveSession', 'createRemoval', 'createKnock', 'createKnockAnswer']);
+const CHANGES = new Set(['createVisit', 'endVisit', 'createAction', 'stopAction', 'eraseVisitRecord', 'createInvitation', 'revokeInvitation', 'createInvitationKey', 'createLiveTicket', 'createLiveSession', 'endLiveSession', 'createRemoval', 'createKnock', 'createKnockAnswer', 'endKnock']);
 /** All that a token from a home is good for. Anyone may do the first three, whatever they bring. */
 const HOMELY = new Set(['getHost', 'listWorlds', 'getWorld', 'createVisit', 'createRemoval']);
 /** Said about a veiled world only to those inside. */
@@ -266,7 +266,7 @@ export class Host {
     this.#ways = new Map(Object.entries(options.doors ?? {}));
     for (const [id, ways] of this.#ways) {
       if (!this.#games.has(id)) throw new Error(`${id} has ways in, and isn't a world here`);
-      const wrong = faults('door#Door', { ways: ways.map((w) => ({ ...w, locks: w.locks.map(({ kind, text, learns }) => ({ kind, text, learns })) })) }); if (wrong.length || new Set(ways.map((w) => w.id)).size !== ways.length) throw new Error(`${id}: ${wrong.length ? JSON.stringify(wrong) : 'two ways in have the same id'}`);
+      const wrong = faults('door#Door', { locked: true, ways: ways.map(asWay) }); if (wrong.length || new Set(ways.map((w) => w.id)).size !== ways.length) throw new Error(`${id}: ${wrong.length ? JSON.stringify(wrong) : 'two ways in have the same id'}`);
       for (const w of ways) this.#o.log(`${id} lets in ${w.locks.length ? `by ${w.locks.map((l) => l.kind).join(' and ')}` : 'anybody who knocks'}`);
     }
     // (the oldest secret, so that a new one in front of it shows nobody out)
@@ -357,13 +357,29 @@ export class Host {
   async atDoor(c: Call, requestId = newRequestId()): Promise<Reply> {
     const started = this.#o.now(); let r: Reply;
     try {
-      const { world } = this.#game(c); this.#public(c); if (!world.modules.door) throw new CallError('not_found', 'This world has no door to knock at.');
-      const url = `${c.base ?? NOWHERE}/worlds/${world.id}`;
-      r = { ...(await (this.#ways.has(world.id) ? this.doors.call({ world: world.id, url, name: world.name, origin: new URL(url).origin }, c) : askHomeDoor(this.homes.get(world.id)!, url, c))), requestId };
+      const game = this.#game(c); const { world } = game; this.#public(c); const url = `${c.base ?? NOWHERE}/worlds/${world.id}`;
+      r = { ...(this.#answered(game, c) ?? await (this.#ways.has(world.id) ? this.doors.call({ world: world.id, url, name: world.name, origin: new URL(url).origin }, c) : askHomeDoor(this.homes.get(world.id)!, url, c))), requestId };
     } catch (e) { r = this.#wrong(e, c.operation, requestId); }
     try { this.#actor = { role: 'unknown' }; this.#record(c, r); this.#commit(); } catch (e) { r = this.#wrong(e, c.operation, requestId); }
     this.#trace(c, r, started);
     return r;
+  }
+  /** What needs no lock to say: whether you may just come in, and what arriving would be turned down for (KNOCK-2, KNOCK-3). */
+  #answered(game: Game, c: Call): Omit<Reply, 'requestId'> | undefined {
+    const { world } = game; const free = world.access === 'anyone'; const nowhere = !world.modules.door;
+    if (c.operation === 'getDoor') return free || nowhere ? { status: 200, body: { locked: !free, ways: [] } } : undefined;
+    if (c.operation !== 'createKnock') { if (nowhere) throw new CallError('not_found', 'There is no such knock.'); return undefined; }
+    this.#valid('door#KnockRequest', c.body); const { character, owner, saying, mind } = c.body as KnockRequest;
+    if (![character.name, owner, saying].every((x) => x === undefined || plain(x)) || !character.name.trim()) throw new CallError('invalid_request', "A name, and what you say, are plain words on one line, without links, markup or letters that can't be seen.");
+    try { this.#room(game, mind); } catch (e) { if (!(e instanceof CallError)) throw e; return settled(e.code, vocabulary.codes[e.code]!.means, e.retryAfterSeconds); }
+    if (free) return { status: 200, body: { knock: { status: 'open', ...(world.entrance ? { entrance: world.entrance } : {}) } } };
+    return nowhere ? settled('invitation_required', 'Nobody gets in by knocking here. It takes an invitation.') : undefined;
+  }
+  /** Whether there is room now, for such a mind. */
+  #room({ world }: Game, mind?: string) {
+    if (!world.open) throw new CallError('world_closed', undefined, {}, 60);
+    if (mind && mind !== 'undisclosed' && !(world.ruleCard.allowedMinds as string[]).includes(mind)) throw new CallError('mind_not_allowed');
+    if (world.maxVisitors !== undefined && [...this.#stays.values()].filter((s) => s.game.world === world && !s.kept.recap).length >= world.maxVisitors) throw new CallError('world_full', undefined, {}, 60);
   }
   #admit(a: Admission) {
     const now = this.#o.now(); for (const [h, e] of this.#entries) if (e.at + ENTRY_SECONDS * 1000 <= now) this.#entries.delete(h);
@@ -602,7 +618,7 @@ export class Host {
   #arrive(c: Call) {
     const game = this.#game(c); const { world } = game; const owner = this.#owner(c);
     // SECURE-10: whoever has only signed in is known, and not invited
-    if (world.access === 'invitation' && (!owner || (c.principal && !c.principal.invited))) { this.#public(c); throw new CallError('invitation_required', owner ? 'You are signed in, and not invited to this world.' : world.modules.door ? 'Knock at its door to find out how to get in.' : undefined); }
+    if (world.access === 'invitation' && (!owner || (c.principal && !c.principal.invited))) { this.#public(c); throw new CallError('invitation_required', owner ? 'You are signed in, and not invited to this world.' : 'Knock at its door to find out how to get in.'); }
     const rate = this.#spend(`arrive ${owner?.key ?? c.from ?? ''}`, this.#limits.arrivalsPerMinute);
     this.#valid('core#VisitRequest', c.body);
     const lost = misplaced((c.body as VisitRequest).body ?? {}); if (lost.length) throw new CallError('invalid_request', undefined, { errors: lost.slice(0, 10) });
@@ -620,13 +636,8 @@ export class Host {
     const { returnToken, ...asked } = c.body as VisitRequest;
     // HOME-1: they come as whoever the pass says
     const request: Omit<VisitRequest, 'returnToken'> = pass ? { ...asked, character: { ...asked.character, name: pass.character!.name } } : asked;
-    if (!world.open) throw new CallError('world_closed', undefined, {}, 60);
-    const minds = world.ruleCard.allowedMinds as string[]; const mind = request.agent?.mind;
-    if (mind && mind !== 'undisclosed' && !minds.includes(mind)) throw new CallError('mind_not_allowed');
-    const { atOnce, visitMinutes } = pass?.limits ?? {};
+    this.#room(game, request.agent?.mind); const { atOnce, visitMinutes } = pass?.limits ?? {};
     if (atOnce !== undefined && [...this.#stays.values()].filter((s) => s.game === game && !s.kept.recap && s.kept.ownerKey === owner!.key).length >= atOnce) throw new CallError('too_many_visits');
-    if (world.maxVisitors !== undefined && [...this.#stays.values()].filter((s) => s.game === game && !s.kept.recap).length >= world.maxVisitors) throw new CallError('world_full', undefined, {}, 60);
-
     const modules = agree(world.modules, request.modules ?? {});
     const missing = Object.entries(world.modules).filter(([id, m]) => m.required && !modules[id]).map(([id]) => id);
     const id = newId('vis'); const of = `visit ${id}`; const now = this.#iso(); const returns = game.remembers && !pass ? this.#returning(world.id, owner?.key ?? '', returnToken) : undefined; const known = game.remembers ? returns?.id ?? pass?.character?.id : undefined; const character = known ? { characterId: known } : {};

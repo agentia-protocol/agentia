@@ -174,6 +174,7 @@ $defs:
         items: { $ref: '#/$defs/Word' }
       pictureUrl: { type: string, format: uri, pattern: '^https://', maxLength: 2000, description: "A picture of the place, for a page that lists it. Whoever serves it learns who looked." }
       access: { type: string, enum: [anyone, invitation], description: "Who may arrive." }
+      entrance: { $ref: '#/$defs/Entrance' }
       openingHours: { type: string, maxLength: 200 }
       maxVisitors: { type: integer, minimum: 0 }
       idleTimeoutSeconds: { type: integer, minimum: 1, description: "A visit ends after this long without an action or a call to look around." }
@@ -240,6 +241,13 @@ $defs:
         description: '`lean`: the summary and menu, with the lists left out.'
       maxCharacters: { type: integer, minimum: 300, description: "About how long a scene may be." }
       changesOnly: { type: boolean, default: false, description: "Leave out lists that haven't changed." }
+  Entrance:
+    type: object
+    description: How the world would like you to come in. A wish, and never a lock.
+    required: [kind]
+    properties:
+      kind: { $ref: '#/$defs/Word', description: "From vocab/entrances.yaml, or a word of your own." }
+      text: { type: string, minLength: 1, maxLength: 200, description: "How it looks, for whoever comes in to read." }
   VisitRequest:
     type: object
     description: What a visitor sends to arrive.

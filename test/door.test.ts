@@ -86,6 +86,35 @@ test('approval: the owner sees who is there, and says yes or no', async () => {
   expect((await a.look()).status).toBe('open'); expect(await b.look()).toMatchObject({ status: 'refused', message: 'The owner said no.' });
 });
 
+// --- every world answers a knock
+const settled = async (more: object, body: object = {}, o: HostOptions = {}) => { const g = { ...lampRoom, world: { ...lampRoom.world, ...more } }; const s = serve(new Host([g], { log: () => {}, ...o })); stops.push(() => s.stop()); const http = new HttpConnection(`${s.url}/v1`); const call = (operation: string, c: object = {}) => http.call({ operation, world: 'lamp-room', ...c }); return { url: s.url, call, door: (await call('getDoor')).body, r: await call('createKnock', { body: { character: { name: 'Pebble' }, ...body } }) }; };
+test('KNOCK-1: a world with no lock answers too: come in, or no and why, with nothing to follow', async () => {
+  const entrance = { kind: 'be_met', text: 'Somebody will come down.' }; const free = await settled({ entrance }); expect(free.door).toEqual({ locked: false, ways: [] }); expect([free.r.status, free.r.body]).toEqual([200, { knock: { status: 'open', entrance } }]);
+  const shut = await settled({ open: false }); expect(shut.r.body.knock).toMatchObject({ status: 'refused', reason: 'world_closed', retryAfterSeconds: 60 });
+  const full = await settled({ maxVisitors: 0 }); expect(full.r.body.knock).toMatchObject({ reason: 'world_full', retryAfterSeconds: 60 });
+  const people = await settled({ ruleCard: { ...lampRoom.world.ruleCard, allowedMinds: ['person'] } }, { mind: 'ai' }); expect(people.r.body.knock.reason).toBe('mind_not_allowed'); expect(people.r.body.knock.retryAfterSeconds).toBeUndefined();
+  const asked = await settled({ access: 'invitation' }); expect(asked.door).toEqual({ locked: true, ways: [] }); expect(asked.r.body.knock.reason).toBe('invitation_required');
+  expect((await settled({}, { saying: 'see https://evil.example' })).r.status).toBe(400); expect((await free.call('getKnock', { knock: 'knk_1', credential: 'x' })).status).toBe(404);
+  const at = `${free.url}/v1/worlds/lamp-room/door`; const etag = (await fetch(at)).headers.get('etag')!; expect((await fetch(at, { headers: { 'If-None-Match': etag } })).status).toBe(304);
+});
+test('KNOCK-3: a locked world that is closed says so before it asks for anything', async () => {
+  const w = open([code({ code: 'open-sesame' })], {}, { open: false }); const r = await w.call('createKnock', { body: { character: { name: 'Pebble' } } }); expect([r.status, r.body.knock.reason]).toEqual([200, 'world_closed']);
+});
+test('KNOCK-4: the first way that suits them is taken, and one that takes a person says so', async () => {
+  const w = open([{ id: 'dock', locks: [discord({ clientId: 'app', clientSecret: 'app-secret', server: '123456789', serverName: 'The Dock' })] }, { id: 'code', locks: [code({ code: 'open-sesame' })] }]); expect((await w.knock()).k.wayId).toBe('dock');
+  expect((await w.knock('Pebble', {}, { can: ['fields'] })).k).toMatchObject({ wayId: 'code', status: 'waiting' }); expect((await w.knock('Pebble', {}, { can: ['fields'], wayId: 'dock' })).k).toMatchObject({ status: 'refused', reason: 'not_able' });
+});
+test('KNOCK-5: a knock that is taken back is gone, and its owner is no longer asked', async () => {
+  const w = open([approval()]); const at = await w.knock('Pebble', {}, { saying: 'I heard there is a lamp.' }); expect(w.host.doors.waiting('lamp-room')).toMatchObject([{ character: 'Pebble', saying: 'I heard there is a lamp.' }]);
+  const token = (await w.call('createKnock', { body: { character: { name: 'Grit' } } })).body.knockToken; expect((await w.call('endKnock', { knock: at.k.id, credential: token })).status).toBe(401); expect(w.host.doors.waiting('lamp-room').length).toBe(2);
+  const mine = (await w.call('createKnock', { body: { character: { name: 'Moss' } } })).body; expect((await w.call('endKnock', { knock: mine.knock.id, credential: mine.knockToken })).status).toBe(204); expect(w.host.doors.waiting('lamp-room').map((x) => x.character)).toEqual(['Pebble', 'Grit']);
+});
+test('KNOCK-6: a visitor that was turned away stays away until the time it was given', async () => {
+  let now = Date.now(); const w = open([code({ code: 'open-sesame' })], {}, { maxVisitors: 0 }); let knocks = 0; const real = w.host.atDoor.bind(w.host); w.host.atDoor = (c, id) => { if (c.operation === 'createKnock') knocks++; return real(c, id); };
+  const r = go({ address: w.url }, [], { now: () => now }); const arrive = async () => (await r.use('arrive', { name: 'Pebble' })).text; expect(await arrive()).toContain('try again in 60 seconds'); expect(await arrive()).toContain('turned away'); expect(knocks).toBe(1); now += 61_000; await arrive(); expect(knocks).toBe(2);
+  const alone = go({ address: open([signIn({ issuer: 'https://id.example', clientId: 'app', name: 'The Dock', allow: { domains: ['dock.example'] } })]).url, alone: true }); expect((await alone.use('arrive', { name: 'Pebble' })).text).toContain('A person has to do something here');
+});
+
 // --- keys
 test('DOOR-6: a key opens its own way again, until a lock on it changes, and whoever came by it is shown out', async () => {
   const store = memory(); const o = { store, secrets: ['s'.repeat(32)] }; const a = open([code({ code: 'open-sesame' })], o); const { answer } = await a.knock(); const first = await answer({ code: 'open-sesame' }); const v = await a.come(first.entry); expect(v.status).toBe(201);

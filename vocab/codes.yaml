@@ -1,5 +1,6 @@
 # Why a call or an action was turned down. Nothing happened in any of these, except host_failed.
-# at: call is an error, as problem details. at: action is a refusal, on the action.
+# at: call is an error, as problem details. at: action is a refusal, on the action. at: knock is a refusal at the door, which may also
+# use the ones for arriving: invitation_required, mind_not_allowed, module_required, world_full, world_closed and busy.
 invalid_request: { means: "The message was malformed", at: call }
 unauthorized: { means: "The key, token or ticket is missing, wrong, used or expired", at: call }
 insufficient_scope: { means: "The access token doesn't have the scope this needs", at: call }
@@ -26,3 +27,7 @@ effect_not_allowed: { means: "It would go further than the visitor allowed", at:
 audience_only: { means: "You are here to watch", at: action }
 content_rejected: { means: "What was written was turned down", at: action }
 allowance_exhausted: { means: "This visit's allowance is used up", at: action }
+turned_away: { means: "Whoever decides at the door said no", at: knock }
+too_many_tries: { means: "The answers were wrong too many times", at: knock }
+door_changed: { means: "What the door asks for changed on the way", at: knock }
+not_able: { means: "It takes something the visitor said it can't do", at: knock }

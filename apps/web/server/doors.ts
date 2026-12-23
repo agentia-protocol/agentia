@@ -456,10 +456,11 @@ export class SiteDoors {
       has: !!row.has,
       shown: !!row.shown,
       ways: ways.map((w) => ({ ...w, locks: w.locks.map(seen) })),
-      asking: this.doors.waiting(world).map(({ id, character, owner, name, createdAt }) => ({
+      asking: this.doors.waiting(world).map(({ id, character, owner, saying, name, createdAt }) => ({
         id,
         character,
         ...(owner ? { owner } : {}),
+        ...(saying ? { saying } : {}),
         ...(name ? { name } : {}),
         at: createdAt,
       })),

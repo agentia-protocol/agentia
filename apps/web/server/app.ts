@@ -364,7 +364,16 @@ export function openApp(o: AppOptions) {
     const credential = req.headers.get('authorization')?.match(/^Bearer +(\S{1,2048})$/i)?.[1];
     const none = new CallError('not_found', 'This home keeps no door for that world.');
     const reply = await (async () => {
-      const operation = what === 'door' ? 'getDoor' : !kid ? 'createKnock' : answers ? 'createKnockAnswer' : 'getKnock';
+      const operation =
+        what === 'door'
+          ? 'getDoor'
+          : !kid
+            ? 'createKnock'
+            : answers
+              ? 'createKnockAnswer'
+              : req.method === 'DELETE'
+                ? 'endKnock'
+                : 'getKnock';
       if (post !== operation.startsWith('create')) throw new CallError('method_not_allowed');
       const { worldUrl, ...body } = post
         ? ((await req.json().catch(() => {
@@ -384,6 +393,7 @@ export function openApp(o: AppOptions) {
       if (e instanceof CallError) return problem(e, requestId);
       throw e;
     });
+    if (reply.status === 204) return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
     return Response.json(reply.body, {
       status: reply.status,
       headers: {

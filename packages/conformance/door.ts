@@ -1,19 +1,52 @@
-/** The checks for the `door` module. A few need to be told how to get through: see README.md. */
+/** The checks for knocking, at every world, and for the `door` module. A few need to be told how to get through: see README.md. */
 import type { Reply } from 'visit/types';
 import type { Check } from './checks.ts';
 import { letters, longKey, say, type Tester } from './tester.ts';
 
 const FULL = ['world_full', 'world_closed', 'mind_not_allowed'];
 interface Knock { id: string; status: string; wayId: string; ask?: { id: string; kind: string; form: string; problem?: string; fields?: { name: string }[] }; entry?: string; key?: string; entryExpiresAt?: string }
+interface Settled { status: string; reason?: string; retryAfterSeconds?: number }
+/** What it answers to somebody, whether that is settled at once or not. */
+async function asks(t: Tester, body: object = {}): Promise<{ status: number; knock: Settled & Partial<Knock>; token?: string }> { const r = await t.call({ operation: 'createKnock', body: { character: { name: 'Checker' }, ...body } }); t.expect(r.status === 200 || r.status === 201, `knocking answered ${say(r)}`); return { status: r.status, knock: r.body.knock, token: r.body.knockToken }; }
 interface Way { id: string; locks: { kind: string }[] }
 
 async function ways(t: Tester): Promise<Way[]> { const r = await t.call({ operation: 'getDoor' }); t.expect(r.status === 200, `asking for the ways in answered ${say(r)}`); return r.body.ways; }
-async function knock(t: Tester, wayId?: string, name = 'Checker'): Promise<{ knock: Knock; token: string }> { const r = await t.call({ operation: 'createKnock', body: { character: { name }, ...(wayId ? { wayId } : {}) } }); t.expect(r.status === 201, `knocking answered ${say(r)}`); return { knock: r.body.knock, token: r.body.knockToken }; }
+async function knock(t: Tester, wayId?: string, name = 'Checker', more: object = {}): Promise<{ knock: Knock; token: string }> { const r = await t.call({ operation: 'createKnock', body: { character: { name }, ...(wayId ? { wayId } : {}), ...more } }); if (r.status === 200 && r.body.knock?.status === 'refused') t.skip(`it was turned away at the door: ${r.body.knock.reason}`); t.expect(r.status === 201, `knocking answered ${say(r)}`); return { knock: r.body.knock, token: r.body.knockToken }; }
 const answer = (t: Tester, k: Knock, token: string | undefined, fields: Record<string, string>) => t.call({ operation: 'createKnockAnswer', knock: k.id, ...(token ? { credential: token } : {}), body: { askId: k.ask?.id ?? 'ask_none', fields } });
 /** A way that has something in it, by which nobody has got in yet. */
 async function shut(t: Tester) { for (const w of await ways(t)) if (w.locks.length) return { way: w, ...(await knock(t, w.id)) }; return t.skip('every way in is open to anybody, or there is none'); }
 
 export const checks: Record<string, Check> = {
+  async 'KNOCK-1'(t: Tester) {
+    const r = await t.call({ operation: 'getDoor' }); t.expect(r.status === 200, `looking at the door answered ${say(r)}`); t.expect(typeof r.body.locked === 'boolean', "the door doesn't say whether it is locked");
+    const { status, knock: k, token } = await asks(t); t.expect(['open', 'waiting', 'refused'].includes(k.status), `a knock is ${k.status}`); t.expect(status === 200 || (k.id && token), 'there is a knock to follow, and nothing to follow it with'); t.expect(status === 201 || k.status !== 'waiting', 'it says to wait, and gives nothing to follow');
+  },
+  async 'KNOCK-2'(t: Tester) {
+    const { locked } = (await t.call({ operation: 'getDoor' })).body; t.expect(locked === (t.world.access !== 'anyone'), `the world is for ${t.world.access === 'anyone' ? 'anyone' : 'whoever is invited'}, and its door says locked: ${locked}`); if (locked) return;
+    const { knock: k } = await asks(t); const r = await t.tryArriving({}); const inside = r.status === 201; t.expect(inside || FULL.includes(r.body?.code), `arriving without knocking answered ${say(r)}`);
+    // (somebody may take the last place in between)
+    if (r.body?.code === 'world_full' || k.reason === 'world_full') t.skip('it is full'); t.expect((k.status === 'open') === inside, `a knock was ${k.status}, and arriving answered ${say(r)}`);
+  },
+  async 'KNOCK-3'(t: Tester) {
+    const said: { knock: Settled; what: string }[] = []; const minds = t.world.ruleCard.allowedMinds as string[]; const other = ['person', 'ai', 'script', 'mixed'].find((m) => !minds.includes(m));
+    if (other) { const { knock: k } = await asks(t, { mind: other }); t.expect(k.status === 'refused', `it takes no ${other}, and a knock from one was ${k.status}`); if (t.world.open) t.expect(k.reason === 'mind_not_allowed' && !k.retryAfterSeconds, `it takes no ${other}, and says ${k.reason}${k.retryAfterSeconds ? ', and to come back' : ''}`); said.push({ knock: k, what: `a knock from ${other}` }); }
+    if (!t.world.open) { const { knock: k } = await asks(t); t.expect(k.status === 'refused' && k.reason === 'world_closed', `it is closed now, and a knock was ${k.status}${k.reason ? `, ${k.reason}` : ''}`); said.push({ knock: k, what: 'a knock while it is closed' }); }
+    if (t.world.access === 'invitation') { const { ways: all } = (await t.call({ operation: 'getDoor' })).body; if (!all.length) { const { knock: k } = await asks(t); t.expect(k.status === 'refused', `it has no way in, and a knock was ${k.status}`); said.push({ knock: k, what: 'a knock where there is no way in' }); } }
+    if (!said.length) t.skip('it turns nobody away that this tool could be'); for (const { knock: k, what } of said) t.expect(k.reason, `${what} was refused, with no reason`);
+  },
+  async 'KNOCK-4'(t: Tester) {
+    const { locked } = (await t.call({ operation: 'getDoor' })).body; if (!locked) t.skip('it asks for nothing');
+    for (const can of [['wait'], ['fields', 'wait'], ['page']]) for (const w of [undefined, ...(await ways(t))]) {
+      const { knock: k, token } = await asks(t, { can, ...(w ? { wayId: w.id } : {}) }); const form = k.ask?.form; t.expect(!form || can.includes(form) || (form === 'fields' && can.includes('page')), `it was told ${can.join(' and ')}, and asked with ${form}`);
+      if (k.status === 'refused') t.expect(k.reason, 'it refused with no reason'); if (k.id && token) await t.call({ operation: 'endKnock', knock: k.id, credential: token });
+    }
+  },
+  async 'KNOCK-5'(t: Tester) {
+    const { knock: k, token } = await asks(t); if (!k.id || !token) t.skip('a knock is settled at once here'); const other = await asks(t);
+    if (other.token) { const r = await t.call({ operation: 'endKnock', knock: k.id, credential: other.token }); t.expect(r.status === 401 || r.status === 404, `taking back somebody else's knock answered ${say(r)}`); const still = await t.call({ operation: 'getKnock', knock: k.id, credential: token }); t.expect(still.status === 200, "somebody else's token took it back"); }
+    const r = await t.call({ operation: 'endKnock', knock: k.id, credential: token }); t.expect(r.status === 204, `taking a knock back answered ${say(r)}`); const after = await t.call({ operation: 'getKnock', knock: k.id, credential: token }); t.expect(after.status === 404, `a knock that was taken back answered ${say(after)}`);
+    return 'nobody can tell from outside whether its owner is still asked';
+  },
   async 'DOOR-1'(t: Tester) {
     const all = await ways(t); if (!all.length) return 'nobody can knock there now, so nothing was asked';
     t.expect(new Set(all.map((w) => w.id)).size === all.length, 'two ways in have the same id');
