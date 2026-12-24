@@ -133,7 +133,7 @@ export function openApp(o: AppOptions) {
     db,
     homes,
     origin,
-    siteName: o.siteName ?? 'Home',
+    siteName: o.siteName ?? 'Doorhop',
     now,
     ...(o.discord ? { discord: o.discord } : {}),
   });

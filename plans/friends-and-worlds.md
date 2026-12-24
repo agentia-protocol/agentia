@@ -460,7 +460,7 @@ friend. Claiming, checking and the directory can come after it.
 | 4 | Are friendships both ways? | **Yes.** Following without being followed back can come with public worlds |
 | 5 | Does revoking end visits at once? | **Yes**, with a recap. It is what anyone would expect the button to do |
 | 6 | Who looks at worlds before they are listed? | **Josh, until there are too many.** Private and shared worlds need nobody |
-| 7 | What address does it live at? | **Nothing waits for this if [homes are optional](corridors.md).** If we run one: **Not one with the working name in it**, until the trademark question is settled |
+| 7 | What address does it live at? | **Nothing waits for this if [homes are optional](corridors.md).** If we run one: **Decided 2026-12-24: `doorhop.dev`.** It doesn't have the working name in it, because the trademark question isn't settled |
 | 8 | Can a world be hidden completely? | **Nearly, since 2026-12-23.** Unlisted, with an id nobody can guess, and `veiled`, so that whoever has the address learns only its name and rule card. The site shows friends a locked world only if its owner says so |
 | 9 | Do we run a relay, for worlds on a home computer? | **Not for step 3.** A guide to a tunnel will do. If the first ten people get stuck there, it moves up |
 | 10 | How old must somebody be to have an account? | **Ask a lawyer before it opens to the public.** Friends of Josh's can start before that |

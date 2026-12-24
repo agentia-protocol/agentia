@@ -19,6 +19,7 @@ export function Welcome({
   return (
     <main className="welcome">
       <Door lit large />
+      <p className="brand">Doorhop</p>
       <h1>{from ? `${from} wants to share worlds with you` : 'Let your friends’ characters in'}</h1>
       <p className="lead">
         {from

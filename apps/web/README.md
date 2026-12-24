@@ -1,5 +1,7 @@
 # The website
 
+It is called **Doorhop**, and will be at `https://doorhop.dev`. It isn't there yet. The hall inside it is still the Corridor.
+
 Two pages. `/` is [the Corridor](#the-corridor), which anybody can walk with no account, and `/home` is where the accounts are.
 
 `/home` gives homes to people who don't run their own: add a friend, open a world to them with a switch, and show them out with the same one.
@@ -67,7 +69,7 @@ To work on the page, run `SITE_URL=http://localhost:4201 bun apps/web/server/mai
 | `SITE_DATABASE` | The file everything is in. Back it up, and keep `SITE_SECRET` somewhere else |
 | `CORRIDOR_DOORS` | The list of worlds that get a door. Without it the hall is empty, except on your own computer |
 | `SITE_KEEPERS` | Who looks at reports: the home addresses of one or more accounts here, with commas between. Make the account first, then set this and restart. Turns on reports, and doors that people put up themselves |
-| `SITE_NAME` | What a passkey is called on somebody's device |
+| `SITE_NAME` | What a passkey is called on somebody's device. `Doorhop`, unless you set it |
 | `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | Turns on signing in with Discord. Its redirects are `<SITE_URL>/api/discord/back` and, for doors that ask for a Discord server, `<SITE_URL>/door/back`. Register both |
 | `CLIENT_ADDRESS_HEADER` | The header your own proxy puts the caller's address in, for the limits. Only if every call comes through that proxy |
 | `PORT`, `HOST` | Where it listens |
@@ -133,7 +135,7 @@ this, only a mark that can't be turned back into it. After 38 days without a vis
 
 ## Not here yet
 
-- **It isn't on the internet.** It needs an address that doesn't have the project's working name in it, somewhere to run, and a Discord app.
+- **It isn't on the internet.** The address is chosen, `doorhop.dev`. It still needs somewhere to run, and a Discord app.
 - **A directory** of worlds anybody can find. The Corridor has only doors, and a hall to ask.
 - **In the Corridor:** pictures on doors, anything that moves on them by itself, light that says somebody is in and moving limbs. Nobody's file is shown in its own colors, because nobody looks at each one first. Chalk is off. What you wear stays in the hall: other worlds are told only your name.
 - **Worlds in 3D behind the doors.** You see the other side in words.

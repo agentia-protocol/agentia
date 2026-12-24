@@ -291,8 +291,11 @@ export function HallApp() {
       <canvas ref={canvas} aria-hidden="true" className={world ? 'away' : ''} />
       {outside && (
         <main className="step">
-          <h1>The Corridor</h1>
-          <p>A long hall between worlds. Every door in it leads to a place that somebody else has made.</p>
+          <h1>Doorhop</h1>
+          <p>
+            Step into the Corridor, a long hall between worlds. Every door in it leads to a place that somebody else has
+            made.
+          </p>
           <form
             onSubmit={(e) => {
               e.preventDefault();

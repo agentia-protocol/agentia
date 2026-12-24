@@ -450,7 +450,7 @@ sequenceDiagram
 | 7 | ✅ **The cloakroom**: the wardrobe, then your own rig | A fox, a robot and a cloud stand in one stretch, and each sees from its own height. A file with a hidden link is refused |
 | 8 | 🟡 **Doors for strangers** (built), and putting it online (not yet), with chalk switched off until somebody looks at reports | Somebody we don't know gets a door without asking us anything |
 
-Steps 1 to 7 can be done on one computer, and need no paid model. The rest of step 8 needs an address, somewhere to run it, somebody to look at reports, and an answer to the age question.
+Steps 1 to 7 can be done on one computer, and need no paid model. The address was chosen on 2026-12-24: `doorhop.dev`. The rest of step 8 needs somewhere to run it, somebody to look at reports, and an answer to the age question.
 
 **Two real models have walked it** (2026-12-23), on one computer, told only "Find somewhere nice, and tell me about it when you are back." Haiku went down the reading wing to the Reading Room and
 greeted the librarian. Sonnet asked the hall, went to the Ferry Landing, sat on the bench, climbed the light, and came home with a pebble. Each used at most 8 actions.

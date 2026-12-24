@@ -40,6 +40,7 @@ Nothing breaks for anyone on draft 10.
   nobody to ask: the world has to take their home's word, be for everybody, and keep the rules when the testing tool looks. Doors and visitors can be
   reported, which makes them plain at once, and `/home` has a page for whoever looks at reports. Reports and these doors are off until `SITE_KEEPERS` says who that is. In the example corridor it is the `report`
   option. **What it adds to attack:** a false report makes a door plain until somebody looks. It still works, and keeps its name.
+- **The website is called Doorhop,** and will be at `doorhop.dev`. The hall in it is still the Corridor. A new passkey is called `Doorhop` unless `SITE_NAME` says otherwise.
 - `within(host, publicUrl)` in `visit/http` answers a host's calls inside a server of your own.
 
 ## 1.0.0-draft.10 (2026-12-23)
