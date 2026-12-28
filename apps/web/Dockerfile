@@ -13,7 +13,6 @@ COPY --from=build --chown=root:root /site .
 RUN mkdir /data && chown bun:bun /data
 USER bun
 ENV NODE_ENV=production PORT=8080 HOST=0.0.0.0 SITE_DATABASE=/data/site.sqlite
-VOLUME /data
 EXPOSE 8080
 HEALTHCHECK CMD ["bun", "-e", "const r = await fetch('http://127.0.0.1:' + process.env.PORT + '/healthz'); process.exit(r.ok ? 0 : 1)"]
 CMD ["bun", "apps/web/server/main.ts"]
