@@ -1,0 +1,8 @@
+# Why a registry doesn't list a world. All but the last two can be put right by whoever runs the world, who then asks again.
+unreachable: { means: "Nothing answered there, or what answered wasn't a world" }
+not_asked: { means: "The world doesn't name this registry in its `registries`" }
+wrong_address: { means: "The world gives another address as its own `url`" }
+not_public: { means: "The world says `listed: false`" }
+breaks_rules: { means: "It breaks a rule that the testing tool checks. `failures` says which" }
+not_accepted: { means: "This registry doesn't take worlds like this one. Its description says which it takes" }
+removed: { means: "Whoever runs the registry took it out" }

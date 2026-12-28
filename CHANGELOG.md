@@ -4,6 +4,12 @@
 
 Nothing breaks for anyone on draft 10.
 
+- **[Worlds can be listed, and found](modules/registry.md): the `registry` module, 0.1.** A world names a registry in its own description, in the new field `registries`, and anybody asks the
+  registry to look. It reads the world at its own address, holds it against the rules at Basic, and lists it, or says why not. There are no accounts and no keys, and anybody can run one. Visitors
+  look by words, kind, language, what a place is good for, who may come in, rating and module. New rules REGISTRY-1 to REGISTRY-9, five calls under `/registry`, `registryUrl` in
+  `/.well-known/visit`, and [reasons](vocab/listing-reasons.yaml) for a refusal. `bun run registry` tells the story. **What it adds to attack:** a registry reads addresses that strangers send it, and a
+  listing is a stranger's words. **Not there yet:** the example visitor can't look in a registry, the testing tool doesn't check one, and no public one is running.
+
 - **[Invite a friend once](modules/seal.md): the `seal` module, 0.1.** A visitor's software signs a note each time it arrives, with a key it has for that world
   alone, and the world knows it as the one who came before. An invitation can now be for one seal (`once: true`), and is then no use to anybody
   else. Revoking it shows the friend out and refuses that seal for good. The note is a DPoP proof (RFC 9449), so there is no new format. New

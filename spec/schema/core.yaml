@@ -160,6 +160,11 @@ $defs:
         description: >-
           True: what the world is like is only for those inside. For anyone else `description` and `owner` are empty,
           and `kinds`, `languages`, `goodFor`, `pictureUrl`, `rules` and `manners` are left out. The rule card never is.
+      registries:
+        type: array
+        description: The registries this world asks to be listed in, by their full address. No other may list it. See modules/registry.md.
+        maxItems: 20
+        items: { $ref: './registry.yaml#/$defs/RegistryUrl' }
       kinds: { $ref: '#/$defs/Words', description: "What kind of place it is, the most specific first. A claim." }
       languages:
         type: array

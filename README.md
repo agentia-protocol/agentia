@@ -160,6 +160,12 @@ Or open a corridor, a hall with a door to each of our example worlds, and send a
 bun run corridor
 ```
 
+Worlds can ask to be listed in [a registry](modules/registry.md), where visitors look for them:
+
+```sh
+bun run registry
+```
+
 To write your own, start from [the smallest world](examples/smallest/world.ts) and
 [the smallest visitor](examples/smallest/visitor.ts). The visitor is one file, and imports nothing.
 

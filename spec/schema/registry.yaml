@@ -1,0 +1,101 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: Registry
+description: The `registry` module. Where worlds are listed, and visitors look for them. See ../../modules/registry.md.
+$defs:
+  RegistryUrl:
+    type: string
+    format: uri
+    maxLength: 2000
+    pattern: '^https?://[^?#]+/registry$'
+    description: A registry's full address, which ends in `/registry`. This is what tells it from every other. HTTPS, except on the same machine.
+  Registry:
+    type: object
+    description: What a registry says of itself.
+    required: [url, name, description, readsEveryHours, takesReports]
+    properties:
+      url: { $ref: '#/$defs/RegistryUrl', description: "What a world writes in its `registries`, exactly like this." }
+      name: { type: string, minLength: 1, maxLength: 80 }
+      description: { type: string, maxLength: 1000, description: "Who runs it, which worlds it takes, and what order they come in." }
+      contactUrl: { type: string, format: uri, maxLength: 2000, pattern: '^(https://|mailto:)', description: "Where to reach whoever runs it." }
+      readsEveryHours: { type: integer, minimum: 1, maximum: 168, description: "How often it reads each world's description again, at the least." }
+      takesReports: { type: boolean, description: "Somebody looks at reports. If nobody does, it must be false." }
+  ListingRequest:
+    type: object
+    description: Asks a registry to look at a world. It isn't a promise, and it doesn't matter who sends it.
+    required: [url]
+    properties:
+      url: { $ref: './core.yaml#/$defs/WorldUrl' }
+  ListedWorld:
+    description: What the world said of itself when the registry last read it. All of it is the world's own claim.
+    allOf: [{ $ref: './core.yaml#/$defs/WorldSummary' }]
+    type: object
+    required: [access, contentRating, allowedMinds, modules]
+    properties:
+      access: { type: string, enum: [anyone, invitation] }
+      veiled: { type: boolean, default: false, description: "True: what it is like is only for those inside, so there is little here." }
+      kinds: { $ref: './core.yaml#/$defs/Words' }
+      languages: { type: array, maxItems: 10, items: { type: string, maxLength: 35 } }
+      goodFor: { type: array, maxItems: 5, items: { $ref: './core.yaml#/$defs/Word' } }
+      contentRating: { type: string, enum: [general, mature], description: "From the rule card." }
+      allowedMinds: { type: array, items: { $ref: './core.yaml#/$defs/Mind' }, description: "From the rule card." }
+      modules: { type: array, items: { type: string, maxLength: 200 }, description: "The ids of the modules it has." }
+  Check:
+    type: object
+    description: What the testing tool found, and when. It never means that a world is safe.
+    required: [level, passed, notChecked, checkedAt]
+    properties:
+      level: { type: string, enum: [basic, production] }
+      passed: { type: integer, minimum: 0, description: "How many rules it was seen to keep." }
+      notChecked: { type: integer, minimum: 0, description: "How many couldn't be tried from outside, such as those behind a locked door." }
+      checkedAt: { $ref: './core.yaml#/$defs/Timestamp' }
+  Failure:
+    type: object
+    required: [rule]
+    properties:
+      rule: { type: string, pattern: '^[A-Z]+-[0-9]+$', examples: [WORLD-6] }
+      note: { type: string, maxLength: 300, description: "What was seen." }
+  Listing:
+    type: object
+    description: One world in a registry, or on its way in.
+    required: [id, url, status, createdAt]
+    properties:
+      id: { $ref: './core.yaml#/$defs/Id', description: "The registry's own. To keep or compare a world, use its `url`." }
+      url: { $ref: './core.yaml#/$defs/WorldUrl' }
+      status:
+        type: string
+        enum: [checking, listed, away, refused]
+        description: >-
+          `checking`: it is being looked at. `listed`: visitors can find it. `away`: it was listed, and hasn't answered for a day.
+          `refused`: it isn't listed, and `reason` says why.
+      reason: { $ref: './core.yaml#/$defs/Word', description: "Why it was refused: vocab/listing-reasons.yaml." }
+      detail: { type: string, maxLength: 400, description: "The same for a person, and what to do about it." }
+      failures: { type: array, maxItems: 100, items: { $ref: '#/$defs/Failure' }, description: "The rules it broke, for `breaks_rules`." }
+      world: { $ref: '#/$defs/ListedWorld' }
+      check: { $ref: '#/$defs/Check' }
+      createdAt: { $ref: './core.yaml#/$defs/Timestamp' }
+      readAt: { $ref: './core.yaml#/$defs/Timestamp', description: "When the world last answered. `world` is from then." }
+    allOf:
+      - if: { required: [status], properties: { status: { const: refused } } }
+        then: { required: [reason] }
+      - if: { required: [status], properties: { status: { const: listed } } }
+        then: { required: [world, check, readAt] }
+  ListingPage:
+    type: object
+    required: [items]
+    properties:
+      items: { type: array, items: { $ref: '#/$defs/Listing' } }
+      nextCursor: { type: string, description: "Send it as `cursor` for the next page. Left out on the last page." }
+  ReportRequest:
+    type: object
+    description: Something is wrong with a listed world, for a person to look at.
+    required: [reason]
+    properties:
+      reason: { $ref: './core.yaml#/$defs/Word', description: "`misleading`, `harmful`, `mature`, `copy`, or a word of your own." }
+      text: { type: string, maxLength: 400, description: "What happened. A stranger's words, for whoever reads them." }
+  Report:
+    type: object
+    description: It has arrived. Nothing has been decided.
+    required: [id, createdAt]
+    properties:
+      id: { $ref: './core.yaml#/$defs/Id' }
+      createdAt: { $ref: './core.yaml#/$defs/Timestamp' }

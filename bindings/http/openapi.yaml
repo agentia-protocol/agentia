@@ -45,6 +45,8 @@ tags:
     description: The `home` module. What the home of a world's owner may ask of it.
   - name: Doors
     description: Asking to come in, which works at every world, and the `door` module, for one that isn't open to everyone.
+  - name: Registry
+    description: The `registry` module. Where worlds are listed. It is a service of its own, and a host of worlds needn't have it.
   - name: Privacy
     description: What is kept about a visit, and having it erased.
   - name: Audit
@@ -1132,6 +1134,152 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '500': { $ref: '#/components/responses/HostFailed' }
+  /registry:
+    get:
+      tags: [Registry]
+      operationId: getRegistry
+      summary: "What this registry is"
+      description: |
+        Who runs it, which worlds it takes, and how often it reads them. See `modules/registry.md`.
+      x-level: basic
+      x-module: registry
+      security: []
+      responses:
+        '200':
+          description: "The registry."
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
+          content:
+            application/json:
+              schema: { $ref: '../../spec/schema/registry.yaml#/$defs/Registry' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/HostFailed' }
+  /registry/listings:
+    get:
+      tags: [Registry]
+      operationId: listListings
+      summary: "Find a world"
+      description: |
+        The worlds that are `listed`, as far as everything asked for holds. Without `contentRating`, only those that are `general`.
+
+        What `world` says is the world's own claim. Read its description at its own address before you go in.
+      x-level: basic
+      x-module: registry
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Words'
+        - $ref: '#/components/parameters/Kind'
+        - $ref: '#/components/parameters/GoodFor'
+        - $ref: '#/components/parameters/Language'
+        - $ref: '#/components/parameters/WorldAccess'
+        - $ref: '#/components/parameters/ContentRating'
+        - $ref: '#/components/parameters/AllowedMind'
+        - $ref: '#/components/parameters/HasModule'
+      responses:
+        '200':
+          description: "A page of listings."
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
+          content:
+            application/json:
+              schema: { $ref: '../../spec/schema/registry.yaml#/$defs/ListingPage' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/HostFailed' }
+    post:
+      tags: [Registry]
+      operationId: createListing
+      summary: "Ask it to look at a world"
+      description: |
+        For a world that is new here, or that has changed. The registry reads the description at that address, and lists the world only if it
+        names this registry in `registries`. So it doesn't matter who asks, and there is no credential.
+
+        Doing it twice is the same as doing it once, so there is no `Idempotency-Key`. See what came of it at `Location`.
+      x-level: basic
+      x-module: registry
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '../../spec/schema/registry.yaml#/$defs/ListingRequest' }
+      responses:
+        '202':
+          description: "It will look, or has just looked."
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '../../spec/schema/registry.yaml#/$defs/Listing' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/HostFailed' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /registry/listings/{listing}:
+    parameters:
+      - $ref: '#/components/parameters/Listing'
+    get:
+      tags: [Registry]
+      operationId: getListing
+      summary: "Get a listing"
+      description: |
+        One world, and how far it has got. A refusal can be read for at least a day.
+      x-level: basic
+      x-module: registry
+      security: []
+      responses:
+        '200':
+          description: "The listing."
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
+          content:
+            application/json:
+              schema: { $ref: '../../spec/schema/registry.yaml#/$defs/Listing' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/HostFailed' }
+  /registry/listings/{listing}/reports:
+    parameters:
+      - $ref: '#/components/parameters/Listing'
+    post:
+      tags: [Registry]
+      operationId: createReport
+      summary: "Report a world"
+      description: |
+        For a person to look at. Only for a registry with `takesReports`. It decides nothing by itself.
+
+        The same report twice does no more than once, so there is no `Idempotency-Key`.
+      x-level: basic
+      x-module: registry
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '../../spec/schema/registry.yaml#/$defs/ReportRequest' }
+      responses:
+        '202':
+          description: "It has arrived."
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
+          content:
+            application/json:
+              schema: { $ref: '../../spec/schema/registry.yaml#/$defs/Report' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/HostFailed' }
 components:
   securitySchemes:
     invitation:
@@ -1220,6 +1368,52 @@ components:
       required: true
       description: "The invitation's id. Not its key."
       schema: { $ref: '../../spec/schema/core.yaml#/$defs/Id' }
+    Listing:
+      name: listing
+      in: path
+      required: true
+      description: "The listing's `id`."
+      schema: { $ref: '../../spec/schema/core.yaml#/$defs/Id' }
+    Words:
+      name: q
+      in: query
+      description: "Only worlds with all of these words in their name, description, kinds or what they are good for."
+      schema: { type: string, minLength: 1, maxLength: 100 }
+    Kind:
+      name: kind
+      in: query
+      description: "Only worlds that say they are this."
+      schema: { $ref: '../../spec/schema/core.yaml#/$defs/Word' }
+    GoodFor:
+      name: goodFor
+      in: query
+      description: "Only worlds that say they are good for this."
+      schema: { $ref: '../../spec/schema/core.yaml#/$defs/Word' }
+    Language:
+      name: language
+      in: query
+      description: "Only worlds where this is spoken, as a BCP 47 tag. `en` finds `en-GB` too."
+      schema: { type: string, maxLength: 35, pattern: '^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$' }
+    WorldAccess:
+      name: access
+      in: query
+      description: "Only worlds that let in anyone, or only those that take an invitation."
+      schema: { type: string, enum: [anyone, invitation] }
+    ContentRating:
+      name: contentRating
+      in: query
+      description: "Only worlds with this rating."
+      schema: { type: string, enum: [general, mature], default: general }
+    AllowedMind:
+      name: mind
+      in: query
+      description: "Only worlds that let in this kind of visitor."
+      schema: { $ref: '../../spec/schema/core.yaml#/$defs/Mind' }
+    HasModule:
+      name: module
+      in: query
+      description: "Only worlds that have this module."
+      schema: { type: string, minLength: 1, maxLength: 200 }
     Cursor:
       name: cursor
       in: query
@@ -1415,6 +1609,7 @@ components:
               version: { type: string, examples: ['1'] }
               url: { type: string, format: uri, description: "The HTTP API. Always there." }
               webSocketUrl: { type: string, format: uri, description: "The same calls over one open connection, if the host offers it." }
+              registryUrl: { $ref: '../../spec/schema/registry.yaml#/$defs/RegistryUrl', description: "Its registry, if it has one." }
               retiresAt: { $ref: '../../spec/schema/core.yaml#/$defs/Timestamp', description: "When this version stops being served, once that is decided." }
     WorldPage:
       type: object

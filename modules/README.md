@@ -16,6 +16,7 @@ Everything beyond core. A module has an id, a version, a page here, and a schema
 | [`door`](door.md) | Ways into a world that isn't open to everyone: a code, a sign-in, a yes from the owner, or anything else | Draft: [schema](../spec/schema/door.yaml) |
 | [`seal`](seal.md) | Being known as the one who came before, invitations for one friend, and removing them for good | Draft |
 | [`places`](places.md) | Ways through to other worlds | Draft: [schema](../spec/schema/places.yaml). Linked places inside one world are planned |
+| [`registry`](registry.md) | Where worlds are listed, and visitors find them. A service of its own, and not something a world has | Draft: [schema](../spec/schema/registry.yaml) |
 | `activities` | Joining in, taking turns, and what happens if nobody answers | Planned |
 | `home`, later | Homes that talk to each other, and what you carry between worlds | Planned |
 | `memory` | What a world keeps about you, and asking for it to be removed | Planned |

@@ -112,6 +112,9 @@ friends reach it, and something in front of it has to do HTTPS there. Without it
 **A way to somebody else's world.** Give a thing in the scene a `leadsTo`, with that world's address, and list [`places`](../modules/places.md) among your modules. Visitors whose
 owners allow it can go on from there. `VISIT_LEADS_TO=https://lamps.example/v1/worlds/lamp-room bun run landing` has a boat that does.
 
+**So that strangers find it.** Put the address of a [registry](../modules/registry.md) in your world's `registries`, and ask it to look. There is no account to make. It reads your
+description, holds your world against the rules, and lists it, or says what to put right. Take the address out again to leave. `bun run registry` shows it on your own computer.
+
 **A hall of doors.** `bun run corridor doors.yaml` opens [a corridor](../examples/corridor/corridor.ts) onto the worlds in [such a file](../examples/corridor/doors.yaml). It asks each world for its
 description every ten minutes, and what is on a door is what the world said. Ask an owner before you put their door up. A world with `listed: false` gets none.
 

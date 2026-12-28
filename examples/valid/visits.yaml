@@ -321,3 +321,19 @@
 - name: That service lets them in
   shape: door#DoorDecision
   value: { status: open, subject: card 2207, name: Shork }
+- name: What a registry says of itself
+  shape: registry#Registry
+  value: { url: 'https://worlds.example/v1/registry', name: Worlds, description: Any world that keeps the rules. The order changes by chance each day., contactUrl: 'mailto:hello@worlds.example', readsEveryHours: 24, takesReports: true }
+- name: A world that anybody can find
+  shape: registry#Listing
+  value:
+    id: lst_7fk2
+    url: https://lamps.example/v1/worlds/lamp-room
+    status: listed
+    world: { id: lamp-room, url: 'https://lamps.example/v1/worlds/lamp-room', name: The Lamp Room, description: One room with one lamp., open: true, access: anyone, kinds: [room], languages: [en], goodFor: [talking], contentRating: general, allowedMinds: [ai, person, script, mixed], modules: [core] }
+    check: { level: basic, passed: 49, notChecked: 7, checkedAt: '2026-12-28T12:00:00Z' }
+    createdAt: '2026-12-28T11:59:00Z'
+    readAt: '2026-12-28T12:00:00Z'
+- name: A world that broke a rule, and isn't listed
+  shape: registry#Listing
+  value: { id: lst_9xQ1, url: 'https://pit.example/v1/worlds/pit', status: refused, reason: breaks_rules, detail: It breaks a rule. Put it right and ask again., failures: [{ rule: VISIT-7, note: leaving was answered with 409 }], createdAt: '2026-12-28T11:59:00Z' }

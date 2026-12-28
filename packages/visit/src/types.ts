@@ -3,7 +3,7 @@ export type Words = string | string[];
 export type Modules = Record<string, { version: string; required?: boolean; [setting: string]: unknown }>;
 export interface World {
   protocol: 'visit/1'; id: string; /** Its full address, which is what tells it from every other. */ url: string; name: string; description: string; owner: string; open: boolean;
-  /** False: left out of the list. */ listed?: boolean; /** True: what it is like is only told to those inside. */ veiled?: boolean; kinds?: Words; languages?: string[]; goodFor?: string[]; pictureUrl?: string;
+  /** False: left out of the list. */ listed?: boolean; /** The registries it asks to be listed in, by address. */ registries?: string[]; /** True: what it is like is only told to those inside. */ veiled?: boolean; kinds?: Words; languages?: string[]; goodFor?: string[]; pictureUrl?: string;
   access: 'anyone' | 'invitation'; idleTimeoutSeconds: number; maxVisitors?: number; maxVisitSeconds?: number;
   modules: Modules; ruleCard: Record<string, unknown>; rules?: string[]; manners?: string[]; /** How it would like you to come in. */ entrance?: { kind: string; text?: string }; tempo?: Record<string, unknown>;
 }

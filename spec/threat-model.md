@@ -92,6 +92,12 @@ protocol can't help, and the host has to see to it.
 | T63 | Sends large files, again and again | Few at once from one address and in all, a minute for each, and the ordinary limit on arrivals. **Many addresses together can still keep others from sending theirs** | AVATAR-5, **the host** |
 | T64 | Follows a visitor from world to world by a rare avatar | The visitor's software sends a file only if its owner chose it, and tells them this | AVATAR-8 |
 | T65 | Reports a door or a visitor in a corridor that did nothing wrong, or buries a real report | A report only makes it plain until somebody has looked. It can still be used, and a door found to be fine stays so while it looks the same. A few to a visit, and one line for each thing. **With nobody to look, there should be nothing to report with** | **whoever runs the corridor** |
+| T66 | Lists somebody else's world, or has it tested to cost its owner money | A registry lists and tests only a world that names it, at its own address. Until then it reads one description. **A world that names it and keeps failing can be tested every ten minutes** | REGISTRY-1, REGISTRY-3 |
+| T67 | Gives a registry an address inside its own network, or uses it to flood somebody | Only public HTTPS addresses, each one checked, and no redirects. A world is read at most once a minute, with a limit on how often one address may ask | REGISTRY-7, **whoever runs the registry** |
+| T68 | Writes orders to a model in a listing, or a description that the world doesn't live up to | It is the world's claim, shown as one. The visitor's software reads the world itself, and the owner's limits hold. **A lie is found out only by going, or by a report** | REGISTRY-4, REGISTRY-9, SAFE-1 |
+| T69 | Keeps the rules for the testing tool, and breaks them for visitors | The check says what was seen and when, and never that a world is safe. **Nothing here prevents it** | REGISTRY-4, **whoever runs the registry** |
+| T70 | Fills a registry with junk, or with copies of a known world | The address is what counts, and the order isn't for sale. **Somebody has to take them out** | WORLD-8, REGISTRY-6, **whoever runs the registry** |
+| T71 | Reports a rival's world again and again | A report takes nothing out. A person decides | REGISTRY-8 |
 
 ## What is not covered
 

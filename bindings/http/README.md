@@ -9,6 +9,7 @@ Things, not actions: plural nouns in lower case, with hyphens. What belongs to s
 | Address | Owned by | Credential |
 |---|---|---|
 | `/host`, `/worlds`, `/worlds/{world}` | The host, and the world | None |
+| `/registry/...` | Whoever runs the [registry](../../modules/registry.md) | None |
 | `/worlds/{world}/visits/{visit}/...` | The visit | The visit's token |
 | `/worlds/{world}/visits` | Whoever runs the world | An invitation can arrive and see its own visits, and so can an owner who signs in |
 | `/worlds/{world}/removals` | The home of the world's owner | A token that home signed, in worlds with [`home`](../../modules/home.md) |
@@ -56,7 +57,7 @@ same key.
 To arrive in a world open to anyone, the key must be long and random: at least 22 characters. Whoever knows it
 can collect the visit's token.
 
-Two calls don't take one. A live session's ticket works once, so ask for a new ticket. A removal can be sent as often as you like.
+Some calls don't take one. A live session's ticket works once, so ask for a new ticket. A removal, a listing and a report can be sent as often as you like.
 
 ## Lists
 
