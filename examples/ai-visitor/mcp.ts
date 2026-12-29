@@ -8,7 +8,8 @@
  * does what to answer at its door, as JSON by the name of each field: VISIT_DOOR_ANSWERS. With --keys, a door that has opened
  * once is remembered in that file, which is a secret. With --seal, worlds that take seals know the visitor as the one who came
  * before (modules/seal.md). The file is made if it isn't there. Whoever has it is this visitor, so keep it, and keep a copy.
- * If it may `wander`, it goes only to public addresses that way. With --local, also to ones on this machine, to try things out.
+ * If it may `wander`, it can also look for worlds in a registry: the one in its file, or else the one that everybody shares. `registry: none` is none.
+ * It goes only to public addresses in either way. With --local, also to ones on this machine, to try things out.
  */
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
@@ -18,6 +19,7 @@ import { parse } from 'yaml';
 import { mcp } from 'visit/mcp';
 import { checkVisitor, Runner } from 'visit/runner';
 import { newSeal } from 'visit/seal';
+import { REGISTRY } from './registry.ts';
 
 // standard output is for the protocol alone
 const stop = (why: string): never => { console.error(why); process.exit(2); };
@@ -37,7 +39,9 @@ try {
   if (seal && !existsSync(seal)) writeFileSync(seal, `${newSeal()}\n`, { mode: 0o600, flag: 'wx' });
   if (!seal && (invitation ?? from)?.includes('#invitation=')) console.error('An invitation for one visitor needs --seal <file>, so that the world knows it again');
   if (record) appendFileSync(record, '', { mode: 0o600 });
-  runner = new Runner(checkVisitor({ ...said, ...(invitation ? { invitation } : {}), ...(answers ? { door: { ...said.door, answers } } : {}) }), {
+  const { registry = REGISTRY, ...who } = said ?? {}; const roams = who.limits?.wander && who.limits.wander !== 'no' && registry !== 'none';
+  if (roams) console.error(`It may look for worlds in ${String(registry)}, which sees what it looks for`);
+  runner = new Runner(checkVisitor({ ...who, ...(registry !== 'none' ? { registry } : {}), ...(invitation ? { invitation } : {}), ...(answers ? { door: { ...who.door, answers } } : {}) }), {
     ...(record ? { record: (e) => appendFileSync(record, `${JSON.stringify(e)}\n`) } : {}),
     ...(local ? { reach: { allowLocal: true } } : {}),
     ...(seal ? { seal: readFileSync(seal, 'utf8') } : {}),

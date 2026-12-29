@@ -4,6 +4,7 @@ address: http://127.0.0.1:4100   # may be left out, with a home
 # home: { address: 'https://home.example/h/7fk2', key: … }   # your own home, for every world that friends have shared with you
 # door: { way: … }               # which way in to take there, if it has a door. Left out: the first
 # alone: true                    # nobody is there to open a page or type a password. A door that needs one says no at once
+# registry: https://worlds.example/v1/registry   # where to look for worlds that nobody named, if it may `wander`. Left out: the one everybody shares. none: nowhere
 # owner: Your name               # who answers for them. The world is told
 # character: { name: Pebble }    # left out: the model says who it is
 # avatars:                       # what it can look like, in worlds that draw their visitors. It picks one by name
@@ -30,9 +31,9 @@ limits:
   visits: 5                      # in 24 hours
   answerCharacters: 5000         # read at one time
   visitCharacters: 100000        # read in a visit
-  # Whether it may go on through what leads to other worlds, which nobody has named. All of it is out of the one visit's allowance:
+  # Whether it may go to worlds that you haven't named: through what leads to them from another, which is all out of the one visit's allowance, or by finding them in a registry:
   #   no      it stays where you sent it
-  #   look    it sees where a way leads, and can tell you
+  #   look    it looks for worlds, sees where a way leads, and can tell you
   #   open    it also goes into worlds that are open to anyone
   #   knock   it also knocks where it is locked, and answers what a character may answer
   wander: no

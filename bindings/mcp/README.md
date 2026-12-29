@@ -1,15 +1,16 @@
 # MCP
 
 How an AI app that speaks [MCP](https://modelcontextprotocol.io) visits a world. The app runs a small program on
-the visitor's side. The program visits over [HTTP](../http/README.md), and gives the app's model nine tools.
+the visitor's side. The program visits over [HTTP](../http/README.md), and gives the app's model ten tools.
 
 **A world does nothing to support this.** Any world that passes at Basic will do.
 
 | Tool | What it does | The call it makes |
 |---|---|---|
 | `worlds` | Where it can go, by name | `GET /worlds/{world}`, and the owner's [home](../../modules/home.md) |
+| `find` | Worlds that nobody named, in [a registry](../../modules/registry.md) that its owner chose, if they allow that. It gives each one a name of its own, such as `found 1` | `GET /registry/listings`, at the registry |
 | `arrive` | Goes in, as somebody with a name and a look, and something to `wear` if the world [draws its visitors](../../modules/avatar.md). From a world it is in, also through something that [leads to another](../../modules/places.md), if its owner allows that | `POST /worlds/{world}/visits` |
-| `peek` | What is behind something that leads to another world, without going in | `GET /worlds/{world}`, at the other world |
+| `peek` | What is behind something that leads to another world, or what one from `find` says of itself, without going in | `GET /worlds/{world}`, at the other world |
 | `look` | The scene, what has happened, what is there, and some quick ideas. It can wait up to 20 seconds for something to happen | `GET …/scene` and `GET …/events` |
 | `act` | A quick idea: one item from the menu, by its number | `POST …/actions` |
 | `interact` | A verb listed with a thing or somebody, or for the visitor alone, whether or not it is on the menu | `POST …/actions` |

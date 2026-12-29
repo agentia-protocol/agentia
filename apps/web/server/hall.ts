@@ -16,6 +16,8 @@ export interface HallOptions {
   report?: CorridorOptions['report'];
   store?: HostOptions['store'];
   allowLocal: boolean;
+  /** The site's registry, for whoever asks this host what it has. */
+  registryUrl?: string;
   now: () => number;
   log: (line: string) => void;
 }
@@ -42,7 +44,7 @@ export function openHall(o: HallOptions) {
     secrets: [createHmac('sha256', o.secret).update('corridor visits').digest('base64url')],
     ...(o.store ? { store: o.store } : {}),
   });
-  const answer = within(host, o.origin);
+  const answer = within(host, o.origin, o.registryUrl ? { registryUrl: o.registryUrl } : {});
   const lookOf = (d: Door | undefined): Look | undefined => {
     if (!d) return undefined;
     const { colors, shape, description } = d.look ?? {};

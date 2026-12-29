@@ -1,8 +1,8 @@
-/** What people reported in the Corridor, for whoever looks after it. */
+/** What people reported in the Corridor and the registry, for whoever looks after them. */
 import { useState } from 'react';
 import type { Act } from './app.tsx';
 import { ask } from './ask.ts';
-import { ago, Button, plural } from './parts.tsx';
+import { ago, Button, Line, plural } from './parts.tsx';
 import type { Look } from './hall/seen.ts';
 import { DoorPicture } from './picture.tsx';
 import type { Keeping, Reported, Site } from './snapshot.ts';
@@ -17,10 +17,14 @@ const CHOICES: Record<Reported['kind'], { what: string; text: string }[]> = {
     { what: 'out', text: 'Show them out' },
     { what: 'fine', text: 'Done' },
   ],
+  listing: [
+    { what: 'fine', text: 'It’s fine' },
+    { what: 'down', text: 'Take it out' },
+  ],
 };
 
 export function Reports({ keeping, act, busy }: { keeping: Keeping; act: Act; busy: boolean }) {
-  const { reports, waiting, set } = keeping;
+  const { reports, waiting, set, unlisted } = keeping;
   const [seen, setSeen] = useState<Look>();
   const see = (url: string) =>
     void act(async () => {
@@ -31,7 +35,7 @@ export function Reports({ keeping, act, busy }: { keeping: Keeping; act: Act; bu
   return (
     <section aria-labelledby="reports">
       <header>
-        <h2 id="reports">Reports from the Corridor</h2>
+        <h2 id="reports">Reports</h2>
       </header>
       {!reports.length && <p className="empty">Nothing to look at.</p>}
       <ul className="reports">
@@ -41,15 +45,21 @@ export function Reports({ keeping, act, busy }: { keeping: Keeping; act: Act; bu
             <p className="state">
               {r.kind === 'door'
                 ? `A door to ${r.about}`
-                : r.here
-                  ? 'A visitor, still in the hall'
-                  : 'A visitor, who has left'}
+                : r.kind === 'listing'
+                  ? `In the registry: ${r.kept.url}`
+                  : r.here
+                    ? 'A visitor, still in the hall'
+                    : 'A visitor, who has left'}
               . Reported {r.times === 1 ? 'once' : plural(r.times, 'time')}, {ago(r.at)}.
             </p>
             {r.kept.words.map((w, i) => (
               <p key={i}>Somebody wrote: “{w}”</p>
             ))}
-            {r.kept.look && <p>How they describe themselves: “{r.kept.look}”</p>}
+            {r.kept.look && (
+              <p>
+                {r.kind === 'listing' ? 'It says of itself' : 'How they describe themselves'}: “{r.kept.look}”
+              </p>
+            )}
             {!!r.kept.lines?.length && <p>The last they said: {r.kept.lines.map((l) => `“${l}”`).join(' ')}</p>}
             {seen?.url === r.about && (
               <>
@@ -97,11 +107,34 @@ export function Reports({ keeping, act, busy }: { keeping: Keeping; act: Act; bu
             </div>
           </li>
         ))}
+        {unlisted.map((url) => (
+          <li key={`registry ${url}`}>
+            <h3>{url}</h3>
+            <p className="state">Taken out of the registry.</p>
+            <div className="row">
+              <Button
+                disabled={busy}
+                aria-label={`Let it back in: ${url}`}
+                onClick={() => void act(() => ask('registry/allow', { url }))}
+              >
+                Let it back in
+              </Button>
+            </div>
+          </li>
+        ))}
       </ul>
+      <Line
+        label="Take a world out of the registry"
+        button="Take it out"
+        busy={busy}
+        placeholder="https://"
+        onDone={(url) => void act(() => ask('registry/remove', { url }))}
+      />
       {waiting > reports.length && <p className="hint">{waiting - reports.length} more are waiting.</p>}
       <p className="hint">
         A reported door is plain, and a reported visitor is a plain figure, until you have looked. Visitors have no
-        account, so somebody shown out can come in again. Reports are gone after 30 days.
+        account, so somebody shown out can come in again. A reported world stays in the registry until you take it out.
+        Reports are gone after 30 days.
       </p>
     </section>
   );

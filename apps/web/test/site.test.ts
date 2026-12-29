@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { Host } from 'visit/host';
 import { serve } from 'visit/http';
 import { Runner } from 'visit/runner';
+import { SqliteStore } from 'visit/store';
 import { lampRoom } from 'visit-examples/smallest/world';
 import { openApp, type AppOptions } from '../server/app.ts';
 import type { Limits, Site } from '../src/snapshot.ts';
@@ -835,6 +836,66 @@ test('what is reported is plain at once, and only a keeper sees it and decides',
   await expect(b.look()).rejects.toThrow();
 }, 20_000);
 
+test('the registry: any world that asks is in, a report changes nothing, and a keeper can take one out', async () => {
+  const folder_ = folder();
+  const kept = new SqliteStore(`${folder_}.registry`);
+  const { origin, app, said } = open({ keepers: 'everybody', registryStore: kept });
+  stops.push(() => kept.close());
+  const base = `${origin}/v1/registry`;
+  const about = await fetch(`${origin}/.well-known/visit`).then((r) => r.json());
+  expect(about.versions[0].registryUrl).toBe(base);
+  expect(await fetch(base).then((r) => r.json())).toMatchObject({ url: base, name: 'Doorhop', takesReports: true });
+  // the hall is still there beside it
+  expect((await fetch(`${origin}/v1/worlds/corridor`)).status).toBe(200);
+
+  const at = (registries: string[]) => {
+    const s = serve(new Host([{ ...lampRoom, world: { ...lampRoom.world, registries } }], { log: () => {} }));
+    stops.push(() => s.stop());
+    return `${s.url}/v1/worlds/lamp-room`;
+  };
+  const [url, other] = [at([base]), at([])];
+  const post = (path: string, body: object) =>
+    fetch(`${base}${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }).then((r) => r.json());
+  const [mine, theirs] = [await post('/listings', { url }), await post('/listings', { url: other })];
+  await app.registry.idle();
+  const find = async () => ((await fetch(`${base}/listings`).then((r) => r.json())) as { items: any[] }).items;
+  expect((await find()).map((l) => l.url)).toEqual([url]);
+  expect(await fetch(`${base}/listings/${theirs.id}`).then((r) => r.json())).toMatchObject({ reason: 'not_asked' });
+
+  const pebble = new Runner(
+    { registry: base, limits: { wander: 'open' } },
+    { reach: { allowLocal: true }, sleep: async () => {} },
+  );
+  stops.push(() => pebble.close());
+  expect((await pebble.use('find')).text).toContain('found 1: "The Lamp Room"');
+  expect((await pebble.use('arrive', { name: 'Pebble', world: 'found 1' })).text).toContain('You are in.');
+
+  await post(`/listings/${mine.id}/reports`, { reason: 'misleading', text: 'There is no lamp.' });
+  expect(await find()).toHaveLength(1);
+  const josh = await join_(origin, 'Josh');
+  expect((await josh.me()).keeping!.reports).toMatchObject([
+    { about: mine.id, kind: 'listing', times: 1, kept: { url, words: ['misleading: There is no lamp.'] } },
+  ]);
+  await expect(josh.ask('corridor/decide', { about: mine.id, what: 'plain' })).rejects.toThrow('missing');
+  const { me } = await josh.ask('corridor/decide', { about: mine.id, what: 'down' });
+  expect(me!.keeping).toMatchObject({ reports: [], unlisted: [url] });
+  expect(await find()).toEqual([]);
+  expect((await josh.ask('registry/allow', { url })).me!.keeping!.unlisted).toEqual([]);
+  await app.registry.idle();
+  expect(await find()).toHaveLength(1);
+  await expect(josh.ask('registry/remove', { url: 'nonsense' })).rejects.toThrow('full address');
+  expect((await josh.ask('registry/remove', { url })).me!.keeping!.unlisted).toEqual([url]);
+  expect(said).toEqual([]);
+
+  const none = open();
+  expect(await fetch(`${none.origin}/v1/registry`).then((r) => r.json())).toMatchObject({ takesReports: false });
+  const moss = await join_(none.origin, 'Moss');
+  for (const path of ['registry/remove', 'registry/allow']) expect((await moss.raw(path, { url })).status).toBe(403);
+}, 60_000);
 test('the page may load only what is its own, and nothing outside its folder is served', async () => {
   const { origin } = open({ pages: join(import.meta.dir, '../src') });
   const r = await fetch(`${origin}/app.tsx`);

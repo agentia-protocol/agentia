@@ -1,11 +1,11 @@
 /**
  * A visitor's side of a visit, for a mind that can't be trusted to keep secrets or refuse a request: an AI model.
- * The mind gets nine tools (tools.ts) and text. Everything else stays here:
+ * The mind gets ten tools (tools.ts) and text. Everything else stays here:
  *
  * - The address, the invitation and the visit's token. It never sees them, and can't change where calls go.
  * - What the owner allows. It is checked against the world's typed fields, never against anything it says.
  * - What the world wrote. It comes back in quotes that it can't get out of, cut to size.
- * - Where a way to another world leads, and whether to go there at all (`wander`).
+ * - Where a way to another world leads, or a world that it found in a registry, and whether to go there at all (`wander`).
  * - The record of the visit, so that nothing the mind was told to write comes home as if it were its own.
  *
  * A model that sees and hears as it happens gets three tools instead, and the same limits (`live`). What it says is sent
@@ -21,6 +21,7 @@ import { readFileSync } from 'node:fs';
 import { LiveVisit } from './live-client.ts';
 import { Gate, lines as spoken, type LiveMind, type LiveOutcome } from './live-mind.ts';
 import { openFetch, Unreachable, type Where } from './reach.ts';
+import { NoSearch, registryAddress, search, type Search } from './registry-client.ts';
 import { compile, faults, vocabulary } from './schemas.ts';
 import { Seal } from './seal.ts';
 import { liveTools, tools } from './tools.ts';
@@ -38,7 +39,7 @@ export const PERMISSIONS = {
   mature: 'go where the content is for adults',
 } as const;
 export type Permission = keyof typeof PERMISSIONS;
-/** How far it may go on from a world its owner named, through what leads to others. Each has what is before it. */
+/** How far it may go beyond the worlds its owner named, through what leads to others and to those in a registry. Each has what is before it. */
 export const WANDER = {
   no: 'go on from one world to another',
   look: 'see where a way to another world leads, and tell you about it',
@@ -75,6 +76,8 @@ export interface Visitor {
   alone?: boolean;
   /** The owner's own home, which knows what friends have shared and gives out passes to it, and the key to that home. */
   home?: { address: string; key: string };
+  /** Where it may look for worlds that nobody named (modules/registry.md), as far as `wander` lets it. The registry sees what it looks for. */
+  registry?: string;
   /** Who answers for this visitor. The world is told. */
   owner?: string;
   /** Who the visitor is there. Left out: the mind says. */
@@ -108,7 +111,7 @@ export function readLink(link: string): { address: string; world: string; invita
 export function checkVisitor(v: unknown): Visitor {
   const known = (o: object, keys: string[], what: string) => { for (const k of Object.keys(o)) if (!keys.includes(k)) throw new Error(`${what} has no ${k}. It has: ${keys.join(', ')}`); };
   if (!v || typeof v !== 'object') throw new Error('A visitor is an object');
-  let o = v as Visitor; known(o, ['address', 'world', 'invitation', 'door', 'alone', 'home', 'owner', 'character', 'avatars', 'limits'], 'A visitor');
+  let o = v as Visitor; known(o, ['address', 'world', 'invitation', 'door', 'alone', 'home', 'registry', 'owner', 'character', 'avatars', 'limits'], 'A visitor');
   for (const k of ['invitation', 'address'] as const) {
     if (typeof o[k] !== 'string' || !/^\s*https?:/.test(o[k])) continue; const l = readLink(o[k]); if (!l && (k === 'invitation' || o[k].includes('#'))) throw new Error('That is not the whole of an invitation. Copy the link again, to the very end');
     if (!l) continue; if (k === 'invitation' && !l.invitation) throw new Error('That link has no key in it. Copy it again, to the very end');
@@ -118,12 +121,14 @@ export function checkVisitor(v: unknown): Visitor {
     if (l.invitation && k === 'address' && o.invitation !== undefined && o.invitation !== l.invitation) throw new Error('There is an invitation in the address, and another beside it');
     o = { ...o, ...l };
   }
-  if (o.address === undefined ? !o.home : typeof o.address !== 'string' || !URL.canParse(o.address)) throw new Error('A visitor needs the address of a world, or a home that knows of some');
+  const roams = o.registry !== undefined && !!o.limits?.wander && o.limits.wander !== 'no';
+  if (o.address === undefined ? !o.home && !roams : typeof o.address !== 'string' || !URL.canParse(o.address)) throw new Error('A visitor needs the address of a world, or a home that knows of some, or a registry and leave to `wander`');
   if (o.address === undefined) for (const k of ['world', 'invitation', 'door'] as const) if (o[k] !== undefined) throw new Error(`${k} goes with an address`);
   if (o.alone !== undefined && typeof o.alone !== 'boolean') throw new Error('alone is true or false');
   if (o.door !== undefined) { if (!o.door || typeof o.door !== 'object') throw new Error('door is a way and answers'); known(o.door, ['way', 'answers'], 'door'); if (o.door.way !== undefined && typeof o.door.way !== 'string') throw new Error('door: way is text'); if (o.door.answers !== undefined && (!o.door.answers || typeof o.door.answers !== 'object' || Object.values(o.door.answers).some((a) => typeof a !== 'string'))) throw new Error('door: answers are text, by the name of each field'); }
   for (const k of ['world', 'invitation', 'owner'] as const) if (o[k] !== undefined && (typeof o[k] !== 'string' || !o[k])) throw new Error(`${k} is text`);
   if (o.home !== undefined) { if (!o.home || typeof o.home !== 'object') throw new Error('home is an address and a key'); known(o.home, ['address', 'key'], 'home'); if (typeof o.home.key !== 'string' || !o.home.key) throw new Error('home: key is text'); homeAddress(String(o.home.address)); }
+  if (o.registry !== undefined) registryAddress(String(o.registry));
   if (o.character) { const wrong = faults('core#Character', o.character); if (wrong.length) throw new Error(`character: ${wrong[0]!.pointer} ${wrong[0]!.detail}`); }
   if (o.avatars !== undefined) {
     if (!o.avatars || typeof o.avatars !== 'object') throw new Error('avatars are files, by name');
@@ -163,6 +168,8 @@ export function itemNeeds(i: Pick<MenuItem, 'hints' | 'stakes'>): Effect[] {
 // --- the visit ----------------------------------------------------------------------------------
 /** Which world, by its name in the list, and what to say at its door. */
 export interface Going { world?: string; /** Out of a world it is in: the visit there, and what leads on. */ visit?: string; door?: string; answer?: string; saying?: string; /** Its owner's name for a file, or the world's for something in its wardrobe. */ wear?: string }
+/** What to look for in the registry. */
+interface Finding { words?: string; kind?: string; goodFor?: string; language?: string; more?: boolean }
 const LINE = { maxBytes: 1_048_576, timeoutMs: 25_000 };
 export interface Answer { text: string; isError?: boolean }
 /** A world to go to. `line` is its host. */
@@ -174,6 +181,7 @@ interface Knock { id: string; status: 'waiting' | 'open' | 'refused'; ask?: Ask;
 interface AtDoor { key?: string; /** Turned away, and until when (KNOCK-6). */ shut?: { until: number; text: string }; knock?: { id: string; token: string; as: string } }
 /** A visit, and all that it went on to from there. They have one allowance (PLACES-5). */
 interface Trip { since: number; used: { actions: number; lines: number; tries: number; characters: number; doors: number }; recent: number[]; stays: Set<Stay> }
+interface Found { handle: string; url: string }
 interface Line { menuId: string; item: number; text: string }
 interface Stay {
   handle: string; line: Promise<Connection>; path: { world: string; visit: string }; token: string; trip: Trip; /** The world's name, how long it waits for a sign of life, and when it last had one. */ name: string; idleMs: number; seenAt: number; cursor: string; speaks: boolean; tries: boolean;
@@ -216,6 +224,11 @@ export class Runner {
   readonly #doors = new Map<string, AtDoor>();
   readonly #seal?: Seal;
   readonly #away: ReturnType<typeof openFetch>;
+  /** What it found in the registry, by the name the mind was given. Never one that a stranger chose, and never used for another. */
+  readonly #found = new Map<string, Found>();
+  /** When it asked about worlds outside a visit. */
+  readonly #lookups: number[] = [];
+  #more?: Search;
 
   constructor(visitor: Visitor, o: RunnerOptions = {}) {
     this.#v = structuredClone(checkVisitor(visitor)); this.limits = { ...LIMITS, ...this.#v.limits };
@@ -233,7 +246,7 @@ export class Runner {
     if (!check) return no(`There is no tool called that. There are: ${tools.map((t) => t.name).join(', ')}.`);
     if (!check(args)) { const e = check.errors![0]!; return no(`That can't be used like that: ${[e.instancePath.slice(1), e.message].filter(Boolean).join(' ')}.`); }
     // (anything the world makes go wrong is told in our words, with none of its own)
-    return this.#guarded(name, () => (name === 'worlds' ? this.#list() : name === 'arrive' && (args as Going).visit === undefined && (args as Going).door === undefined ? this.#arrive(args as VisitRequest['character'] & Going) : this.#during(name, args as { visit: string })));
+    return this.#guarded(name, () => (name === 'worlds' ? this.#list() : name === 'find' ? this.#find(args as Finding) : name === 'peek' && (args as Going).world !== undefined ? this.#peekAt(args as Going) : name === 'arrive' && (args as Going).visit === undefined && (args as Going).door === undefined ? this.#arrive(args as VisitRequest['character'] & Going) : this.#during(name, args as { visit: string })));
   }
   async #guarded(tool: string, what: () => Promise<Answer>): Promise<Answer> {
     try { return await what(); } catch (e) { this.#note({ by: 'runner', what: 'failed', tool, why: this.#why(e) }); return no('The world gave an answer that makes no sense, or none at all. You can try again.'); }
@@ -272,15 +285,17 @@ export class Runner {
     const shared = await this.#shared(); const set = this.#set(); let mine: string[] = [];
     if (set) { const c = await set.line(); const id = await this.#first(set, c); if (typeof id === 'string') { const r = await this.#send(c, { operation: 'getWorld', world: id }); if (r.status === 200) mine = [`- ${this.#quote(this.#as<World>('core#World', r.body).name, 80)}. This is where you go if you don't say.`]; } }
     const lines = [...mine, ...shared.map((p) => `- ${this.#quote(p.name, 90)}, of ${this.#quote(p.owner, 80)}.${p.locked ? ' You have to get past its door first.' : ''}`)];
-    return { text: lines.length ? [FRAME, 'You can go to:', ...lines, 'Arrive with the name of one as `world`.', ...(Object.keys(own).length ? [`In worlds that draw you, you can \`wear\` something your owner gave you: ${Object.entries(own).map(([n, a]) => `${n} (${this.#quote(a.description, 200)})`).join(', ')}.`] : [])].join('\n') : 'Nobody has shared a world with you yet.' };
+    return { text: lines.length ? [FRAME, 'You can go to:', ...lines, 'Arrive with the name of one as `world`.', ...(this.#v.registry && this.#may('look') ? ['You can look for others with `find`.'] : []), ...(Object.keys(own).length ? [`In worlds that draw you, you can \`wear\` something your owner gave you: ${Object.entries(own).map(([n, a]) => `${n} (${this.#quote(a.description, 200)})`).join(', ')}.`] : [])].join('\n') : this.#nowhere() };
   }
+  #nowhere() { return this.#v.registry && this.#may('look') ? 'Nobody has named a world for you. Look for one with `find`.' : 'Nobody has shared a world with you yet.'; }
   /** Where to go, by the name it has in the list. */
   async #where(name?: string): Promise<Place | Answer> {
     const set = this.#set(); if (name === undefined && set) return set;
+    const found = this.#found.get(this.#clean(name, 90).toLowerCase()); if (found) return this.#behind(found.url);
     const shared = await this.#shared().catch((e) => { this.#note({ by: 'runner', what: 'home_failed', why: this.#why(e) }); return undefined; });
     if (!shared) return no("Your home doesn't answer, so nobody knows where you may go. Try again in a moment.");
-    if (name === undefined) return shared.length === 1 ? shared[0]! : no(shared.length ? 'There is more than one world you can go to. Look with `worlds`, and say which.' : 'Nobody has shared a world with you yet.');
-    const want = this.#clean(name, 90).toLowerCase(); const found = shared.find((p) => p.name!.toLowerCase() === want); if (found) return found;
+    if (name === undefined) return shared.length === 1 ? shared[0]! : no(shared.length ? 'There is more than one world you can go to. Look with `worlds`, and say which.' : this.#nowhere());
+    const want = this.#clean(name, 90).toLowerCase(); const known = shared.find((p) => p.name!.toLowerCase() === want); if (known) return known;
     if (set) { const c = await set.line(); const id = await this.#first(set, c); if (typeof id === 'string') { const r = await this.#send(c, { operation: 'getWorld', world: id }); if (r.status === 200 && this.#clean((r.body as World).name, 90).toLowerCase() === want) return set; } }
     return no('There is no world with that name for you to go to. Look with `worlds`.');
   }
@@ -383,7 +398,9 @@ export class Runner {
 
   // --- arriving
   async #arrive({ world: called, visit: _, door: __, ...how }: VisitRequest['character'] & Going, live?: (s: Stay, scene: Scene) => void): Promise<Answer> {
-    const place = this.#many() ?? await this.#where(called); return 'text' in place ? place : this.#enter(place, how, live);
+    const place = this.#many() ?? await this.#where(called); if ('text' in place) return place;
+    if (place.found) this.#note({ by: 'visitor', what: 'went_to', url: this.#clean(place.url, 2000) });
+    return this.#orNowhere(() => this.#enter(place, how, live));
   }
   /** The day's visits are used up. What it goes on to from a visit is part of that one. */
   #many(): Answer | undefined {
@@ -471,10 +488,46 @@ export class Runner {
     const it = s.here.get(this.#clean(door, 100).toLowerCase()); if (!it) return no('There is nothing here with that name. Use a name you were shown.');
     const url = 'leadsTo' in it.is ? it.is.leadsTo?.url : undefined; if (!url) return no("That doesn't lead to another world.");
     s.trip.used.actions++; s.trip.recent.push(this.#o.now()); this.#note({ by: 'visitor', what: tool === 'peek' ? 'peeked' : 'went_on', visit: s.handle, through: it.name, url: this.#clean(url, 2000) });
-    try { const place = await this.#behind(url); return await (tool === 'peek' ? this.#peek(s, place) : this.#enter(place, how, undefined, s)); } catch (e) {
+    return this.#orNowhere(async () => { const place = await this.#behind(url); if (tool !== 'peek') return this.#enter(place, how, undefined, s); const a = await this.#peek(place, 'this `visit` and `door`'); if (!a.isError) s.trip.used.characters += a.text.length; return a; });
+  }
+  async #orNowhere(what: () => Promise<Answer>): Promise<Answer> {
+    try { return await what(); } catch (e) {
       // (not why: a world could learn from it what there is in the owner's own network)
       if (!(e instanceof Unreachable)) throw e; this.#note({ by: 'runner', what: 'stayed_out', why: e.why }); return no('That leads nowhere you can go.');
     }
+  }
+  /** It can be done without a visit, so it has an allowance of its own: as much in 24 hours as may be done in a visit. */
+  #mayAsk(): Answer | undefined {
+    const now = this.#o.now(); while (this.#lookups.length && this.#lookups[0]! <= now - 86_400_000) this.#lookups.shift();
+    if (this.#lookups.length >= this.limits.actions) return no(`Your owner allows you to look for worlds ${plural(this.limits.actions, 'time')} a day, and you have.`);
+    if (this.#lookups.filter((t) => t > now - 60_000).length >= this.limits.actionsPerMinute) return no(`Your owner allows you to look for worlds ${plural(this.limits.actionsPerMinute, 'time')} a minute. Wait a little.`);
+    this.#lookups.push(now); return undefined;
+  }
+  /** REGISTRY-9: what is listed is a claim, and nothing here goes by it. Where the world is, is all that is kept. */
+  async #find({ words, more, ...by }: Finding): Promise<Answer> {
+    const { registry } = this.#v; if (!this.#may('look')) return no("Your owner hasn't said that you may look for worlds that nobody has named."); if (!registry) return no('Your owner has named no registry to look in.');
+    const q = words?.trim(); if (more && (q || Object.keys(by).length)) return no('Use `more` by itself.'); if (more && !this.#more) return no('There are no more. Look for something else.');
+    const over = this.#mayAsk(); if (over) return over;
+    const what: Search = more ? this.#more! : { ...by, ...(q ? { q } : {}), mind: 'ai', limit: Math.max(1, Math.min(10, Math.floor((this.limits.answerCharacters - 700) / 600))) };
+    this.#note({ by: 'visitor', what: 'looked_for', ...by, ...(q ? { words: q } : {}), ...(more ? { more } : {}) });
+    let page: Awaited<ReturnType<typeof search>>;
+    try { page = await search(registry, what); } catch (e) { this.#note({ by: 'runner', what: 'registry_failed', why: this.#why(e) }); return no(e instanceof NoSearch && e.status === 400 ? "The registry can't look for that. Ask in another way." : "The registry doesn't answer. Try again in a moment."); }
+    this.#more = page.nextCursor === undefined ? undefined : { ...what, cursor: page.nextCursor };
+    // (it may be wrong about what it was asked for)
+    const lines = page.items.slice(0, what.limit).filter((l) => l.world.allowedMinds.includes('ai') && (l.world.contentRating === 'general' || this.limits.allow.includes('mature'))).map(({ url, world: w }) => {
+      const is = [...[w.kinds ?? []].flat(), ...(w.goodFor ?? []).map((g) => `good for ${g}`), ...(w.languages ?? []).map((l) => `in ${l}`)].join(', ').replaceAll('_', ' ');
+      return `- ${this.#handle(url)}: ${this.#quote(w.name, 80)}, at ${this.#quote(new URL(url).host, 100)}. ${this.#quote(w.description, 200)}${is ? ` It says: ${this.#quote(is, 100)}.` : ''}${!w.open ? ' Closed when last seen.' : w.access === 'invitation' ? ' Locked.' : ''}`;
+    });
+    const end = [...(this.#more ? ['There are more: use `find` with `more`.'] : []), 'To hear what one says of itself now, `peek` with its name as `world`.', this.#may('open') ? 'To go in, `arrive` with its name as `world`.' : `You can't go in. ${this.#held('open')}`];
+    if (!lines.length) return { text: this.#more ? 'None of these is for you. There are more: use `find` with `more`.' : 'The registry has no such world. Ask for less, or for something else.' };
+    for (; ;) { const text = [FRAME, `The registry at ${this.#quote(new URL(registry).host, 100)} lists these. It vouches for none of them.`, ...lines, ...end].join('\n'); if (text.length <= this.limits.answerCharacters || lines.length === 1) return { text }; lines.pop(); }
+  }
+  #handle(url: string): string { for (const f of this.#found.values()) if (f.url === url) return f.handle; const handle = `found ${this.#found.size + 1}`; this.#found.set(handle, { handle, url }); return handle; }
+  async #peekAt({ world, visit, door }: Going): Promise<Answer> {
+    if (visit !== undefined || door !== undefined) return no('Give a `world` by itself, or a `visit` and a `door`.'); if (!this.#may('look')) return no(this.#held('no'));
+    const f = this.#found.get(this.#clean(world, 90).toLowerCase()); if (!f) return no('There is no world with that name from `find`.');
+    const over = this.#mayAsk(); if (over) return over; this.#note({ by: 'visitor', what: 'peeked', url: this.#clean(f.url, 2000) });
+    return this.#orNowhere(async () => this.#peek(await this.#behind(f.url), `\`world\`: "${f.handle}"`));
   }
   /** One that the owner named, or a friend shared, is that one, however it was found. */
   async #behind(url: string): Promise<Place> {
@@ -483,7 +536,7 @@ export class Runner {
     const [, api, world] = url.match(/^(https?:\/\/[^?#]+)\/worlds\/([^/?#]+)$/)!; return { found: true, url, world: world!, line: () => this.#line(`found ${api}`, async () => new HttpConnection(api!, { ...LINE, fetch: this.#away })) };
   }
   /** What is said of a world by itself, and not by whoever leads there. */
-  async #peek(s: Stay, place: Place): Promise<Answer> {
+  async #peek(place: Place, how: string): Promise<Answer> {
     const c = await place.line(); const id = await this.#first(place, c); if (typeof id !== 'string') return id;
     const w = await this.#send(c, { operation: 'getWorld', world: id }); if (w.status !== 200) return no(this.#refusal(w)); const world = this.#as<World>('core#World', w.body);
     if (world.url !== `${c.url}/worlds/${id}` || (place.url !== undefined && world.url !== place.url)) return no("That leads nowhere you can go. The world there gives another world's address as its own.");
@@ -492,8 +545,8 @@ export class Runner {
     const text = [
       FRAME, `It leads to ${this.#quote(world.name, 80)}${world.owner ? `, of ${this.#quote(world.owner, 80)}` : ''}. ${this.#quote(world.description, 400)}`, ...(kinds.length ? [`What kind of place: ${this.#quote(kinds.join(', ').replaceAll('_', ' '), 200)}`] : []),
       `Its address, for your owner: ${this.#quote(world.url, 2000)}`, !world.open ? 'It is closed now.' : !locked ? 'It is open to anyone.' : `It is locked.${ways.length ? ` Ways in: ${ways.slice(0, 5).map((x) => this.#quote(x.locks.map((l) => l.text).join(', then ') || 'Come in', 300)).join(', or ')}` : ' Only whoever was invited gets in.'}`,
-      may ? `You can't go in. ${may}` : !world.open ? '' : `To go in, \`arrive\` with this \`visit\` and \`door\`.`,
-    ].filter(Boolean).join('\n'); s.trip.used.characters += text.length; return { text };
+      may ? `You can't go in. ${may}` : !world.open ? '' : `To go in, \`arrive\` with ${how}.`,
+    ].filter(Boolean).join('\n'); return { text };
   }
   /** Where to show a seal: at a world that takes them, by the address it was found at, which is the one it says (SEAL-7). */
   #sealed(world: World, at?: string): string | undefined { return this.#seal && at && world.modules.seal ? world.url : undefined; }

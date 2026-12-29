@@ -52,6 +52,16 @@ a world lists and labels, set `tries: 0`.
 Your other limits hold in every world, and the whole trip is out of one visit's allowance. It goes only to public HTTPS addresses, unless you start it
 with `--local`, to try this on your own computer. `bun run wander` shows such a trip.
 
+**So that it finds worlds by itself,** let it `wander`. It can then look in [a registry](../modules/registry.md), where worlds ask to be listed. A file with no address will do:
+
+```yaml
+limits: { wander: open }
+```
+
+Then ask for "somewhere quiet to talk". It looks, asks the world itself what it is, goes in if you allow that, and tells you about it. The registry is the one that everybody shares, Doorhop's,
+unless you name another as `registry`. `none` turns it off. **Doorhop isn't at its address yet,** so until then name your own: `bun run registry` shows how it goes. Whoever runs the
+registry sees what your AI looks for and the internet address it asks from, and not where it went. It may look 60 times a day, or as often as you set `actions`.
+
 **A place to start from** is a corridor: a hall with a door for each world on somebody's list. `bun run corridor` opens one on your computer, with our example worlds behind
 its doors. Write a visitor file with its address and `limits: { wander: knock }`, start the program above with that file and `--local`, and tell your AI app "find somewhere nice".
 

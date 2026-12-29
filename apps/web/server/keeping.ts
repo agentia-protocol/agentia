@@ -1,10 +1,12 @@
 /**
- * Looking after the Corridor: doors that people put up for their own worlds, with nobody to ask, and what others report. There is only any of it
- * if somebody looks at the reports.
+ * Looking after the Corridor and the registry: doors that people put up for their own worlds, with nobody to ask, and what others report. There is
+ * only any of it if somebody looks at the reports.
  */
 import type { Database } from 'bun:sqlite';
 import type { Hanging } from 'visit-examples/corridor/doors';
 import type { Report } from 'visit-examples/corridor/corridor';
+import type { Registry, ReportOf } from 'visit/registry';
+import { faults } from 'visit/schemas';
 import type { Hung, Keeping as Shown, Reported } from '../src/snapshot.ts';
 import type { Exams } from './exams.ts';
 import type { openHall } from './hall.ts';
@@ -36,7 +38,7 @@ interface VerdictRow {
 }
 interface ReportRow {
   about: string;
-  kind: Report['kind'];
+  kind: Reported['kind'];
   name: string;
   times: number;
   kept: string;
@@ -55,9 +57,10 @@ export interface KeepingOptions {
 
 export class Keeping {
   readonly #o: KeepingOptions;
-  /** Both need this to be made first. */
+  /** All three need this to be made first. */
   hall!: ReturnType<typeof openHall>;
   exams!: Exams;
+  registry!: Registry;
   /** Somebody looks at reports. */
   readonly on: boolean;
   constructor(o: KeepingOptions) {
@@ -95,9 +98,10 @@ export class Keeping {
     ].filter((h) => !down.has(h.url));
   }
   /** Once the hall is there: since when each is up, and which are to be plain. */
-  begin(hall: Keeping['hall'], exams: Exams): void {
+  begin(hall: Keeping['hall'], exams: Exams, registry: Registry): void {
     this.hall = hall;
     this.exams = exams;
+    this.registry = registry;
     const listed = new Set(this.#o.listed.map((h) => h.url));
     const own = this.#all<HangingRow>("SELECT * FROM hanging WHERE state = 'up'").filter((h) => !listed.has(h.url));
     hall.doors.restore(own.map((h) => [h.url, h.at]));
@@ -188,27 +192,47 @@ export class Keeping {
   // --- reports
   /** A door is plain from now on, until somebody has looked at it. One that was found to be fine stays as it is while it looks the same. */
   report(r: Report): void {
-    const about = r.kind === 'door' ? r.url : r.id;
-    const old = this.#all<ReportRow>('SELECT * FROM report WHERE about = ?', about)[0];
-    const said = old ? (JSON.parse(old.kept) as Reported['kept']) : { words: [] };
-    if (r.words && said.words.length < WORDS) said.words.push(r.words);
-    if (r.kind === 'visitor') Object.assign(said, { lines: r.lines, ...(r.look ? { look: r.look } : {}) });
-    this.#run(
-      'INSERT INTO report (about, kind, name, times, kept, at) VALUES (?, ?, ?, 1, ?, ?) ON CONFLICT (about) DO UPDATE SET name = excluded.name, times = times + 1, kept = excluded.kept, at = excluded.at',
-      about,
+    this.#write(
       r.kind,
+      r.kind === 'door' ? r.url : r.id,
       r.name,
-      JSON.stringify(said),
-      this.#o.now(),
-    );
-    this.#run(
-      "DELETE FROM report WHERE about IN (SELECT about FROM report ORDER BY kind = 'door' DESC, at DESC LIMIT -1 OFFSET ?)",
-      WAITING,
+      r.words,
+      r.kind === 'visitor' ? { lines: r.lines, ...(r.look ? { look: r.look } : {}) } : {},
     );
     if (r.kind !== 'door') return;
     const look = this.hall.doors.markOf(r.url);
     const v = this.#verdict(r.url);
     if (!v || (v.how === 'fine' && v.look !== look)) this.#judge(r.url, r.name, 'plain');
+  }
+  /** Of a world in the registry. It stays listed until somebody has looked. */
+  reportListing({ listing, reason, text }: ReportOf): void {
+    const { name, description } = listing.world!;
+    const words = [reason.replaceAll('_', ' '), text].filter(Boolean).join(': ');
+    this.#write('listing', listing.id, name, words, { url: listing.url, look: description });
+  }
+  #write(
+    kind: Reported['kind'],
+    about: string,
+    name: string,
+    words: string | undefined,
+    more: Partial<Reported['kept']>,
+  ) {
+    const old = this.#all<ReportRow>('SELECT * FROM report WHERE about = ?', about)[0];
+    const said = old ? (JSON.parse(old.kept) as Reported['kept']) : { words: [] };
+    if (words && said.words.length < WORDS) said.words.push(words);
+    Object.assign(said, more);
+    this.#run(
+      'INSERT INTO report (about, kind, name, times, kept, at) VALUES (?, ?, ?, 1, ?, ?) ON CONFLICT (about) DO UPDATE SET name = excluded.name, times = times + 1, kept = excluded.kept, at = excluded.at',
+      about,
+      kind,
+      name,
+      JSON.stringify(said),
+      this.#o.now(),
+    );
+    this.#run(
+      "DELETE FROM report WHERE about IN (SELECT about FROM report ORDER BY kind != 'visitor' DESC, at DESC LIMIT -1 OFFSET ?)",
+      WAITING,
+    );
   }
   #judge(url: string, name: string, how: VerdictRow['how']) {
     this.#run(
@@ -223,7 +247,7 @@ export class Keeping {
     if (how === 'down') this.hall.doors.drop(url);
   }
   #keeper(owner: string) {
-    if (!this.isKeeper(owner)) throw new Refused('That is for whoever looks after the Corridor.', 403);
+    if (!this.isKeeper(owner)) throw new Refused('That is for whoever looks after this site.', 403);
   }
   /** What a reported door would look like, for whoever has to decide about it. */
   see(owner: string, url: string) {
@@ -238,7 +262,9 @@ export class Keeping {
     if (!r) throw new Refused('Somebody has dealt with that already.', 404);
     if (r.kind === 'door' && (what === 'fine' || what === 'plain' || what === 'down')) this.#judge(about, r.name, what);
     else if (r.kind === 'visitor' && what === 'out') this.hall.showOut(about);
-    else if (r.kind !== 'visitor' || what !== 'fine') throw new Refused('Something is missing.');
+    else if (r.kind === 'listing' && what === 'down')
+      this.registry.remove((JSON.parse(r.kept) as Reported['kept']).url!);
+    else if (r.kind === 'door' || what !== 'fine') throw new Refused('Something is missing.');
     this.#run('DELETE FROM report WHERE about = ?', about);
   }
   /** A door is as it was before anybody said anything. */
@@ -256,6 +282,22 @@ export class Keeping {
     if (own) this.hall.doors.restore([[url, own.at]]);
     void this.hall.lookAgain().catch(() => {});
   }
+  /** Takes a world out of the registry, and keeps it out, whether or not anybody has reported it. */
+  unlist(owner: string, url: string): void {
+    this.#keeper(owner);
+    if (faults('core#WorldUrl', url).length) throw new Refused('That isn’t the full address of a world.');
+    this.registry.remove(url);
+    for (const r of this.#all<ReportRow>("SELECT * FROM report WHERE kind = 'listing'"))
+      if ((JSON.parse(r.kept) as Reported['kept']).url === url)
+        this.#run('DELETE FROM report WHERE about = ?', r.about);
+  }
+  /** It may be listed again, and is looked at now. */
+  relist(owner: string, url: string): void {
+    this.#keeper(owner);
+    if (!this.registry.removed().includes(url)) return;
+    this.registry.allow(url);
+    this.registry.look(url);
+  }
   forKeeper(owner: string): Shown | undefined {
     if (!this.isKeeper(owner)) return undefined;
     return {
@@ -268,6 +310,7 @@ export class Keeping {
       set: this.#all<VerdictRow>(
         "SELECT * FROM verdict WHERE how != 'fine' AND url NOT IN (SELECT about FROM report) ORDER BY at DESC LIMIT 100",
       ).flatMap((v) => (v.how === 'fine' ? [] : [{ url: v.url, name: v.name, how: v.how }])),
+      unlisted: this.registry.removed().slice(-100).reverse(),
     };
   }
   tick(): void {

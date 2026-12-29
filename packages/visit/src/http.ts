@@ -50,7 +50,7 @@ export interface ServeOptions {
 }
 /** Live sockets one address may have open before it says who it is, and a fiftieth of all there may be. */
 const STRANGERS = 20;
-interface Site { host: Hosting; /** Served from inside another program, which takes no sockets. */ noSockets?: boolean; peers?: Peers; root: (req: Request) => string; oauth?: Authorizer; /** By world. */ homes: Map<string, HomeTrust>; guideUrl?: string; resource: string; maxBytes: number; always: Record<string, string>; retiresAt?: string; silence: number; files?: string[] }
+interface Site { host: Hosting; /** Served from inside another program, which takes no sockets. */ noSockets?: boolean; peers?: Peers; root: (req: Request) => string; oauth?: Authorizer; /** By world. */ homes: Map<string, HomeTrust>; guideUrl?: string; resource: string; maxBytes: number; always: Record<string, string>; registryUrl?: string; retiresAt?: string; silence: number; files?: string[] }
 
 export function serve(host: Hosting, o: ServeOptions = {}): Served {
   const maxBytes = host.service?.limits.bodyBytes ?? 65_536; const callSeconds = Math.ceil(host.service?.timeouts.callSeconds ?? 30);
@@ -127,9 +127,9 @@ async function bearer(site: Site, c: Call): Promise<Call> {
   return principal ? { ...c, principal } : c;
 }
 
-/** The HTTP binding alone, for a program that has a server of its own. `publicUrl` is where people reach it. The caller has to call `host.tick()` now and then. */
-export function within(host: Host, publicUrl: string): (req: Request, from: string) => Promise<Response> {
-  const site: Site = { host, homes: new Map(), noSockets: true, resource: `${publicUrl}/v1`, maxBytes: host.service?.limits.bodyBytes ?? 65_536, silence: 25, root: () => publicUrl, always: { ...CORS } };
+/** The HTTP binding alone, for a program that has a server of its own. `publicUrl` is where people reach it, and `registryUrl` is its registry, if it has one. The caller has to call `host.tick()` now and then. */
+export function within(host: Host, publicUrl: string, { registryUrl }: { registryUrl?: string } = {}): (req: Request, from: string) => Promise<Response> {
+  const site: Site = { host, homes: new Map(), noSockets: true, resource: `${publicUrl}/v1`, maxBytes: host.service?.limits.bodyBytes ?? 65_536, silence: 25, root: () => publicUrl, always: { ...CORS }, ...(registryUrl ? { registryUrl } : {}) };
   return async (req, from) => (req.method === 'OPTIONS' ? new Response(null, { status: 204, headers: PREFLIGHT }) : answer(site, req, new URL(req.url), from));
 }
 
@@ -139,7 +139,7 @@ async function answer(site: Site, req: Request, url: URL, from: string): Promise
   if (url.pathname === '/.well-known/visit') {
     if (req.method !== 'GET') return no('method_not_allowed');
     const root = site.root(req);
-    return respond(site, { status: 200, requestId, body: { versions: [{ version: '1', url: `${root}/v1`, ...(site.noSockets ? {} : { webSocketUrl: `${root.replace(/^http/, 'ws')}/v1/connect` }), ...(site.retiresAt ? { retiresAt: site.retiresAt } : {}) }] } }, req, true);
+    return respond(site, { status: 200, requestId, body: { versions: [{ version: '1', url: `${root}/v1`, ...(site.noSockets ? {} : { webSocketUrl: `${root.replace(/^http/, 'ws')}/v1/connect` }), ...(site.retiresAt ? { retiresAt: site.retiresAt } : {}), ...(site.registryUrl ? { registryUrl: site.registryUrl } : {}) }] } }, req, true);
   }
   if (url.pathname === `${METADATA}/v1` && site.oauth) {
     if (req.method !== 'GET') return no('method_not_allowed');

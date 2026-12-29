@@ -73,23 +73,25 @@ export interface Hung {
   plain?: boolean;
 }
 export interface Reported {
-  /** A world's address, or a visit. */
+  /** A world's address, a visit, or a place in the registry. */
   about: string;
-  kind: 'door' | 'visitor';
+  kind: 'door' | 'visitor' | 'listing';
   name: string;
   times: number;
   at: number;
-  /** `words`: from whoever reported it. `lines`: the last things a visitor said. */
-  kept: { words: string[]; lines?: string[]; look?: string };
+  /** `words`: from whoever reported it. `lines`: the last things a visitor said. `look`: what it says of itself. `url`: of a world in the registry. */
+  kept: { words: string[]; lines?: string[]; look?: string; url?: string };
   /** A visitor who is still in the hall. */
   here?: boolean;
 }
-/** For whoever looks after the Corridor. */
+/** For whoever looks after the Corridor and the registry. */
 export interface Keeping {
   reports: Reported[];
   waiting: number;
   /** Doors that are plain or down because of a report. */
   set: { url: string; name: string; how: 'plain' | 'down' }[];
+  /** Worlds that were taken out of the registry, by address. */
+  unlisted: string[];
 }
 /** A friend's world that they can see, with a door. */
 export interface Opening {

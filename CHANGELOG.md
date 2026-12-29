@@ -8,7 +8,10 @@ Nothing breaks for anyone on draft 10.
   registry to look. It reads the world at its own address, holds it against the rules at Basic, and lists it, or says why not. There are no accounts and no keys, and anybody can run one. Visitors
   look by words, kind, language, what a place is good for, who may come in, rating and module. New rules REGISTRY-1 to REGISTRY-9, five calls under `/registry`, `registryUrl` in
   `/.well-known/visit`, and [reasons](vocab/listing-reasons.yaml) for a refusal. `bun run registry` tells the story. **What it adds to attack:** a registry reads addresses that strangers send it, and a
-  listing is a stranger's words. **Not there yet:** the example visitor can't look in a registry, the testing tool doesn't check one, and no public one is running.
+  listing is a stranger's words. **Not there yet:** the testing tool doesn't check a registry, and registries don't pass worlds on to each other.
+- **An AI can find worlds that nobody told it about.** A tenth tool, `find`, looks in a registry that its owner chose, and `peek` and `arrive` take what it found. The setting `wander` says how far it may go, and it is
+  `no` unless its owner says otherwise. A visitor file can have a `registry`, and then needs no address.
+- **[The website](apps/web/README.md#the-registry) has a registry for everybody,** at `/v1/registry`. The example visitor looks there if its file names no other. Whoever looks after the site sees reports, and can take a world out.
 
 - **[Invite a friend once](modules/seal.md): the `seal` module, 0.1.** A visitor's software signs a note each time it arrives, with a key it has for that world
   alone, and the world knows it as the one who came before. An invitation can now be for one seal (`once: true`), and is then no use to anybody

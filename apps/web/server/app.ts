@@ -10,6 +10,7 @@ import { Exams } from './exams.ts';
 import { openHall, type HallOptions } from './hall.ts';
 import { Homes, Refused } from './homes.ts';
 import { Keeping } from './keeping.ts';
+import { openRegistry, registryUrl, type SiteRegistryOptions } from './registry.ts';
 import { openFetch, openReach, type Reach } from 'visit/reach';
 import { SESSION_DAYS, SignIn, type DiscordApp } from './signin.ts';
 
@@ -35,6 +36,8 @@ export interface AppOptions {
   keepers?: string[] | 'everybody';
   /** Keeps who is in the Corridor, and since when each door is up, through a restart. */
   hallStore?: HallOptions['store'];
+  /** Keeps the registry's list through a restart. */
+  registryStore?: SiteRegistryOptions['store'];
   now?: () => number;
   log?: (line: string) => void;
 }
@@ -170,10 +173,20 @@ export function openApp(o: AppOptions) {
     ...(keeping.on ? { report: (r) => keeping.report(r) } : {}),
     ...(o.hallStore ? { store: o.hallStore } : {}),
     allowLocal: o.allowLocal ?? false,
+    registryUrl: registryUrl(origin),
     now,
     log,
   });
-  keeping.begin(hall, exams);
+  const registry = openRegistry({
+    origin,
+    name: o.siteName ?? 'Doorhop',
+    allowLocal: o.allowLocal ?? false,
+    now,
+    log,
+    ...(keeping.on ? { onReport: (r) => keeping.reportListing(r) } : {}),
+    ...(o.registryStore ? { store: o.registryStore } : {}),
+  });
+  keeping.begin(hall, exams, registry);
 
   // --- cookies
   const prefix = secure ? '__Host-' : '';
@@ -246,6 +259,8 @@ export function openApp(o: AppOptions) {
     'corridor/decide': ({ owner, body }) => keeping.decide(owner, text(body.about), text(body.what)),
     'corridor/see': ({ owner, body }) => keeping.see(owner, text(body.url)),
     'corridor/undo': ({ owner, body }) => keeping.undo(owner, text(body.url)),
+    'registry/remove': ({ owner, body }) => keeping.unlist(owner, text(body.url)),
+    'registry/allow': ({ owner, body }) => keeping.relist(owner, text(body.url)),
     'doors/save': ({ owner, body }) => {
       counter.count('doors', owner);
       return doors.save(owner, text(body.world), body.shown, body.ways);
@@ -521,6 +536,8 @@ export function openApp(o: AppOptions) {
       if (owner && what) return await home(req, owner, what);
       if (pathname.startsWith('/api/')) return await api(req, pathname.slice(5), from);
       if (pathname.startsWith('/door/')) return await doors.doors.page(req, from);
+      const listed = await registry.handle(req, from);
+      if (listed) return listed;
       if (pathname.startsWith('/v1/') || pathname === '/.well-known/visit') return await hall.fetch(req, from);
       if (pathname === '/healthz') return new Response('ok');
       if (req.method !== 'GET' && req.method !== 'HEAD') throw new Refused('There is no such thing.', 405);
@@ -540,6 +557,7 @@ export function openApp(o: AppOptions) {
     homes,
     signIn,
     hall,
+    registry,
     async fetch(req: Request, address = 'unknown'): Promise<Response> {
       const r = await answer(req, address);
       // (a door's page has its own about where people come from: it has to know its own button)
@@ -565,13 +583,16 @@ export function openApp(o: AppOptions) {
           .finally(() => (going = false));
       }, everyMs);
       const shut = hall.start();
+      const reading = setInterval(() => registry.tick(), MINUTE);
       return () => {
         clearInterval(timer);
+        clearInterval(reading);
         shut();
       };
     },
     close: () => {
       exams.stop();
+      registry.stop();
       db.close();
     },
   };

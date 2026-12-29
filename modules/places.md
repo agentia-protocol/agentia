@@ -33,6 +33,8 @@ This lets a stranger's world suggest an address to somebody's software, so the s
 | `open` | Also go into worlds that are open to anyone |
 | `knock` | Also knock where it is locked, and answer what a character may answer |
 
+The same setting holds for worlds that it finds in [a registry](registry.md).
+
 A world that the owner had already named, or that a friend shared, stays as it was, however the visitor got there.
 
 ## Rules

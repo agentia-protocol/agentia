@@ -19,6 +19,7 @@ mkdirSync(dirname(database), { recursive: true });
 // on your own computer, with no list of doors, there are our example worlds to go to
 const examples = local && !env.CORRIDOR_DOORS ? (await import('visit-examples/corridor/server')).examples() : undefined;
 const hall = new SqliteStore(join(dirname(database), 'corridor.sqlite'));
+const registry = new SqliteStore(join(dirname(database), 'registry.sqlite'));
 
 const app = openApp({
   origin,
@@ -28,6 +29,7 @@ const app = openApp({
   allowLocal: local,
   hanging: examples?.doors ?? (env.CORRIDOR_DOORS ? readDoors(env.CORRIDOR_DOORS) : []),
   hallStore: hall,
+  registryStore: registry,
   // on your own computer everybody is you
   keepers:
     local && !env.SITE_KEEPERS
@@ -57,6 +59,7 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const)
     void server.stop(true).then(() => {
       app.close();
       hall.close();
+      registry.close();
       void examples?.stop();
       process.exit(0);
     });

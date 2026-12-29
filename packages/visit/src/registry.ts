@@ -13,6 +13,8 @@ import type { World } from './types.ts';
 const [MINUTE, HOUR, DAY] = [60_000, 3_600_000, 86_400_000];
 const MAX_BYTES = 8192;
 const AT_ONCE = 6;
+/** In all. Above it, the refusal that has been here longest makes room. */
+const MOST = 100_000;
 /** Between two tests of one world. A test costs its owner something. */
 const REST = 10 * MINUTE;
 /** Of refusals, so that whoever asked can read why. */
@@ -123,6 +125,11 @@ export class Registry {
     let r = this.#rows.get(this.#byUrl.get(url) ?? '');
     if (r && (r.reason === 'removed' || this.#now() - (r.lookedAt ?? 0) < MINUTE)) return this.#shown(r);
     if (this.#line.size >= 1000 && !(r && this.#line.has(r.id))) throw new CallError('busy', 'Many worlds are waiting to be looked at.', {}, 600);
+    if (!r && this.#rows.size >= MOST) {
+      const old = [...this.#rows.values()].find((x) => x.status === 'refused' && x.reason !== 'removed' && !this.#line.has(x.id));
+      if (!old) throw new CallError('busy', 'It is full.', {}, 3600);
+      this.#forget(old);
+    }
     if (!r) { r = { id: `lst_${randomBytes(9).toString('base64url')}`, url, status: 'checking', createdAt: this.#at(this.#now()) }; this.#keep(r); }
     this.#queue(r);
     return this.#shown(r);
@@ -233,6 +240,8 @@ export class Registry {
     const r = this.#rows.get(this.#byUrl.get(url) ?? '') ?? { id: `lst_${randomBytes(9).toString('base64url')}`, url, status: 'refused' as const, createdAt: this.#at(this.#now()) };
     this.#refuse(r, new Refusal('removed', detail.slice(0, 400)));
   }
+  /** The addresses that were taken out. */
+  removed(): string[] { return [...this.#rows.values()].filter((r) => r.reason === 'removed').map((r) => r.url); }
   /** Lets it ask again. */
   allow(url: string): void { const r = this.#rows.get(this.#byUrl.get(url) ?? ''); if (r?.reason === 'removed') this.#forget(r); }
 

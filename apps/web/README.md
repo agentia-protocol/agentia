@@ -52,6 +52,18 @@ can be shown out, and can come in again.
 
 **Without a keeper there are no reports, and nobody can put up their own door.** On your own computer everybody is a keeper. Nobody is sent a message about a new report, so somebody has to look now and then.
 
+## The registry
+
+At `/v1/registry` is [a registry](../../modules/registry.md) for every world. It is meant to be the one that everybody shares, so that a world has one place to ask and an AI has one place to look.
+
+**Nobody is asked first, and there is no account.** A world is in it if its own description names `<SITE_URL>/v1/registry`, it is at a public HTTPS address, and it keeps the rules at Basic. It may be for adults, and is then found only by
+whoever asks for that. It may be locked. [How a world gets in](../../modules/registry.md#getting-listed) is two steps.
+
+**Whoever is named in `SITE_KEEPERS`** sees reports about listed worlds on `/home`, and can take one out, reported or not, and let it back in. Only junk and what does harm should go. A report by itself changes nothing.
+Without a keeper there are no reports, and nobody can take anything out.
+
+It has no page of its own. Others can make one: it answers calls from any site.
+
 ## Homes
 
 The site can also set what it takes for anybody else to get in: a code, a name and password, a question, a Discord server, signing
@@ -64,17 +76,17 @@ To work on the page, run `SITE_URL=http://localhost:4201 bun apps/web/server/mai
 
 | Variable | |
 |---|---|
-| `SITE_URL` | Where people reach it, such as `https://home.example`. HTTPS, except on your own computer. **It can't change later:** passkeys and every world's setting depend on it |
+| `SITE_URL` | Where people reach it, such as `https://home.example`. HTTPS, except on your own computer. **It can't change later:** passkeys, every world's setting and the registry's address depend on it |
 | `SITE_SECRET` | 32 characters or more. It locks the signing keys in the database. Lose it, and every home needs a new key |
 | `SITE_DATABASE` | The file everything is in. Back it up, and keep `SITE_SECRET` somewhere else |
 | `CORRIDOR_DOORS` | The list of worlds that get a door. Without it the hall is empty, except on your own computer |
-| `SITE_KEEPERS` | Who looks at reports: the home addresses of one or more accounts here, with commas between. Make the account first, then set this and restart. Turns on reports, and doors that people put up themselves |
+| `SITE_KEEPERS` | Who looks at reports: the home addresses of one or more accounts here, with commas between. Make the account first, then set this and restart. Turns on reports, doors that people put up themselves, and taking worlds out of the registry |
 | `SITE_NAME` | What a passkey is called on somebody's device. `Doorhop`, unless you set it |
 | `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | Turns on signing in with Discord. Its redirects are `<SITE_URL>/api/discord/back` and, for doors that ask for a Discord server, `<SITE_URL>/door/back`. Register both |
 | `CLIENT_ADDRESS_HEADER` | The header your own proxy puts the caller's address in, for the limits. Only if every call comes through that proxy |
 | `PORT`, `HOST` | Where it listens |
 
-It is one process. Beside the database it keeps `corridor.sqlite`, with who is in the hall now. Run one of it, not two.
+It is one process. Beside the database it keeps `corridor.sqlite`, with who is in the hall now, and `registry.sqlite`, with the worlds in the registry. Run one of it, not two.
 
 ## Putting it online
 
@@ -107,6 +119,8 @@ this, only a mark that can't be turned back into it. After 38 days without a vis
 
 **Of reports:** what was reported, what was written about it, and of a visitor their name, their own words for how they look and the last three things they said. Not who reported it. It is gone when somebody has dealt with it, or after 30 days.
 
+**Of the registry:** what each listed world says of itself, and what the check saw. A refusal is gone after a week, and a world that never answers after a month. The address of one that was taken out stays. Of whoever looks: nothing, but how often an address has asked in the last hour, in memory.
+
 ## What could go wrong
 
 | Somebody | What stops them |
@@ -125,6 +139,9 @@ this, only a mark that can't be turned back into it. After 38 days without a vis
 | Makes a door that looks like somebody else's | The hall writes the name and the real address over every door, in front of anything on it. **The name is still only the world's word** |
 | Runs a world that tries something on the page | What it says is shown as words. The hall's page may call other addresses, and it is given nothing from `/home` to tell them. That page may call only this site |
 | Puts up junk doors | Each has to be a world that takes their home's word and breaks no rule. Three for an owner, and a report makes one plain. **Accounts are free, so somebody can come back with more** |
+| Lists junk, or somebody else's world | Only a world that names the registry itself is in it. **A world that was taken out can come back at another address** |
+| Has the registry check worlds until it does nothing else | 30 an hour from one address, six at once, three minutes each at most, and one world at most every ten minutes. **Many addresses together still can** |
+| Writes orders to AIs in a listing | It is given out as the world's own words. The example visitor puts them in quotes, and goes by its owner's limits |
 | Reports doors that are fine | They are plain until a keeper looks, and still open and named. After that, only if they look different. Five reports a visit |
 | Buries a real report under false ones | One line for each door or visitor, however often it is reported. Above 500, the oldest about visitors go first |
 | Is rude, is shown out, and comes back | **Nothing stops them.** There is no account to refuse. Each person can hide them again |
@@ -136,7 +153,7 @@ this, only a mark that can't be turned back into it. After 38 days without a vis
 ## Not here yet
 
 - **It isn't on the internet.** The address is chosen, `doorhop.dev`. It still needs somewhere to run, and a Discord app.
-- **A directory** of worlds anybody can find. The Corridor has only doors, and a hall to ask.
+- **A page for the registry.** Worlds and AIs can use it. A person has to send a call by hand to list a world.
 - **In the Corridor:** pictures on doors, anything that moves on them by itself, light that says somebody is in and moving limbs. Nobody's file is shown in its own colors, because nobody looks at each one first. Chalk is off. What you wear stays in the hall: other worlds are told only your name.
 - **Worlds in 3D behind the doors.** You see the other side in words.
 - **The full check** leaves out live sessions and what needs somebody to speak.

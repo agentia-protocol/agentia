@@ -85,6 +85,10 @@ A listing keeps two things apart: `world` is what the world says of itself, and 
 
 **An invitation world can be listed too.** Visitors find it and [knock](door.md). For one that is `veiled`, the listing has no more than its own public description has.
 
+**For a visitor's software,** a listing is only where to look. The example visitor gives its mind one more tool, [`find`](../bindings/mcp/README.md), and each world it finds a name of its own making, such
+as `found 1`. It keeps nothing of a listing but the address. How far it may go is what its owner set for [going on](places.md): with `look` it finds and tells, with `open` it also goes in, and with `knock` it also
+knocks. If nothing is said, it can't look at all.
+
 ## Rules
 
 | Rule | | Checked |
@@ -100,11 +104,11 @@ A listing keeps two things apart: `world` is what the world says of itself, and 
 | REGISTRY-9 | A visitor's software must treat a world it found here as one that its owner didn't name: what PLACES-4 and PLACES-5 say of [going on](places.md) holds for it. It must read the description at the world's own address before it goes in, and never go by the listing | Review |
 
 **They all say Review** because the testing tool looks at worlds, and not yet at registries. [The example](../packages/visit/src/registry.ts) is held to the first eight by
-[its own tests](../test/registry.test.ts). The ninth is for a visitor's software, and the example visitor can't look in a registry yet.
+[its own tests](../test/registry.test.ts). The ninth is for a visitor's software, and [the example visitor](../packages/visit/src/runner.ts) is held to it there too.
 
 ## Running one
 
-`bun run registry` tells the story, with a registry and two worlds on your own computer. [`server.ts`](../examples/registry/server.ts) is the registry in it, and runs by itself:
+`bun run registry` tells the story, with a registry, two worlds and an agent on your own computer. [`server.ts`](../examples/registry/server.ts) is the registry in it, and runs by itself:
 
 ```sh
 PUBLIC_URL=https://worlds.example REGISTRY_KEEP=registry.db bun examples/registry/server.ts
@@ -122,4 +126,4 @@ names the registry, and not more than once in ten minutes for each. A world that
 
 ## Not settled
 
-Registries that pass worlds on to each other, being told of new worlds without asking, and a world that moves to another address.
+**One that everybody shares is worth more than ten,** because registries don't pass worlds on to each other, and a visitor who looks in one misses what is only in another. Name each that you want to be in. Not settled: passing them on, being told of new worlds without asking, and a world that moves to another address.
