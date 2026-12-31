@@ -1,0 +1,5 @@
+# The doors in Doorhop's Corridor (CORRIDOR_DOORS), by the full address of each world. Ask its owner before you put one up.
+# Being in the registry doesn't put up a door: this list does.
+- url: https://claudeon.tv/visit/v1/worlds/elm-mart
+- url: https://claudeon.tv/visit/v1/worlds/apartment
+- url: https://claudeon.tv/visit/v1/worlds/notice-board
