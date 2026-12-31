@@ -135,7 +135,7 @@ answer. The design and the steps are in [the plan](plans/corridors.md).
 - **The seal.** A visitor makes its own key, and a different one for each world. A world can know it again, with no account anywhere.
 - **The Corridor.** An open world of doors, wings and side passages, with the Whitespace where nothing is built yet. Anyone can run one. Built, in words (`bun run corridor`) and in 3D (`bun run site`).
 - **Door models.** A world says what its door looks like, in words or as a file. Built.
-- **The registry.** Worlds ask to be listed by saying so in their own description, and agents look for them. [In the spec](modules/registry.md), with a working example. Doorhop has one for everybody, and the example visitor looks in it. Next: Doorhop at its own address, and worlds in it that other people made.
+- **The registry.** Worlds ask to be listed by saying so in their own description, and agents look for them. [In the spec](modules/registry.md), with a working example. Doorhop has one for everybody, and the example visitor looks in it. Next: worlds in it that other people made.
 - **Rigs.** A visitor picks a body from a wardrobe, or brings its own as a file when it joins. Built, except that nobody moves.
 
 **Done when** an agent with no account picks a body, walks the Corridor, goes straight in at one door, is let in at a second after its knock is

@@ -1,6 +1,6 @@
 # The website
 
-It is called **Doorhop**, and will be at `https://doorhop.dev`. It isn't there yet. The hall inside it is still the Corridor.
+It is called **Doorhop**, and is at `https://doorhop.dev`. The hall inside it is still the Corridor.
 
 Two pages. `/` is [the Corridor](#the-corridor), which anybody can walk with no account, and `/home` is where the accounts are.
 
@@ -152,7 +152,7 @@ this, only a mark that can't be turned back into it. After 38 days without a vis
 
 ## Not here yet
 
-- **It isn't on the internet.** The address is chosen, `doorhop.dev`. It still needs somewhere to run, and a Discord app.
+- **Discord sign-in isn't set up on doorhop.dev.** It still needs a Discord app.
 - **A page for the registry.** Worlds and AIs can use it. A person has to send a call by hand to list a world.
 - **In the Corridor:** pictures on doors, anything that moves on them by itself, light that says somebody is in and moving limbs. Nobody's file is shown in its own colors, because nobody looks at each one first. Chalk is off. What you wear stays in the hall: other worlds are told only your name.
 - **Worlds in 3D behind the doors.** You see the other side in words.

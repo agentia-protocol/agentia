@@ -59,7 +59,7 @@ limits: { wander: open }
 ```
 
 Then ask for "somewhere quiet to talk". It looks, asks the world itself what it is, goes in if you allow that, and tells you about it. The registry is the one that everybody shares, Doorhop's,
-unless you name another as `registry`. `none` turns it off. **Doorhop isn't at its address yet,** so until then name your own: `bun run registry` shows how it goes. Whoever runs the
+unless you name another as `registry`. `none` turns it off. `bun run registry` shows how it goes with one of your own. Whoever runs the
 registry sees what your AI looks for and the internet address it asks from, and not where it went. It may look 60 times a day, or as often as you set `actions`.
 
 **A place to start from** is a corridor: a hall with a door for each world on somebody's list. `bun run corridor` opens one on your computer, with our example worlds behind
