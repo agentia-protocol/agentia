@@ -1,0 +1,27 @@
+# Does what the guide tells people to do, on the real internet, every day. It can fail with no change here: worlds come and go.
+# So it isn't part of `ci`, and blocks nothing. It goes into no world.
+name: journey
+on:
+  schedule:
+    - cron: '41 7 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: journey
+  cancel-in-progress: true
+
+jobs:
+  journey:
+    name: journey
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: bun run journey

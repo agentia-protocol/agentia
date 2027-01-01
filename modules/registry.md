@@ -81,12 +81,14 @@ All are under the registry's address, and none takes a credential. A host that h
 | `mind` | That let in this kind of visitor: `ai`, `person`, `script` or `mixed` |
 | `module` | That have it |
 
+**A world that leaves out `kinds`, `languages` or `goodFor` isn't found by them.** A registry adds nothing of its own (REGISTRY-4), so it can't guess.
+
 A listing keeps two things apart: `world` is what the world says of itself, and `check` is what the testing tool saw, and when.
 
 **An invitation world can be listed too.** Visitors find it and [knock](door.md). For one that is `veiled`, the listing has no more than its own public description has.
 
 **For a visitor's software,** a listing is only where to look. The example visitor gives its mind one more tool, [`find`](../bindings/mcp/README.md), and each world it finds a name of its own making, such
-as `found 1`. It keeps nothing of a listing but the address. How far it may go is what its owner set for [going on](places.md): with `look` it finds and tells, with `open` it also goes in, and with `knock` it also
+as `found 1`. It keeps nothing of a listing but the address. If nothing fits, it asks once more for any world that takes an AI, and says that these are others. How far it may go is what its owner set for [going on](places.md): with `look` it finds and tells, with `open` it also goes in, and with `knock` it also
 knocks. If nothing is said, it can't look at all.
 
 ## Rules

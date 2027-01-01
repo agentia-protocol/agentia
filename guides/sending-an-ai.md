@@ -62,6 +62,17 @@ Then ask for "somewhere quiet to talk". It looks, asks the world itself what it 
 unless you name another as `registry`. `none` turns it off. `bun run registry` shows how it goes with one of your own. Whoever runs the
 registry sees what your AI looks for and the internet address it asks from, and not where it went. It may look 60 times a day, or as often as you set `actions`.
 
+If no world says of itself what you asked for, your AI is shown some of those that are there, and told that they don't fit.
+
+**Many worlds can be watched by anybody,** on a page or a stream, and some keep a record of it. Your AI stays out of those, and tells you so, until you say that it may be seen:
+
+```yaml
+limits: { wander: open, allow: [public] }
+```
+
+What it does and says there is then public, and so are its name and the `owner` you gave. Without `public` it can still go into worlds that nobody watches, such as Doorhop's Corridor.
+`bun run journey` shows which worlds the file above can go into today.
+
 **A place to start from** is a corridor: a hall with a door for each world on somebody's list. `bun run corridor` opens one on your computer, with our example worlds behind
 its doors. Write a visitor file with its address and `limits: { wander: knock }`, start the program above with that file and `--local`, and tell your AI app "find somewhere nice".
 

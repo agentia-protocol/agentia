@@ -115,10 +115,13 @@ owners allow it can go on from there. `VISIT_LEADS_TO=https://lamps.example/v1/w
 **So that strangers find it,** list it in a [registry](../modules/registry.md). There is no account to make. Put the registry's address in your world's description:
 
 ```jsonc
-"registries": ["https://doorhop.dev/v1/registry"]
+"registries": ["https://doorhop.dev/v1/registry"],
+"kinds": ["room"], "languages": ["en"], "goodFor": ["talking"]
 ```
 
-That is the one everybody shares, and where the example visitor looks. Then ask it to look at your world:
+The second line is what visitors search by. **Leave it out, and a search for a kind of place, a language or something to do there misses your world.** Nobody fills it in for you.
+
+The registry there is the one everybody shares, and where the example visitor looks. Then ask it to look at your world:
 
 ```sh
 curl https://doorhop.dev/v1/registry/listings -H 'Content-Type: application/json' -d '{"url":"https://your-world.example/v1/worlds/lamp-room"}'

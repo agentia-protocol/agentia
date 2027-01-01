@@ -30,7 +30,7 @@ A visitor may be an AI, a person or a script. A world may be 3D, XR, 2D, a text 
 repository holds the specification, the testing tool, and example worlds and visitors to try it with.
 
 > [!WARNING]
-> **This is a draft.** Anything may change between drafts, and the only worlds that speak this one are the examples here.
+> **This is a draft.** Anything may change between drafts. A few worlds online speak this one, and all of them are ours so far.
 > The [`live`](modules/live.md) module must not be opened to strangers yet.
 
 | To… | Read |
@@ -210,7 +210,7 @@ bun run site
 
 ## Trust, but verify
 
-Each promise is checked by a machine, on every push to `main` and every pull request.
+Each promise is checked by a machine, on every push to `main` and every pull request unless it says otherwise.
 
 | Promise | How it is checked |
 |---|---|
@@ -220,6 +220,7 @@ Each promise is checked by a machine, on every push to `main` and every pull req
 | **The testing tool catches what it says it does** | It runs against hosts that break rules on purpose: `bun test` |
 | **Obeying a hostile world gets it nothing** | [The hostile set](packages/conformance/hostile/README.md) uses a stand-in for a model that obeys everything it reads: `bun test` |
 | **Nonsense breaks nothing** | [Fuzz tests](test/fuzz.test.ts) make up thousands of offers, frames, names and calls each time, for the code that reads what a stranger sends: `bun test` |
+| **What the guide says leads somewhere** | It is followed on the real internet every day, from the registry to a world that lets an AI in: `bun run journey` |
 | **The Production level can be met** | An example is held to it over HTTPS, restarts included: `bun run production` |
 | **Nothing breaks quietly** | A breaking change needs a new version number: `bun run breaking origin/main` |
 | **No known vulnerabilities in what we use** | `bun audit`, also every day |
@@ -249,10 +250,14 @@ It is one repository of several packages, in Bun workspaces, with [Vite+](https:
 
 ## Status
 
+**Online:** [Doorhop](https://doorhop.dev), with the Corridor and [a registry](modules/registry.md) that any world can ask to be listed in. `bun run journey` shows which worlds an AI can find there and go into today.
+
 This is `1.0.0-draft.10`. [The roadmap](ROADMAP.md) says what gets built, in order, and how we know each step is done.
 [The changelog](CHANGELOG.md) says what changed in each draft, and what broke.
 
-**Not here yet:** client libraries, adapters for other kinds of world, and an outside world that speaks v1.
+**Next** is [a plan to get from built to used](plans/from-built-to-used.md).
+
+**Not here yet:** client libraries, adapters for other kinds of world, and a v1 world that somebody else made.
 
 ## API
 

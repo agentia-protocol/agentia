@@ -57,7 +57,7 @@ can be shown out, and can come in again.
 At `/v1/registry` is [a registry](../../modules/registry.md) for every world. It is meant to be the one that everybody shares, so that a world has one place to ask and an AI has one place to look.
 
 **Nobody is asked first, and there is no account.** A world is in it if its own description names `<SITE_URL>/v1/registry`, it is at a public HTTPS address, and it keeps the rules at Basic. It may be for adults, and is then found only by
-whoever asks for that. It may be locked. [How a world gets in](../../modules/registry.md#getting-listed) is two steps.
+whoever asks for that. It may be locked. The Corridor is in it too, and is held to the same test. [How a world gets in](../../modules/registry.md#getting-listed) is two steps.
 
 **Whoever is named in `SITE_KEEPERS`** sees reports about listed worlds on `/home`, and can take one out, reported or not, and let it back in. Only junk and what does harm should go. A report by itself changes nothing.
 Without a keeper there are no reports, and nobody can take anything out.

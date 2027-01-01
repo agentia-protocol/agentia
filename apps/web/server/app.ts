@@ -166,6 +166,7 @@ export function openApp(o: AppOptions) {
   });
   const keeping = new Keeping({ db, homes, now, log, listed: o.hanging ?? [], keepers: o.keepers ?? [] });
 
+  const corridorUrl = `${origin}/v1/worlds/corridor`;
   const hall = openHall({
     origin,
     secret: o.secret,
@@ -181,6 +182,7 @@ export function openApp(o: AppOptions) {
     origin,
     name: o.siteName ?? 'Doorhop',
     allowLocal: o.allowLocal ?? false,
+    own: { url: corridorUrl, fetch: (req, from) => hall.fetch(req, from) },
     now,
     log,
     ...(keeping.on ? { onReport: (r) => keeping.reportListing(r) } : {}),
@@ -583,7 +585,12 @@ export function openApp(o: AppOptions) {
           .finally(() => (going = false));
       }, everyMs);
       const shut = hall.start();
-      const reading = setInterval(() => registry.tick(), MINUTE);
+      // the hall asks to be listed, as any world does, once it can be reached. It may take a few tries after a start
+      let asks = 15;
+      const reading = setInterval(() => {
+        registry.tick();
+        if (asks > 0) asks = registry.look(corridorUrl).status === 'listed' ? 0 : asks - 1;
+      }, MINUTE);
       return () => {
         clearInterval(timer);
         clearInterval(reading);

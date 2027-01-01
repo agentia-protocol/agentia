@@ -896,6 +896,36 @@ test('the registry: any world that asks is in, a report changes nothing, and a k
   const moss = await join_(none.origin, 'Moss');
   for (const path of ['registry/remove', 'registry/allow']) expect((await moss.raw(path, { url })).status).toBe(403);
 }, 60_000);
+test('the hall is in the site’s own registry, and passes its test without the limit at its door being lifted', async () => {
+  const { origin, app, said } = open();
+  const url = `${origin}/v1/worlds/corridor`;
+  expect(await fetch(url).then((r) => r.json())).toMatchObject({ registries: [`${origin}/v1/registry`] });
+  const { id } = app.registry.look(url);
+  await app.registry.idle();
+  const listing = app.registry.get(id);
+  expect(listing).toMatchObject({ status: 'listed', world: { name: 'The Corridor', access: 'anyone' } });
+  expect(listing.check!.passed).toBeGreaterThan(30);
+  // somebody outside is still held to twelve a minute
+  const arrive = () =>
+    fetch(`${url}/visits`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
+      body: JSON.stringify({ character: { name: 'Crowd' } }),
+    }).then((r) => r.status);
+  const all = [];
+  for (let i = 0; i < 14; i++) all.push(await arrive());
+  expect(all.slice(0, 12)).toEqual(Array(12).fill(201));
+  expect(all.slice(12)).toEqual([429, 429]);
+  // and an AI with the strictest limits that may `wander` can go in
+  const pebble = new Runner(
+    { registry: `${origin}/v1/registry`, limits: { wander: 'open' } },
+    { reach: { allowLocal: true }, sleep: async () => {} },
+  );
+  stops.push(() => pebble.close());
+  expect((await pebble.use('find', { words: 'somewhere quiet to talk' })).text).toContain('"The Corridor"');
+  expect((await pebble.use('peek', { world: 'found 1' })).text).toContain('To go in, `arrive`');
+  expect(said).toEqual([]);
+}, 90_000);
 test('the page may load only what is its own, and nothing outside its folder is served', async () => {
   const { origin } = open({ pages: join(import.meta.dir, '../src') });
   const r = await fetch(`${origin}/app.tsx`);

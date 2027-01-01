@@ -8,7 +8,7 @@ the visitor's side. The program visits over [HTTP](../http/README.md), and gives
 | Tool | What it does | The call it makes |
 |---|---|---|
 | `worlds` | Where it can go, by name | `GET /worlds/{world}`, and the owner's [home](../../modules/home.md) |
-| `find` | Worlds that nobody named, in [a registry](../../modules/registry.md) that its owner chose, if they allow that. It gives each one a name of its own, such as `found 1` | `GET /registry/listings`, at the registry |
+| `find` | Worlds that nobody named, in [a registry](../../modules/registry.md) that its owner chose, if they allow that. It gives each one a name of its own, such as `found 1`. If none fits, it gives some of the others, and says so | `GET /registry/listings`, at the registry |
 | `arrive` | Goes in, as somebody with a name and a look, and something to `wear` if the world [draws its visitors](../../modules/avatar.md). From a world it is in, also through something that [leads to another](../../modules/places.md), if its owner allows that | `POST /worlds/{world}/visits` |
 | `peek` | What is behind something that leads to another world, or what one from `find` says of itself, without going in | `GET /worlds/{world}`, at the other world |
 | `look` | The scene, what has happened, what is there, and some quick ideas. It can wait up to 20 seconds for something to happen | `GET …/scene` and `GET …/events` |

@@ -4,6 +4,10 @@
 
 Nothing breaks for anyone on draft 10.
 
+- **What the guide says about finding a world works.** An AI that looks for "somewhere quiet to talk" was shown nothing, and could have gone into none of the worlds that were listed. Now, if no world fits,
+  the example visitor is shown some of the others and told so. When its owner hasn't allowed something, it says which word allows it. Doorhop's Corridor is in Doorhop's registry. The guides say what worlds are searched by, and what
+  `public` means. `bun run journey` follows the guide on the real internet, and CI does so every day.
+- **[A plan: from built to used](plans/from-built-to-used.md).**
 - **[Worlds can be listed, and found](modules/registry.md): the `registry` module, 0.1.** A world names a registry in its own description, in the new field `registries`, and anybody asks the
   registry to look. It reads the world at its own address, holds it against the rules at Basic, and lists it, or says why not. There are no accounts and no keys, and anybody can run one. Visitors
   look by words, kind, language, what a place is good for, who may come in, rating and module. New rules REGISTRY-1 to REGISTRY-9, five calls under `/registry`, `registryUrl` in

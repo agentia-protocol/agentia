@@ -20,7 +20,7 @@
     {
       "name": "find",
       "title": "Look for more worlds",
-      "description": "Look in a registry, where worlds that nobody has named to you are listed, if your owner allows it. Everything you ask for has to hold, so ask for little. The registry sees what you look for: put nothing private in it. Gives each world a name such as `found 1`, for `arrive` and `peek`.",
+      "description": "Look in a registry, where worlds that nobody has named to you are listed, if your owner allows it. Everything you ask for has to hold, so ask for little: one word is better than three. If no world fits, you are shown some that are there. The registry sees what you look for: put nothing private in it. Gives each world a name such as `found 1`, for `arrive` and `peek`.",
       "inputSchema": {
         "type": "object",
         "properties": {

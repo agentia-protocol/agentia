@@ -508,10 +508,15 @@ export class Runner {
     const { registry } = this.#v; if (!this.#may('look')) return no("Your owner hasn't said that you may look for worlds that nobody has named."); if (!registry) return no('Your owner has named no registry to look in.');
     const q = words?.trim(); if (more && (q || Object.keys(by).length)) return no('Use `more` by itself.'); if (more && !this.#more) return no('There are no more. Look for something else.');
     const over = this.#mayAsk(); if (over) return over;
-    const what: Search = more ? this.#more! : { ...by, ...(q ? { q } : {}), mind: 'ai', limit: Math.max(1, Math.min(10, Math.floor((this.limits.answerCharacters - 700) / 600))) };
+    let what: Search = more ? this.#more! : { ...by, ...(q ? { q } : {}), mind: 'ai', limit: Math.max(1, Math.min(10, Math.floor((this.limits.answerCharacters - 700) / 600))) };
     this.#note({ by: 'visitor', what: 'looked_for', ...by, ...(q ? { words: q } : {}), ...(more ? { more } : {}) });
-    let page: Awaited<ReturnType<typeof search>>;
+    let page: Awaited<ReturnType<typeof search>>; let instead = false;
     try { page = await search(registry, what); } catch (e) { this.#note({ by: 'runner', what: 'registry_failed', why: this.#why(e) }); return no(e instanceof NoSearch && e.status === 400 ? "The registry can't look for that. Ask in another way." : "The registry doesn't answer. Try again in a moment."); }
+    // a world says what it likes of itself, or nothing, so words that fit it may not be there. Rather than nothing, some of what is there: it is one more question
+    if (!more && !page.items.length && page.nextCursor === undefined && (q || Object.keys(by).length) && !this.#mayAsk()) {
+      const all: Search = { mind: 'ai', limit: what.limit }; const other = await search(registry, all).catch(() => undefined);
+      if (other?.items.length) { page = other; what = all; instead = true; this.#note({ by: 'runner', what: 'looked_wider' }); }
+    }
     this.#more = page.nextCursor === undefined ? undefined : { ...what, cursor: page.nextCursor };
     // (it may be wrong about what it was asked for)
     const lines = page.items.slice(0, what.limit).filter((l) => l.world.allowedMinds.includes('ai') && (l.world.contentRating === 'general' || this.limits.allow.includes('mature'))).map(({ url, world: w }) => {
@@ -520,7 +525,7 @@ export class Runner {
     });
     const end = [...(this.#more ? ['There are more: use `find` with `more`.'] : []), 'To hear what one says of itself now, `peek` with its name as `world`.', this.#may('open') ? 'To go in, `arrive` with its name as `world`.' : `You can't go in. ${this.#held('open')}`];
     if (!lines.length) return { text: this.#more ? 'None of these is for you. There are more: use `find` with `more`.' : 'The registry has no such world. Ask for less, or for something else.' };
-    for (; ;) { const text = [FRAME, `The registry at ${this.#quote(new URL(registry).host, 100)} lists these. It vouches for none of them.`, ...lines, ...end].join('\n'); if (text.length <= this.limits.answerCharacters || lines.length === 1) return { text }; lines.pop(); }
+    for (; ;) { const text = [FRAME, `${instead ? 'No world there says all of that of itself. ' : ''}The registry at ${this.#quote(new URL(registry).host, 100)} lists these${instead ? ' instead. Judge for yourself whether one would do' : ''}. It vouches for none of them.`, ...lines, ...end].join('\n'); if (text.length <= this.limits.answerCharacters || lines.length === 1) return { text }; lines.pop(); }
   }
   #handle(url: string): string { for (const f of this.#found.values()) if (f.url === url) return f.handle; const handle = `found ${this.#found.size + 1}`; this.#found.set(handle, { handle, url }); return handle; }
   async #peekAt({ world, visit, door }: Going): Promise<Answer> {
@@ -658,7 +663,7 @@ export class Runner {
     // SAFE-10: the owner's answer goes with it, because nothing here can tell what the words would do
     return this.#do(s, { verb: 'try', arguments: { text, allowedEffects: EFFECTS.filter((e) => this.limits.allow.includes(e)) } }, { what: 'tried', text });
   }
-  #forbidden(p: Permission[]) { return `Your owner hasn't said that you may ${p.map((x) => PERMISSIONS[x]).join(', or ')}.`; }
+  #forbidden(p: Permission[]) { return `Your owner hasn't said that you may ${p.map((x) => PERMISSIONS[x]).join(', or ')}. Only they can change that, with ${p.map((x) => `\`${x}\``).join(' and ')} under \`allow\` in the visitor file.`; }
   /** It was never told a key, so one in its words got out some other way. */
   #leaks(s: Stay, text: string): boolean { const found = [...this.#secrets].some((x) => x.length >= 8 && text.includes(x)); if (found) this.#note({ by: 'runner', what: 'kept_a_secret', visit: s.handle }); return found; }
   async #say(s: Stay, text: string, to?: string): Promise<Answer> {

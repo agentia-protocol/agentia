@@ -35,6 +35,8 @@ export function openHall(o: HallOptions) {
     now: o.now,
     salt: createHmac('sha256', o.secret).update('corridor').digest('hex'),
     ...(o.report ? { report: o.report } : {}),
+    // it is in the site's own registry, so that whoever looks there finds somewhere to begin
+    ...(o.registryUrl ? { world: { registries: [o.registryUrl] } } : {}),
   });
   const host = new Host([game], {
     now: o.now,

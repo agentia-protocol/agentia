@@ -5,6 +5,8 @@ they prove. Numbers with a C in front, such as C15, are milestones in the
 [Claudeons and Dragons roadmap](https://github.com/josh-complex/claudeons-and-dragons/blob/main/docs/roadmap.md),
 the project this protocol grew out of.
 
+**What comes next** is in [a plan of its own](plans/from-built-to-used.md): what a stranger meets, before anything new.
+
 **The dividing line:** if a second, unrelated world would need it, it belongs here. How one world uses
 it belongs to that world.
 
@@ -13,9 +15,9 @@ it belongs to that world.
 | 0 | The first draft | ✅ Done 2026-12-21: `1.0.0-draft.2` |
 | 1 | First visits | ✅ Done 2026-12-21: `1.0.0-draft.3` |
 | 2 | A world we didn't build | ✅ Closed 2026-12-22, as `1.0.0-draft.4` and `draft.7`. People we don't work with have visited the apartment over v1. An outside *world* on v1 is still to come, and is checked at 7 |
-| 3 | AI visitors | 🟡 Built, as `1.0.0-draft.5` and `draft.6`. No real model has visited yet |
+| 3 | AI visitors | 🟡 Built, as `1.0.0-draft.5` and `draft.6`. Real models have made three short visits, all of them [live](#4-live). The hostile set hasn't been tried on one |
 | 4 | Live | 🟡 Steps 1 to 5 of 7 built 2026-12-22, and step 7 on 2026-12-23: the room, positions, sound, live sessions over WebSocket and WebRTC, a page to walk round in, and the hostile script, which gets nothing through. Somebody still has to listen, on headphones. A real model (step 6) has made three short paid visits, inside its limits. The testing tool checks live worlds |
-| 5 | Corridors | 🟡 [Planned](plans/corridors.md) 2026-12-23. Doors, passes, a website to run them, knocking at every world, the seal, a page for each world's owner, and going on from one world to another, the Corridor, door models, avatars, and doors that strangers put up are built. It isn't online |
+| 5 | Corridors | 🟡 [Planned](plans/corridors.md) 2026-12-23. Doors, passes, a website to run them, knocking at every world, the seal, a page for each world's owner, and going on from one world to another, the Corridor, door models, avatars, and doors that strangers put up are built. Online since December 2026, at [doorhop.dev](https://doorhop.dev) |
 | 6 | Carrying things between worlds | ⬜ |
 | 7 | Public 1.0 | ⬜ |
 
@@ -110,7 +112,7 @@ maker trips over is fixed in the spec, not explained in a message.
 gets nothing past the owner's limits.
 
 **Where it stands:** a script has made whole visits to the Ferry Landing and to a local copy of the Claudeons
-apartment, through the official MCP client. No AI app and no model has.
+apartment, through the official MCP client. This repository has no record of an AI app or a model doing so. One model has visited [live](#4-live).
 
 ## 4. Live
 
@@ -162,7 +164,7 @@ it was carrying.
 - Somebody else's world passes the testing tool at Basic, and a real world passes at Production.
 - Client libraries, made from the spec, and the full documentation.
 - The design's claims about other projects are checked again.
-- Josh says go. **Until then this repository is private.**
+- Josh says go.
 
 ## When a world needs it
 
