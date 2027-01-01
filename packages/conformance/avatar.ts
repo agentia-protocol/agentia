@@ -9,6 +9,8 @@ interface Settings { formats: string[]; heightMeters?: { min: number; max: numbe
 const settings = (t: Tester) => t.world.modules.avatar as unknown as Settings;
 /** Somebody as wide as they are deep, with a node by this name. */
 const figure = (name = 'body') => writeGlb([{ name, color: '#336699', points: [[-0.2, 0, -0.2], [0.2, 0, -0.2], [0.2, 0, 0.2], [-0.2, 0, 0.2], [0, 1.6, 0]].flat(), triangles: [0, 1, 2, 0, 2, 3, 0, 4, 1, 1, 4, 2, 2, 4, 3, 3, 4, 0] }]);
+/** A post that bends in the middle, with these names for its two bones. */
+const bending = (low: string, high: string) => { const r = 0.2; const ring = (y: number) => [[-r, y, -r], [r, y, -r], [r, y, r], [-r, y, r]].flat(); const side = (a: number) => [0, 1, 2, 3].flatMap((k) => { const n = (k + 1) % 4; return [a + k, a + 4 + k, a + n, a + n, a + 4 + k, a + 4 + n]; }); return writeGlb([{ name: 'body', color: '#336699', points: [0, 0.8, 1.6].flatMap(ring), triangles: [0, 1, 2, 0, 2, 3, ...side(0), ...side(4), 8, 10, 9, 8, 11, 10] }], {}, { joints: [{ name: low, at: [0, 0.1, 0] }, { name: high, at: [0, 0.8, 0], parent: 0 }], by: new Uint16Array(Array.from({ length: 12 }, (_, i) => [i < 4 ? 0 : 1, 0, 0, 0]).flat()), share: new Float32Array(Array.from({ length: 12 }, () => [1, 0, 0, 0]).flat()) }); };
 /** The same, with something else in its JSON. */
 function changed(file: Uint8Array, change: (json: any) => void): Uint8Array {
   const b = Buffer.from(file); const n = b.readUInt32LE(12); const json = JSON.parse(b.toString('utf8', 20, 20 + n)); change(json); const text = Buffer.from(JSON.stringify(json)); const pad = Buffer.alloc((4 - (text.length % 4)) % 4, 0x20); const head = Buffer.from(b.subarray(0, 20)); const rest = b.subarray(20 + n); head.writeUInt32LE(text.length + pad.length, 12); head.writeUInt32LE(20 + text.length + pad.length + rest.length, 8); return new Uint8Array(Buffer.concat([head, text, pad, rest]));
@@ -57,5 +59,12 @@ export const checks: Record<string, Check> = {
     const none = await fetched(t, { visit: other.me.visit, credential: 'n'.repeat(43) }, wearer.visit.id); t.expect(none.status === 401 && !none.file, `a stranger who asked for it was answered ${say(none)}`); const seen = (other.scene.beings ?? []).some((b) => b.id === wearer.visit.id);
     const before = await fetched(t, other.me, wearer.visit.id); t.expect(seen ? before.status === 200 : before.status === 404, `asking for somebody ${seen ? 'in view' : 'out of sight'} answered ${say(before)}`);
     await t.call({ operation: 'endVisit', ...wearer.me }); const after = await fetched(t, other.me, wearer.visit.id); t.expect(after.status === 404, `asking for somebody who has left answered ${say(after)}`); if (!seen) return "the second visitor couldn't see the first";
+  },
+  async 'AVATAR-9'(t: Tester) {
+    files(t); const [major, minor] = t.world.modules.avatar!.version.split('.').map(Number) as [number, number]; if (major === 0 && minor < 2) t.skip('it has the module from before rigs were kept', 'not_there');
+    const mark = `bone_${letters(10)}`; const a = await bring(t, bending('Hips', mark), { avatar: { profile: { bones: { head: mark } } } }); const rig = a.avatar.rig; t.expect(rig && rig.joints >= 2, "a file with bones came back, and `avatar` doesn't say that it has any"); for (const b of ['hips', 'head']) t.expect(rig.bones.includes(b), `it doesn't say which bone is the ${b}`);
+    const { file, ...r } = await fetched(t, a.me, a.visit.id); t.expect(file, `getting it answered ${say(r)}`); t.expect(!Buffer.from(file).includes(mark), 'the name of a bone in the file came from the visitor'); const g = openGlb(file, (why) => t.skip(why), { json: 10_000_000, nodes: 10_000 }); const skin = g.list(g.json.skins)[0]; const joints = (skin?.joints ?? []) as number[];
+    t.expect(joints.length === rig.joints, `it says that it has ${rig.joints} bones, and the file has ${joints.length}`); for (const b of rig.bones) t.expect(joints.some((j) => g.nodes[j]?.name === `rig_${b}`), `there is no bone called rig_${b} in the file`);
+    t.expect(g.nodes.some((n) => n.skin !== undefined && g.list(g.meshes[g.whole(n.mesh)]?.primitives).some((p) => { const at = (p.attributes ?? {}) as Record<string, unknown>; return at.JOINTS_0 !== undefined && at.WEIGHTS_0 !== undefined; })), 'the bones in the file hold nothing');
   },
 };

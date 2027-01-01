@@ -1,5 +1,7 @@
 # `places` 0.1
 
+**[Trying](README.md#how-settled-each-one-is).** Doorhop's Corridor has it.
+
 Ways through to other worlds: a boat, a door in a hall, a hole in a hedge. Schema: [`places.yaml`](../spec/schema/places.yaml).
 
 A thing in a scene can say that it leads to another world, and gives that world's address:

@@ -144,6 +144,8 @@ const breaks: Break[] = [
   { rule: 'AVATAR-5', how: "doesn't say what it changed", dressed: true, call: edit(['createVisit'], (b) => { delete b.visit.avatar?.note; }) },
   { rule: 'AVATAR-6', how: 'gives it to anybody', dressed: true, call: () => { let last: Reply | undefined; return (c, next) => { const r = next(c); if (c.operation !== 'getAvatar') return r; if (r.file) last = r; return last ?? r; }; } },
   { rule: 'AVATAR-6', how: 'still has it once they have left', dressed: true, call: () => { let last: Reply | undefined; return (c, next) => { const r = next(c); if (c.operation !== 'getAvatar') return r; if (r.file) last = r; return r.status === 404 ? last ?? r : r; }; } },
+  { rule: 'AVATAR-9', how: 'loses the bones', dressed: true, call: edit(['createVisit'], (b) => { delete b.visit.avatar?.rig; }) },
+  { rule: 'AVATAR-9', how: 'says that there are bones which are not in the file', dressed: true, call: edit(['createVisit'], (b) => { b.visit.avatar?.rig?.bones.push('tail'); }) },
   { rule: 'PLACES-1', how: 'tells somebody without the module', world: PLACES, call: edit(['createVisit'], (b, c) => { if (lacks(c, 'places')) b.scene.things[0].leadsTo = { url: 'https://other.example/v1/worlds/x' }; }) },
   { rule: 'PLACES-1', how: 'leads back to itself', world: PLACES, call: edit(['createVisit'], (b, c) => { if (!lacks(c, 'places')) b.scene.things[0].leadsTo = { url: b.visit.worldUrl }; }) },
   { rule: 'POSITIONS-3', how: 'places things for somebody without the module', radio: true, call: edit(['createVisit'], (b, c) => { if (lacks(c, 'positions')) b.scene.self.placement = { position: [0, 0, 0] }; }) },

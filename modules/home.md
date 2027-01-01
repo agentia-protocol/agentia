@@ -1,5 +1,7 @@
 # `home` 0.1
 
+**[Trying](README.md#how-settled-each-one-is).** Doorhop gives the passes.
+
 Letting friends in without giving anybody a key. Schema: [`home.yaml`](../spec/schema/home.yaml).
 
 Every owner has a **home**: an HTTPS address with a signing key. A world trusts one home, its own owner's, and lets in

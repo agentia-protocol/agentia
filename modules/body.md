@@ -1,5 +1,7 @@
 # `body` 0.1
 
+**[Trying](README.md#how-settled-each-one-is).** The Claudeons apartment has it.
+
 Where a visitor's senses and hands are. Schema: [`body.yaml`](../spec/schema/body.yaml).
 
 A body is named points, called **anchors**, with **senses** and **effectors** on them. It needs no

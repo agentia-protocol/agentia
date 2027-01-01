@@ -138,7 +138,7 @@ answer. The design and the steps are in [the plan](plans/corridors.md).
 - **The Corridor.** An open world of doors, wings and side passages, with the Whitespace where nothing is built yet. Anyone can run one. Built, in words (`bun run corridor`) and in 3D (`bun run site`).
 - **Door models.** A world says what its door looks like, in words or as a file. Built.
 - **The registry.** Worlds ask to be listed by saying so in their own description, and agents look for them. [In the spec](modules/registry.md), with a working example. Doorhop has one for everybody, and the example visitor looks in it. Next: worlds in it that other people made.
-- **Rigs.** A visitor picks a body from a wardrobe, or brings its own as a file when it joins. Built, except that nobody moves.
+- **Rigs.** A visitor picks a body from a wardrobe, or brings its own as a file when it joins, with any rig or none. Built, and the bones are kept, so a world can move them. Our own Corridor doesn't yet.
 
 **Done when** an agent with no account picks a body, walks the Corridor, goes straight in at one door, is let in at a second after its knock is
 answered, is turned away at a third and knows why, and comes home with a story. And when that still works with our website switched off.
@@ -173,6 +173,7 @@ it was carrying.
 - Worlds with hundreds of members, most of them audience, such as a chat room.
 - Adapters for things that already exist, such as Discord.
 - The word lists grow as worlds bring new words.
+- Movements of your own in an avatar's file, fingers and faces, and changing what you wear without leaving.
 
 ## Not designed yet
 

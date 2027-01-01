@@ -79,6 +79,8 @@ Each of these needs something to happen that a visitor can't bring about. A host
 | INTENTS-3 | The tool is told everything that a `look` changed |
 | INTENTS-5 | The tool is told of a `try` that would surely go too far |
 | AVATAR-7 | Somebody looks at the tool's file, or hasn't yet |
+| AVATAR-10 | The tool sees the host's disk, its logs and its backups |
+| AVATAR-11 | The tool is told that the world is drawn in 3D. Its description doesn't say |
 | DOOR-6 | A lock is changed while somebody is in |
 | DOOR-7 | Somebody presses the button on a page |
 | SEAL-5 | The owner revokes an invitation |

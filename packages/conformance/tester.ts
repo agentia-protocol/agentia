@@ -175,8 +175,10 @@ export class Tester {
     const some = async (n: number) => { for (let i = 0; i < n; i++) { const s = await this.scene(a.me); const item = this.harmless(s)[i]; if (item) await this.act(a.me, { menuId: s.menu.id, item: item.number }); } };
     const talk = async (text: string) => { if (this.world.modules.speech && this.options.speak !== false) await this.act(a.me, { verb: 'say', arguments: { text } }); };
     await talk('Hello.'); await some(1);
-    // the scene first: whatever happens between the two is then in both, and not lost
-    const halfway = await this.scene(a.me); const before = await this.events(a.me, a.scene.lastEventId);
+    // the scene before the events: whatever happens between the two is then in both, and not lost. But it would also hide a place to follow from that is
+    // too late, so look again until nothing did
+    const sofar = () => this.events(a.me, a.scene.lastEventId); let was = await sofar(); let halfway = await this.scene(a.me); let before = await sofar();
+    for (let i = 0; i < 5 && before.length !== was.length; i++) { was = before; halfway = await this.scene(a.me); before = await sofar(); }
     await some(3); await talk('What is there to do here?');
     // somebody else's coming and going is an event too
     const other = await this.arrive({ character: { name: 'Second checker' } }).catch(() => undefined);

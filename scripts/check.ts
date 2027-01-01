@@ -124,6 +124,16 @@ const explained = [...read('spec/review.md').matchAll(/^\| ([A-Z]+-\d+) \| /gm)]
 for (const id of reviewed) check(explained.filter((x) => x === id).length === 1, `${id} is for a person, and spec/review.md doesn't say why, or says it twice`);
 for (const id of explained) check(reviewed.includes(id), `spec/review.md explains ${id}, which isn't marked Review`);
 
+// --- every module says how settled it is, the same in both places, and nothing is Steady by one maker's word
+const table = read('modules/README.md');
+for (const f of readdirSync(join(root, 'modules')).filter((n) => n !== 'README.md')) {
+  const [, state, why] = /^# .+\n\n\*\*\[(Steady|Trying|Sketch)\]\(README\.md#how-settled-each-one-is\)\.\*\* (.+)$/m.exec(read(`modules/${f}`)) ?? [];
+  check(!!state, `modules/${f} doesn't say how settled it is, under its heading`);
+  const row = table.split('\n').find((l) => l.startsWith('| [') && l.includes(`](${f})`));
+  check(!!row?.includes(`**${state}**`), `modules/README.md doesn't say that ${f} is ${state}`);
+  if (state === 'Steady') check(/Served by .+ and .+/.test(why!), `modules/${f} is Steady, and doesn't name two makers: "Served by … and …"`);
+}
+
 // --- pages
 const quoted = readdirSync(join(root, 'examples/smallest')).map((f) => read(`examples/smallest/${f}`));
 const files = [...new Bun.Glob('**/*.{md,yaml}').scanSync({ cwd: root })].filter((f) => !/(^|\/)node_modules\//.test(f));

@@ -4,6 +4,12 @@
 
 Nothing breaks for anyone on draft 10.
 
+- **[Anybody can be anything](modules/avatar.md#bones): `avatar` 0.2 keeps the bones.** A file with a rig came back as a statue. Now the copy that others get has the skeleton and what each bone holds, and the new field `rig` says whether it moves like a person,
+  on four legs or otherwise, and which bones are known, by VRM's names. A cat with the rig of a person is as good as a cat with the rig of a cat. `profile.bones` names them for a rig whose own names say nothing. New rules AVATAR-9 and AVATAR-11.
+- **[Nothing of a visitor's file is stored](modules/avatar.md#nothing-is-stored)** (AVATAR-10). The example host kept its copy in the database until the visitor left, to have it after a restart. Now it is only in memory, and copies from before are deleted when the host starts.
+- **[A listed world is open to people and to AIs](modules/registry.md)** (REGISTRY-11), which makes `registry` 0.3. One that takes only some of them is refused with `not_for_everyone`. Those that were listed already have until 2027-02-01.
+- **[Every module says how settled it is](modules/README.md#how-settled-each-one-is)**, and [nothing new is added](CONTRIBUTING.md#the-freeze) until somebody else's world is up.
+- The testing tool could miss a broken SCENE-5 if something happened in the world at the wrong moment. It looks again now.
 - **What the guide says about finding a world works.** An AI that looks for "somewhere quiet to talk" was shown nothing, and could have gone into none of the worlds that were listed. Now, if no world fits,
   the example visitor is shown some of the others and told so. When its owner hasn't allowed something, it says which word allows it. Doorhop's Corridor is in Doorhop's registry. The guides say what worlds are searched by, and what
   `public` means. `bun run journey` follows the guide on the real internet, and CI does so every day.

@@ -357,7 +357,9 @@ export class Host {
     for (const { kind, id, value } of items) {
       const v = value as any; this.#seq = Math.max(this.#seq, v.seq ?? 0);
       if (kind === 'visit') { const game = this.#games.get(v.visit.worldId); if (game) this.#stays.set(id, { kept: v, game, followers: new Set() }); else this.#homeless.set(id, Date.parse(v.visit.endedAt ?? v.visit.expiresAt) + this.#retention.visitSeconds * 1000); }
-      if (kind === 'avatar') this.#worn.set(id, { avatar: v.avatar, file: new Uint8Array(Buffer.from(v.file, 'base64')) });
+      // (a version that kept visitors' own files is cleaned up after: AVATAR-10)
+      if (kind === 'avatar' && v.avatar.source === 'own') this.#touch('avatar', id);
+      else if (kind === 'avatar') this.#worn.set(id, { avatar: v.avatar, file: new Uint8Array(Buffer.from(v.file, 'base64')) });
       if (kind === 'invitation') this.#invitations.set(id, v);
       if (kind === 'retry') this.#retries.set(id, v);
       if (kind === 'gone') this.#gone.set(id, v);
@@ -372,6 +374,7 @@ export class Host {
       // (kept by a version that didn't say: whoever came with a key or a sign-in has an ownerKey)
       s.kept.guest.ownerVerified ??= s.kept.ownerKey !== '';
       if (s.kept.recap) continue;
+      if (s.kept.visit.avatar?.source === 'own') this.#plain(s);
       if (!carriesOn) { this.#end(s, 'world_failed', { text: 'The world stopped working, and your visit ended with it.' }); continue; }
       // RELY-4: nobody can say how these would have turned out
       for (const d of s.kept.actions) if (d.action.status === 'pending') this.#settle(s, d.action, { status: 'unknown', message: "The world restarted before this was finished, and can't tell how it turned out." });
@@ -389,7 +392,7 @@ export class Host {
     if (this.#dirty.size && this.#o.store) {
       const now = (kind: string, id: string): unknown => ({
         visit: () => this.#stays.get(id)?.kept, invitation: () => this.#invitations.get(id), retry: () => this.#retries.get(id), gone: () => this.#gone.get(id), used: () => this.#used.get(id), removed: () => this.#removed.get(id), settings: () => this.#settings.get(id),
-        avatar: () => { const w = this.#worn.get(id); return w && { avatar: w.avatar, file: Buffer.from(w.file).toString('base64') }; },
+        avatar: () => { const w = this.#worn.get(id); return w && w.avatar.source !== 'own' ? { avatar: w.avatar, file: Buffer.from(w.file).toString('base64') } : undefined; },
         audit: () => this.#audit.find((a) => a.id === `aud_${Number(id)}`), game: () => this.#games.get(id)?.save?.(),
       } as Record<string, () => unknown>)[kind]!();
       const all = [...this.#dirty.values()].map((d) => ({ ...d, value: now(d.kind, d.id) }));
@@ -400,6 +403,8 @@ export class Host {
   }
   /** AVATAR-6: nobody looks like anything once they have left. */
   #undress(id: string) { if (this.#worn.delete(id)) this.#touch('avatar', id); }
+  /** AVATAR-10: a file of somebody's own was only in memory, so after a restart there are only the words for it. */
+  #plain(s: Stay) { const { avatar: _v, ...visit } = s.kept.visit; const { avatar: _g, ...guest } = s.kept.guest; s.kept.visit = visit; s.kept.guest = guest; this.#changed(s); }
   #iso(ms = this.#o.now()) { return new Date(ms).toISOString(); }
   #changed(s: Stay) { this.#touch('visit', s.kept.visit.id); }
   #played(g: Game) { this.#touch('game', g.world.id); }
@@ -768,7 +773,7 @@ export class Host {
     this.#entering = guest; let entered: ReturnType<Game['enter']>;
     try { entered = visit.role === 'audience' ? `You're watching. Nobody here can see you. Acting needs ${missing.join(' and ')}.` : game.enter(guest, this.#stage); } finally { this.#entering = undefined; }
     Object.assign(visit, typeof entered === 'string' ? { appearance: entered } : entered);
-    if (dressed) { visit.avatar = dressed.avatar; const { note: _, ...others } = dressed.avatar; this.#worn.set(id, { avatar: others, file: dressed.file }); this.#touch('avatar', id); }
+    if (dressed) { visit.avatar = dressed.avatar; const { note: _, ...others } = dressed.avatar; this.#worn.set(id, { avatar: others, file: dressed.file }); if (dressed.avatar.source !== 'own') this.#touch('avatar', id); }
     this.#stays.set(id, s); this.#played(game); this.#alive(s); if (pass) this.#spent(c, slot);
     if (by) this.#keep('invitation', by.id, { ...by, lastUsedAt: now, ...(by.once && !by.seal ? { seal: c.seal!, sealedAt: now } : {}) });
     return { ...this.#answer(slot, body, of, 'accessToken', { status: 201, location: `/worlds/${world.id}/visits/${id}`, body: { visit: { ...visit }, scene: this.#scene(s) } }, { visit: id }, returns), rate };
@@ -1142,7 +1147,7 @@ export class Host {
     this.#played(s.game);
     this.#send(s, { type: 'visit_ended', source: { role: 'host' }, text: end.text }, 'you', mentions);
     k.recap = { visitId: id, ...end, createdAt: now }; if (mentions) k.recapMentions = mentions;
-    delete k.visit.expiresAt; this.#undress(id);
+    delete k.visit.expiresAt; this.#undress(id); if (k.visit.avatar?.source === 'own') this.#plain(s);
     Object.assign(k.visit, { status: 'ended', endedAt: now, endReason: why });
     for (const f of s.followers) this.#outbox.push(() => f.ended());
     this.#outbox.push(() => this.live?.over(id));

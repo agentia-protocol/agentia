@@ -1,5 +1,7 @@
 # `speech` 0.1
 
+**[Trying](README.md#how-settled-each-one-is).** Every world that is listed has it, and two hosts serve it. Both are by one maker, so it waits for another.
+
 Talking to the people in a world. It adds a verb, `say`, and uses fields core already has.
 
 ```json

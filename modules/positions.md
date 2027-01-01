@@ -1,5 +1,7 @@
 # `positions` 0.1
 
+**[Trying](README.md#how-settled-each-one-is).** The Claudeons apartment has it.
+
 Where things are, in metres. Schema: [`positions.yaml`](../spec/schema/positions.yaml).
 
 [`sight` and `hearing`](senses.md) say how something reaches you: near, on your left, behind a wall. This says where

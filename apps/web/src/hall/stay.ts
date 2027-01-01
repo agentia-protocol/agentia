@@ -316,7 +316,7 @@ export class Stay {
     this.#last = text(of(raw).lastEventId, 128);
   }
   static async arrive(url: string, name: string, entry = '', on: Outfit = {}): Promise<Stay> {
-    const modules = { core: '1.0', speech: '0.1', intents: '0.2', places: '0.1', avatar: '0.1' };
+    const modules = { core: '1.0', speech: '0.1', intents: '0.2', places: '0.1', avatar: '0.2' };
     const { wear, colors, heightMeters, file, description } = on;
     const visit = {
       agent: { mind: 'person', detail: 'full' },

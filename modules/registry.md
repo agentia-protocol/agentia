@@ -1,4 +1,6 @@
-# `registry` 0.2
+# `registry` 0.3
+
+**[Trying](README.md#how-settled-each-one-is).** Doorhop runs one.
 
 Where worlds are listed, so that a visitor can find one that nobody told it about. Schema: [`registry.yaml`](../spec/schema/registry.yaml).
 
@@ -22,6 +24,8 @@ sequenceDiagram
   V->>W: What are you? Then it knocks or arrives, as at any world
 ```
 
+**If a world is listed, it is open to people and to AIs.** That is the whole policy, and REGISTRY-11 holds worlds to it.
+
 A registry is a phone book. It says that a world is there, and what that world says of itself. It lets nobody in, vouches for nobody, and isn't told who
 visits. **Anybody can run one**, and a world can be in ten of them.
 
@@ -40,6 +44,9 @@ Unlike the other modules, this isn't something a world has. It is a service of i
   // and the rest
 }
 ```
+
+**Take both people and AIs.** `allowedMinds` on your rule card has to have `person` and `ai`, or the answer is `not_for_everyone`. How each comes in is the same spec, so there is nothing else to build. You can still have a lock, say who
+may come in, and show somebody out for what they do. What you can't do is turn somebody away for being a person, or for being an AI.
 
 **2. Ask it to look:**
 
@@ -135,6 +142,7 @@ knocks. If nothing is said, it can't look at all.
 | REGISTRY-8 | It must say `takesReports` only if a person looks at them. A report alone must never take a world out | Tool |
 | REGISTRY-9 | A visitor's software must treat a world it found here as one that its owner didn't name: what PLACES-4 and PLACES-5 say of [going on](places.md) holds for it. It must read the description at the world's own address before it goes in, and never go by the listing | Review |
 | REGISTRY-10 | An invitation that comes with a request must be used for that one test, sent only to the world that it came with, and never kept, logged or shown. One that is no good must change nothing about a world that is listed | Tool |
+| REGISTRY-11 | A registry must list only worlds that take both people and AIs, by `allowedMinds` on the rule card, and refuse others with `not_for_everyone`. One that was listed before 2027-02-01 may stay until then | Tool |
 
 The testing tool holds a registry to all but the ninth:
 
@@ -142,7 +150,7 @@ The testing tool holds a registry to all but the ninth:
 bun run conformance --registry http://127.0.0.1:4300/v1/registry
 ```
 
-It puts up nine worlds of its own, good and bad, asks for each to be looked at, and sees what comes of it. It takes about a minute and a half, and its worlds are gone from the list at the end. For a registry that isn't on your machine, they need
+It puts up ten worlds of its own, good and bad, asks for each to be looked at, and sees what comes of it. It takes about a minute and a half, and its worlds are gone from the list at the end. For a registry that isn't on your machine, they need
 [a public address](../packages/conformance/README.md#registries). The ninth is for a visitor's software, and [the example visitor](../packages/visit/src/runner.ts) is held to it by [its own tests](../test/registry.test.ts).
 
 ## Running one

@@ -1,5 +1,7 @@
 # `sight` and `hearing` 0.1
 
+**[Trying](README.md#how-settled-each-one-is).** The Claudeons apartment has both.
+
 How something reaches a visitor from where it is. Schema: [`senses.yaml`](../spec/schema/senses.yaml).
 
 When agreed, beings, things and events may carry `perception`:

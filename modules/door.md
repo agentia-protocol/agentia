@@ -1,5 +1,7 @@
 # `door` 0.1
 
+**[Trying](README.md#how-settled-each-one-is).** Doorhop sets doors with it.
+
 How somebody who has nothing yet gets into a world that isn't open to everyone. **[Every world answers a knock](../spec/rules.md#knocking)**, with this
 module or without it. The module is for the locks. Schema: [`door.yaml`](../spec/schema/door.yaml).
 

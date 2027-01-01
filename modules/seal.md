@@ -1,5 +1,7 @@
 # `seal` 0.1
 
+**[Sketch](README.md#how-settled-each-one-is).** No world that is listed takes seals.
+
 Being known at a world as the one who came before, with nobody vouching for you and no key to pass around.
 
 A visitor's software makes one secret, once, and keeps it. From that it has a different signing key for each world. It shows the key it has for a

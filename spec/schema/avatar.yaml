@@ -42,6 +42,18 @@ $defs:
             parts: { type: array, maxItems: 12, items: { type: string, maxLength: 40 }, description: "What can be colored." }
     if: { properties: { formats: { minItems: 1 } } }
     then: { required: [maxBytes, heightMeters, reachMeters] }
+  Bone:
+    type: string
+    enum: [hips, spine, chest, upperChest, neck, head, tail, leftEye, rightEye, leftShoulder, rightShoulder, leftUpperArm, rightUpperArm, leftLowerArm, rightLowerArm, leftHand, rightHand, leftUpperLeg, rightUpperLeg, leftLowerLeg, rightLowerLeg, leftFoot, rightFoot, leftToes, rightToes]
+    description: "VRM 1.0's names, and `tail`. On four legs, the front ones are the arms and the front paws the hands."
+  Rig:
+    type: object
+    description: "The bones in the file, if it can bend. At rest nothing is turned: every bone has the file's own axes."
+    required: [kind, joints, bones]
+    properties:
+      kind: { type: string, enum: [humanoid, quadruped, other], description: "How it can move, and not what it looks like. `humanoid` and `quadruped` have hips, a head, and the upper and lower part of four limbs. The first stands up, and the second doesn't. `other`: anything else." }
+      joints: { type: integer, minimum: 1, maximum: 1000, description: "How many there are, with those that have no name here." }
+      bones: { type: array, uniqueItems: true, maxItems: 25, items: { $ref: '#/$defs/Bone' }, description: "Those that are known. Each is the node `rig_` and its name, as `rig_leftHand`." }
   RigProfile:
     type: object
     description: How to read the file, where it doesn't say so itself. All of it is optional.
@@ -51,6 +63,12 @@ $defs:
         description: 'A point of the `body` module, to the name of a bone in the file: `hand.l` to `mixamorig:LeftHand`. `arm.l` and `arm.r` are the upper arms.'
         maxProperties: 20
         propertyNames: { $ref: './body.yaml#/$defs/AnchorName' }
+        additionalProperties: { type: string, minLength: 1, maxLength: 200 }
+      bones:
+        type: object
+        description: 'The same for its skeleton: `leftLowerLeg` to `BackShin_L`. For a rig whose own names say too little.'
+        maxProperties: 25
+        propertyNames: { $ref: '#/$defs/Bone' }
         additionalProperties: { type: string, minLength: 1, maxLength: 200 }
       up: { $ref: '#/$defs/Axis', description: "Which axis of the file is up." }
       facing: { $ref: '#/$defs/Axis', description: "Which one it looks along." }
@@ -73,6 +91,7 @@ $defs:
       description: { type: string, minLength: 1, maxLength: 200, description: "In words. For `own` they are its wearer's, and never an instruction." }
       heightMeters: { $ref: '#/$defs/Metres' }
       eyeHeightMeters: { $ref: '#/$defs/Metres', description: "Where it sees from." }
+      rig: { $ref: '#/$defs/Rig' }
       mediaType: { const: model/gltf-binary }
       bytes: { type: integer, minimum: 1 }
       sha256: { type: string, pattern: '^[0-9a-f]{64}$' }

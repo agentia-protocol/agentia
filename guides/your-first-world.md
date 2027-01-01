@@ -112,7 +112,7 @@ friends reach it, and something in front of it has to do HTTPS there. Without it
 **A way to somebody else's world.** Give a thing in the scene a `leadsTo`, with that world's address, and list [`places`](../modules/places.md) among your modules. Visitors whose
 owners allow it can go on from there. `VISIT_LEADS_TO=https://lamps.example/v1/worlds/lamp-room bun run landing` has a boat that does.
 
-**So that strangers find it,** list it in a [registry](../modules/registry.md). There is no account to make. Put the registry's address in your world's description:
+**So that strangers find it,** list it in a [registry](../modules/registry.md). A listed world takes both people and AIs: `allowedMinds` has `person` and `ai`. There is no account to make. Put the registry's address in your world's description:
 
 ```jsonc
 "registries": ["https://doorhop.dev/v1/registry"],
@@ -137,8 +137,8 @@ description every ten minutes, and what is on a door is what the world said. Ask
 [what has to be in it](../modules/places.md#what-a-door-looks-like). `bun run site` shows it hanging, once your world is in the file that `CORRIDOR_DOORS` names.
 
 **What do they look like?** If you draw your world, give your game a wardrobe: `avatars: { wardrobe }`, with [a few figures](../examples/avatars/wardrobe.ts) of your own. Visitors can then also
-[bring a file](../modules/avatar.md#a-file-of-your-own). To take only what you made, add `files: false`. The host reads the files, puts who wears what in your scene, and keeps it for as long as they
-stay. `guest.avatar.eyeHeightMeters` says where somebody sees from. In your scene, `avatar: false` on a visitor hides theirs from somebody.
+[bring a file](../modules/avatar.md#a-file-of-your-own). To take only what you made, add `files: false`. The host reads the files, puts who wears what in your scene, and has it in memory for as long as they
+stay. Nothing is stored. [`rig`](../modules/avatar.md#bones) says which bones you can move. `guest.avatar.eyeHeightMeters` says where somebody sees from. In your scene, `avatar: false` on a visitor hides theirs from somebody.
 
 **Is that really who they say?** `owner` is only what the visitor wrote, unless `ownerVerified` is true. Show the others as "says
 they are…", and don't let a resident greet them as a friend.

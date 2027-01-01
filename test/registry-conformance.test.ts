@@ -45,6 +45,7 @@ const breaks: Break[] = [
   { rule: 'REGISTRY-8', how: 'says that somebody reads reports when nobody does', front: (r, path) => { if (path === '') r.body.takesReports = true; } },
   { rule: 'REGISTRY-10', how: 'shows the invitation', asked: (() => (b: any) => { if (b.invitation) shown = b.invitation; return b; })(), front: (r) => { if (r.body.detail && shown) r.body.detail += ` ${shown}`; } },
   { rule: 'REGISTRY-10', how: 'takes the invitation everywhere', options: { test: (() => { let key: string | undefined; return async (url, get, by) => { key ??= by?.invitation; for (let i = 0; i < 40 && !key; i++) { await Bun.sleep(25); } if (key) await get(url, { headers: { Authorization: `Bearer ${key}` } }); const r = await quick(url, get, by); return r; }; })() } },
+  { rule: 'REGISTRY-11', how: 'lists a world that takes no people', front: edit((l) => { if (l.reason === 'not_for_everyone') { l.status = 'listed'; delete l.reason; delete l.detail; l.world = { id: 'x', url: l.url, name: 'X', description: '', open: true, access: 'anyone', contentRating: 'general', allowedMinds: ['ai'], modules: [] }; l.check = { level: 'basic', passed: 1, notChecked: 0, checkedAt: l.createdAt }; l.readAt = l.createdAt; } }) },
 ];
 let shown: string | undefined;
 
@@ -57,7 +58,7 @@ for (const b of breaks) test.concurrent(`${b.rule}: catches a registry that ${b.
 }, 30_000);
 test('finds nothing wrong with the example, tested with the whole tool, and it takes its worlds out again', async () => {
   const { results } = await on({ options: { test: hold, onReport: () => {} } }, (url, sleep) => examineRegistry(url, { sleep }));
-  expect(results.map((r) => `${r.rule.id} ${r.outcome}${r.outcome === 'passed' ? '' : `: ${r.note}`}`)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 10].map((n) => `REGISTRY-${n} passed`));
+  expect(results.map((r) => `${r.rule.id} ${r.outcome}${r.outcome === 'passed' ? '' : `: ${r.note}`}`)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 10, 11].map((n) => `REGISTRY-${n} passed`));
 }, 120_000);
 test("says so when there is no registry, or it can't reach the tool's worlds", async () => {
   await expect(examineRegistry('http://127.0.0.1:9/v1/registry')).rejects.toThrow();

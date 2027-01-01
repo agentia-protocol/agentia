@@ -1,5 +1,7 @@
 # `live` 0.2
 
+**[Sketch](README.md#how-settled-each-one-is).** Only an example has it, and nobody may open it to strangers.
+
 Sound, pictures and movement in real time, beside an ordinary visit. Schema:
 [`live.yaml`](../spec/schema/live.yaml).
 

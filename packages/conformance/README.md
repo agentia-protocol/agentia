@@ -68,7 +68,7 @@ that way is reported as not checked.
 
 ## Registries
 
-`bun run conformance --registry <address>` holds a [registry](../../modules/registry.md) to its own rules instead. The tool puts up nine worlds that last as long as it runs, asks for each to be listed, and watches who comes to them. At the end it takes them out again. If the
+`bun run conformance --registry <address>` holds a [registry](../../modules/registry.md) to its own rules instead. The tool puts up ten worlds that last as long as it runs, asks for each to be listed, and watches who comes to them. At the end it takes them out again. If the
 registry takes reports, it gets one, which says that it is a test. **Only point it at a registry you run.**
 
 | | |

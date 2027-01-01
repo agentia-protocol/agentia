@@ -114,11 +114,20 @@ test('a test from before it said how far it got is done again', async () => {
   const t = setup(); t.add('a'); const { id } = await t.look('a'); delete t.registry.get(id).check!.reach; t.clock.now += HOUR; await t.look('a'); expect(t.tested).toHaveLength(2); expect(t.registry.get(id).check!.reach).toBe('visited');
 });
 
+test('REGISTRY-11: a listed world takes people and AIs, and one that was there before the rule has until February', async () => {
+  const t = setup(); const card = t.add('x').ruleCard; t.there.delete('x'); const only = (...allowedMinds: string[]) => ({ ruleCard: { ...card, allowedMinds } });
+  for (const [id, minds, missing] of [['ais', ['ai', 'script'], '`person`'], ['people', ['person'], '`ai`'], ['scripts', ['script'], '`person` and `ai`']] as const) { t.add(id, only(...minds)); const l = await t.look(id); expect([l.status, l.reason]).toEqual(['refused', 'not_for_everyone']); expect(l.detail).toContain(missing); }
+  // a lock is no reason
+  t.add('locked', { access: 'invitation' }); expect((await t.look('locked')).status).toBe('listed');
+  // (as if it had been listed before there was the rule)
+  t.add('old'); expect((await t.look('old')).status).toBe('listed'); t.add('old', only('ai', 'script')); t.clock.now += 3_600_000; expect((await t.look('old')).status).toBe('listed');
+  t.clock.now = Date.parse('2027-02-01T00:00:00Z'); expect((await t.look('old')).reason).toBe('not_for_everyone'); t.add('old'); t.clock.now += 3_600_000; expect((await t.look('old')).status).toBe('listed');
+});
 test('REGISTRY-6: finding, in an order that is the same for everybody', async () => {
   const t = setup(); const card = t.add('x').ruleCard; t.there.delete('x');
-  t.add('inn', { name: 'The Quiet Inn', kinds: 'tavern', languages: ['en-GB', 'fr'], goodFor: ['talking'] }); t.add('pit', { ruleCard: { ...card, contentRating: 'mature' } }); t.add('club', { access: 'invitation', modules: { core: { version: '1.0' }, door: { version: '0.1' } } }); t.add('hall', { languages: ['eng'], ruleCard: { ...card, allowedMinds: ['person'] } });
+  t.add('inn', { name: 'The Quiet Inn', kinds: 'tavern', languages: ['en-GB', 'fr'], goodFor: ['talking'] }); t.add('pit', { ruleCard: { ...card, contentRating: 'mature' } }); t.add('club', { access: 'invitation', modules: { core: { version: '1.0' }, door: { version: '0.1' } } }); t.add('hall', { languages: ['eng'], ruleCard: { ...card, allowedMinds: ['person', 'ai', 'mixed'] } });
   for (const id of ['inn', 'pit', 'club', 'hall']) await t.look(id);
-  for (const [q, ids] of [['', ['club', 'hall', 'inn']], ['q=QUIET+inn', ['inn']], ['q=quiet+pit', []], ['kind=tavern', ['inn']], ['language=en', ['inn']], ['language=FR', ['inn']], ['goodFor=talking', ['inn']], ['access=invitation', ['club']], ['module=door', ['club']], ['mind=ai', ['club', 'inn']], ['contentRating=mature', ['pit']], ['unheard=of', ['club', 'hall', 'inn']]] as const) expect([q, t.names(q)]).toEqual([q, [...ids]]);
+  for (const [q, ids] of [['', ['club', 'hall', 'inn']], ['q=QUIET+inn', ['inn']], ['q=quiet+pit', []], ['kind=tavern', ['inn']], ['language=en', ['inn']], ['language=FR', ['inn']], ['goodFor=talking', ['inn']], ['access=invitation', ['club']], ['module=door', ['club']], ['mind=mixed', ['hall']], ['contentRating=mature', ['pit']], ['unheard=of', ['club', 'hall', 'inn']]] as const) expect([q, t.names(q)]).toEqual([q, [...ids]]);
   for (const q of ['limit=0', 'limit=101', 'limit=x', 'kind=Not a word', 'language=!', 'access=me', 'contentRating=any', 'mind=dog', 'cursor=zz', 'q=+']) expect([q, (await t.call(`/listings?${q}`)).status]).toEqual([q, 400]);
   const first = await t.call('/listings?limit=2'); expect(faults('registry#ListingPage', first.body)).toEqual([]); expect(await t.call('/listings?limit=2', undefined, '9.9.9.9').then((r) => r.body)).toEqual(first.body);
   // a page after midnight goes on in the same order

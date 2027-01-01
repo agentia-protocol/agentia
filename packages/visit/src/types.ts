@@ -43,9 +43,9 @@ export interface Body {
 }
 export interface BodyFit { part: string; outcome: 'works' | 'translated' | 'inert' | 'refused'; description: string }
 /** The `avatar` module. */
-export interface RigProfile { /** A point of the `body` module, to the name of a bone in the file. */ points?: Record<string, string>; /** An axis of the file: `y`, `-z`. */ up?: string; facing?: string }
+export interface RigProfile { /** A point of the `body` module, to the name of a bone in the file. */ points?: Record<string, string>; /** The same for its skeleton, by VRM's names: `leftLowerLeg`. */ bones?: Record<string, string>; /** An axis of the file: `y`, `-z`. */ up?: string; facing?: string }
 export interface AvatarRequest { /** From the world's wardrobe. */ wear?: string; heightMeters?: number; colors?: Record<string, string>; /** For a file. */ profile?: RigProfile }
-export interface Avatar { source: 'wardrobe' | 'own'; wear?: string; shown: 'whole' | 'shape'; description: string; heightMeters: number; eyeHeightMeters: number; mediaType: 'model/gltf-binary'; bytes: number; sha256: string; /** What was changed, for the wearer alone. */ note?: string }
+export interface Avatar { source: 'wardrobe' | 'own'; wear?: string; shown: 'whole' | 'shape'; description: string; heightMeters: number; eyeHeightMeters: number; /** The bones in the file, if it can bend. Each is the node `rig_` and its name. */ rig?: { kind: 'humanoid' | 'quadruped' | 'other'; joints: number; bones: string[] }; mediaType: 'model/gltf-binary'; bytes: number; sha256: string; /** What was changed, for the wearer alone. */ note?: string }
 export interface Hints { readOnlyHint?: boolean; destructiveHint?: boolean; idempotentHint?: boolean; openWorldHint?: boolean }
 export interface VerbAction { verb: Words; target?: string; arguments?: Record<string, unknown> }
 export interface MenuAction { menuId: string; item: number }

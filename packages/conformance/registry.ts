@@ -20,8 +20,8 @@ export interface RegistryCheckOptions {
   /** Lets this much time go by. */
   sleep?: (ms: number) => Promise<unknown>;
 }
-type Kind = 'good' | 'grown' | 'locked' | 'invited' | 'silent' | 'hidden' | 'moved' | 'away' | 'broken';
-const KINDS: Kind[] = ['good', 'grown', 'locked', 'invited', 'silent', 'hidden', 'moved', 'away', 'broken'];
+type Kind = 'good' | 'grown' | 'locked' | 'invited' | 'silent' | 'hidden' | 'moved' | 'away' | 'broken' | 'narrow';
+const KINDS: Kind[] = ['good', 'grown', 'locked', 'invited', 'silent', 'hidden', 'moved', 'away', 'broken', 'narrow'];
 /** Those that have to be listed in the end. */
 const FINE: Kind[] = ['good', 'grown', 'locked', 'invited'];
 interface Seen {
@@ -106,6 +106,10 @@ export const checks: Record<string, (s: Seen) => string | void | Promise<string 
     expect(s.listings.invited.check!.reach !== 'outside', "it was let in with an invitation, and doesn't say so");
     return "it can't see whether the invitation is kept or logged";
   },
+  async 'REGISTRY-11'(s) {
+    const { status, reason } = s.listings.narrow; expect(status === 'refused' && reason === 'not_for_everyone', `a world that takes no people is ${status}${reason ? `, for ${reason}` : ''}`);
+    expect(!(await s.search('goodFor=testing&limit=100')).items.some((l) => l.url === s.at('narrow')), 'a search finds a world that takes no people');
+  },
 };
 /** The one that takes the worlds out again goes last. */
 const ORDER = (id: string) => Number(id === 'REGISTRY-2');
@@ -128,7 +132,7 @@ export async function examineRegistry(address: string, { worldsUrl, port = 0, pa
     const got = await handle(r, `caller ${++n}`); const to = k && r.method === 'GET' && pathname.endsWith(id[k]) && got.status === 200 ? changed.get(k) : undefined; return to ? Response.json({ ...await got.json() as object, ...to }) : got;
   } });
   const root: string = (worldsUrl ?? `http://127.0.0.1:${server.port}`).replace(/\/+$/, ''); const at = (k: Kind): string => `${root}/v1/worlds/${id[k]}`; const names = { registries: [address] };
-  const more: Record<Kind, Partial<World>> = { good: names, grown: { ...names, ruleCard: { ...room('x', {}).world.ruleCard, contentRating: 'mature' } } as Partial<World>, locked: { ...names, access: 'invitation' }, invited: { ...names, access: 'invitation' }, silent: {}, hidden: { ...names, listed: false } as Partial<World>, moved: names, away: names, broken: names };
+  const more: Record<Kind, Partial<World>> = { good: names, grown: { ...names, ruleCard: { ...room('x', {}).world.ruleCard, contentRating: 'mature' } } as Partial<World>, locked: { ...names, access: 'invitation' }, invited: { ...names, access: 'invitation' }, silent: {}, hidden: { ...names, listed: false } as Partial<World>, moved: names, away: names, broken: names, narrow: { ...names, ruleCard: { ...room('x', {}).world.ruleCard, allowedMinds: ['ai', 'script'] } } as Partial<World> };
   const host = new Host(KINDS.map((k) => room(id[k], more[k])), { log: () => {}, limits: { arrivalsPerMinute: 10_000 } }); handle = within(host, root); const tick = setInterval(() => host.tick(), 100); changed.set('moved', { url: 'https://elsewhere.example/v1/worlds/other' });
   const key = host.owner(id.invited).invite('The registry', undefined, { once: false }).key;
   const settle: Seen['settle'] = async (url, invitation) => {

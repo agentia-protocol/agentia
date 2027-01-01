@@ -52,17 +52,30 @@ export function openGlb(file: Uint8Array, no: No, most: { json: number; nodes: n
 export interface Part { name: string; color: string; points: number[]; triangles: number[] }
 /** As the light comes off it, which is how glTF counts. */
 const linear = (hex: string) => [1, 3, 5].map((i) => { const c = parseInt(hex.slice(i, i + 2), 16) / 255; return +(c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4).toFixed(4); });
-/** A `.glb` with these parts, a plain color on each, and named points. There is nothing else in it. */
-export function writeGlb(parts: Part[], points: Record<string, P3> = {}): Uint8Array {
+/** Bones for the first part. Nothing is turned where it stands, so every bone's axes are the file's own. */
+export interface Skeleton {
+  /** A bone comes after the one it hangs from. `at` is from the origin, in metres. */ joints: { name: string; at: P3; parent?: number }[];
+  /** Four for each corner. The shares of a corner add up to one. */ by: Uint16Array; share: Float32Array;
+}
+/** A `.glb` with these parts, a plain color on each, named points, and bones if there are any. There is nothing else in it. */
+export function writeGlb(parts: Part[], points: Record<string, P3> = {}, skeleton?: Skeleton): Uint8Array {
   const accessors: object[] = []; const views: object[] = []; const bin: Buffer[] = []; let at = 0;
-  const view = (data: Float32Array | Uint32Array | Uint16Array, target: number) => { const b = Buffer.from(data.buffer); views.push({ buffer: 0, byteOffset: at, byteLength: b.length, target }); const pad = (4 - (b.length % 4)) % 4; bin.push(b, Buffer.alloc(pad)); at += b.length + pad; return views.length - 1; };
+  const view = (data: Float32Array | Uint32Array | Uint16Array, target?: number) => { const b = Buffer.from(data.buffer); views.push({ buffer: 0, byteOffset: at, byteLength: b.length, ...(target ? { target } : {}) }); const pad = (4 - (b.length % 4)) % 4; bin.push(b, Buffer.alloc(pad)); at += b.length + pad; return views.length - 1; };
   const meshes = parts.map((p, i) => {
     const flat = new Float32Array(p.points); const min = [Infinity, Infinity, Infinity]; const max = [-Infinity, -Infinity, -Infinity]; flat.forEach((v, k) => { min[k % 3] = Math.min(min[k % 3]!, v); max[k % 3] = Math.max(max[k % 3]!, v); });
     const count = flat.length / 3; const small = count < 65_535; accessors.push({ bufferView: view(flat, 34_962), componentType: 5126, count, type: 'VEC3', min, max }, { bufferView: view(small ? new Uint16Array(p.triangles) : new Uint32Array(p.triangles), 34_963), componentType: small ? 5123 : 5125, count: p.triangles.length, type: 'SCALAR' });
-    return { primitives: [{ attributes: { POSITION: accessors.length - 2 }, indices: accessors.length - 1, material: i }] };
+    const [position, indices] = [accessors.length - 2, accessors.length - 1]; if (i || !skeleton) return { primitives: [{ attributes: { POSITION: position }, indices, material: i }] };
+    accessors.push({ bufferView: view(skeleton.by, 34_962), componentType: 5123, count, type: 'VEC4' }, { bufferView: view(skeleton.share, 34_962), componentType: 5126, count, type: 'VEC4' });
+    return { primitives: [{ attributes: { POSITION: position, JOINTS_0: accessors.length - 2, WEIGHTS_0: accessors.length - 1 }, indices, material: i }] };
   });
-  const nodes = [...parts.map((p, mesh) => ({ name: p.name, mesh })), ...Object.entries(points).map(([name, translation]) => ({ name, translation }))];
-  const json = { asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: nodes.map((_, i) => i) }], nodes, meshes, materials: parts.map((p) => ({ pbrMetallicRoughness: { baseColorFactor: [...linear(p.color), 1], metallicFactor: 0, roughnessFactor: 0.9 } })), accessors, bufferViews: views, buffers: [{ byteLength: at }] };
+  const nodes: Any[] = [...parts.map((p, mesh) => ({ name: p.name, mesh })), ...Object.entries(points).map(([name, translation]) => ({ name, translation }))]; const roots = nodes.map((_, i) => i); let skins: object[] | undefined;
+  if (skeleton) {
+    const { joints } = skeleton; const top = nodes.length; const first = top + 1; const under = (of?: number) => joints.flatMap((j, i) => (j.parent === of ? [first + i] : [])); const near = (v: number) => +v.toFixed(4);
+    accessors.push({ bufferView: view(new Float32Array(joints.flatMap(({ at: [x, y, z] }) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -x, -y, -z, 1]))), componentType: 5126, count: joints.length, type: 'MAT4' });
+    roots.push(top); nodes[0]!.skin = 0; nodes.push({ name: 'rig', children: under() }); skins = [{ skeleton: top, joints: joints.map((_, i) => first + i), inverseBindMatrices: accessors.length - 1 }];
+    joints.forEach((j, i) => { const from = j.parent === undefined ? [0, 0, 0] : joints[j.parent]!.at; const children = under(i); nodes.push({ name: j.name, translation: j.at.map((v, k) => near(v - from[k]!)), ...(children.length ? { children } : {}) }); });
+  }
+  const json = { asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: roots }], nodes, meshes, ...(skins ? { skins } : {}), materials: parts.map((p) => ({ pbrMetallicRoughness: { baseColorFactor: [...linear(p.color), 1], metallicFactor: 0, roughnessFactor: 0.9 } })), accessors, bufferViews: views, buffers: [{ byteLength: at }] };
   const chunk = (type: number, data: Buffer, fill: number) => { const pad = Buffer.alloc((4 - (data.length % 4)) % 4, fill); const head = Buffer.alloc(8); head.writeUInt32LE(data.length + pad.length, 0); head.writeUInt32LE(type, 4); return Buffer.concat([head, data, pad]); };
   const body = Buffer.concat([chunk(0x4e4f534a, Buffer.from(JSON.stringify(json)), 0x20), chunk(0x004e4942, Buffer.concat(bin), 0)]); const head = Buffer.alloc(12); head.writeUInt32LE(0x46546c67, 0); head.writeUInt32LE(2, 4); head.writeUInt32LE(12 + body.length, 8);
   return new Uint8Array(Buffer.concat([head, body]));

@@ -1,5 +1,7 @@
 # `intents` 0.2
 
+**[Trying](README.md#how-settled-each-one-is).** Most worlds that are listed have it, and two hosts serve it. Both are by one maker, so it waits for another.
+
 Three verbs. The world's `kinds` setting says which it takes.
 
 | Kind | Verb | Example |

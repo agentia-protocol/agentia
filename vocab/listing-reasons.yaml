@@ -3,6 +3,7 @@ unreachable: { means: "Nothing answered there, or what answered wasn't a world" 
 not_asked: { means: "The world doesn't name this registry in its `registries`" }
 wrong_address: { means: "The world gives another address as its own `url`" }
 not_public: { means: "The world says `listed: false`" }
+not_for_everyone: { means: "The world doesn't take both people and AIs. See `allowedMinds` in its rule card" }
 breaks_rules: { means: "It breaks a rule that the testing tool checks. `failures` says which" }
 not_accepted: { means: "This registry doesn't take worlds like this one. Its description says which it takes" }
 removed: { means: "Whoever runs the registry took it out" }

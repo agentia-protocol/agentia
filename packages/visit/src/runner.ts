@@ -428,7 +428,7 @@ export class Runner {
     const speech = this.limits.lines > trip.used.lines && !!world.modules.speech;
     const body: VisitRequest = {
       ...(this.#v.owner ? { owner: this.#v.owner } : {}), character: worn?.look ? { ...(this.#v.character ?? character), look: { ...(this.#v.character ?? character).look, description: worn.look } } : this.#v.character ?? character, ...(worn?.avatar ? { avatar: worn.avatar } : {}),
-      agent: { mind: 'ai', detail: 'full', maxCharacters: 8000 }, modules: { core: { version: '1.0' }, ...(speech ? { speech: { version: '0.1' } } : {}), ...(world.modules.intents ? { intents: { version: '0.2' } } : {}), ...(worn?.avatar ? { avatar: { version: '0.1' } } : {}), ...(world.modules.places && !live && this.#may('look') ? { places: { version: '0.1' } } : {}), ...(live ? { live: { version: '0.2' }, ...Object.fromEntries(['sight', 'hearing'].filter((m) => world.modules[m]).map((m) => [m, { version: '0.1' }])) } : {}) },
+      agent: { mind: 'ai', detail: 'full', maxCharacters: 8000 }, modules: { core: { version: '1.0' }, ...(speech ? { speech: { version: '0.1' } } : {}), ...(world.modules.intents ? { intents: { version: '0.2' } } : {}), ...(worn?.avatar ? { avatar: { version: '0.2' } } : {}), ...(world.modules.places && !live && this.#may('look') ? { places: { version: '0.1' } } : {}), ...(live ? { live: { version: '0.2' }, ...Object.fromEntries(['sight', 'hearing'].filter((m) => world.modules[m]).map((m) => [m, { version: '0.1' }])) } : {}) },
     };
     // its own owner's home is asked, and never one that the world names. (`at`: a pass only ever goes where it is for)
     const pass = at && !place.found && this.#v.home && world.modules.home ? await this.#pass(this.#v.home, world.url, body.character.name) : undefined;

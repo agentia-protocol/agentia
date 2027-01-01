@@ -32,5 +32,18 @@ chat room has no use for it, it belongs in a module.
 **What becomes standard.** A word or a module joins the shared lists once two independent worlds use it.
 Until then it lives under its author's own domain name.
 
+### The freeze
+
+Since 2027-01-01, and until a world by somebody we don't work with is in the registry:
+
+- **No new module, and no new rule,** unless a real visit went wrong without it. The pull request shows that visit.
+- What is put off gets a line in the [roadmap](ROADMAP.md#when-a-world-needs-it).
+
+Three things aren't held back:
+
+- **Security.** A hole is closed at once.
+- **[Being anything](modules/avatar.md).** Anybody can come as any 3D model, with any rig or none, and nobody stores it.
+- **[Open to everybody](modules/registry.md).** A world that is listed takes people and AIs.
+
 **Security changes** say what an attacker could do before and after. Nothing may depend on a model
 noticing that it is being tricked.

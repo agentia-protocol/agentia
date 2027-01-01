@@ -137,6 +137,10 @@ It isn't a lie, since both numbers are there. But a reader sees "basic" and a li
 
 ## 3. Say what is settled, and stop adding
 
+**Begun on 2027-01-01.** Every module [says how settled it is](../modules/README.md#how-settled-each-one-is), `bun run check` holds that to both places, and [the freeze](../CONTRIBUTING.md#the-freeze) is on. Josh named two things that it
+doesn't hold back, and both are done: a visitor can be [anything, with any rig](../modules/avatar.md), stored nowhere, and a listed world [takes people and AIs](../modules/registry.md). Still to do: *visit in five calls*, and looking for rules to drop. The states aren't in the schemas,
+because a third place to say it is a third place to be wrong.
+
 **What is wrong.** Somebody who opens the spec sees thirteen things of the same weight. They can't tell that three of them are what you build on, and that live sound hasn't been let near a stranger. "All of it is a draft" is true and no help.
 
 **Three states**, in the table on [the modules page](../modules/README.md), at the top of each page, and in the schemas:
@@ -308,7 +312,7 @@ Nothing in step 1 waits for these.
 | | Question | What I would do | Needed for |
 |---|---|---|---|
 | 1 | What is the package called? | `visit-spec`. It is free, it is the name the package has now, and it doesn't carry the project's name | Step 4 |
-| 2 | Is the freeze real: no new modules until somebody else's world is up? | Yes | Step 3 |
+| 2 | Is the freeze real: no new modules until somebody else's world is up? | **Yes**, Josh said on 2027-01-01, but for avatars with any rig | Step 3 |
 | 3 | What may the model tests cost? | Decide after a trial on the cheapest model has shown what a full run costs | Step 6 |
 | 4 | Does the code get laid out by a tool? | Only a limit on new lines for now | Step 5 |
 | 5 | Who gets asked first to build a world? | Somebody who owes us nothing | Step 7 |

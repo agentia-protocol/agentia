@@ -21,6 +21,8 @@ const REST = 10 * MINUTE;
 const KEPT = 7 * DAY;
 /** Of a world that never answers again. */
 const GIVEN_UP = 30 * DAY;
+/** Who a listed world has to take (REGISTRY-11), and when that begins for those that were listed before there was this rule. */
+const EVERYBODY = ['person', 'ai']; const EVERYBODY_FROM = Date.parse('2027-02-01T00:00:00Z');
 
 export interface Failure { rule: string; note?: string }
 /** What the testing tool saw. */
@@ -191,7 +193,7 @@ export class Registry {
     if (gone()) return;
     const { silentSince: _, ...row } = was;
     try {
-      const says = this.#problemWith(world, was.url);
+      const says = this.#problemWith(world, was.url, was.status === 'listed' || was.status === 'away');
       if (says) {
         // it doesn't want to be here any more, so nothing about it is kept
         if (says.reason === 'not_asked' && before.world) return this.#forget(before);
@@ -232,13 +234,16 @@ export class Registry {
     if (answer?.status !== 200 || typeof answer.body !== 'object' || !answer.body || !('ruleCard' in answer.body)) throw new Refusal('unreachable', 'No world answers there. It has to be on the public internet, over HTTPS, without a redirect.');
     return answer.body as World;
   }
-  #problemWith(world: World, url: string): Refusal | undefined {
+  #problemWith(world: World, url: string, listed: boolean): Refusal | undefined {
     // before anything else, because only a world that asked is told what is wrong with it
     if (!Array.isArray(world.registries) || !world.registries.includes(this.o.url)) return new Refusal('not_asked', `Put ${this.o.url} in the world’s \`registries\`, and ask again.`);
     if (world.url !== url) return new Refusal('wrong_address', 'The world gives another address as its own. Ask with that one, or set the world’s public address.');
     if (world.listed === false) return new Refusal('not_public', 'The world says `listed: false`. Take that out, and ask again.');
     const wrong = faults('core#World', world);
     if (wrong.length) return new Refusal('breaks_rules', 'Its description isn’t in the form the protocol gives.', wrong.map((w) => ({ rule: 'WORLD-2', note: `${w.pointer} ${w.detail}`.slice(0, 300) })));
+    // REGISTRY-11. One that was listed before there was this rule has until then
+    const out = EVERYBODY.filter((m) => !(world.ruleCard.allowedMinds as string[]).includes(m));
+    if (out.length && !(listed && this.#now() < EVERYBODY_FROM)) return new Refusal('not_for_everyone', `A listed world is open to people and to AIs. Put ${out.map((m) => `\`${m}\``).join(' and ')} in \`allowedMinds\` on its rule card, and ask again. It can still have a lock.`);
     const no = this.o.refuse?.(world);
     return no === undefined ? undefined : new Refusal('not_accepted', no.slice(0, 400));
   }
