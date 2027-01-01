@@ -106,6 +106,10 @@ test('REGISTRY-10: with the whole tool, an invitation gets it into a locked worl
   const { key } = host.owner('in').invite('The registry', undefined, { once: false }); const at = (id: string) => `${s.url}/v1/worlds/${id}`; const a = reg.registry.look(at('in'), key); const b = reg.registry.look(at('out'), key.replace(/.$/, (c) => (c === 'x' ? 'y' : 'x'))); await reg.registry.idle();
   expect(reg.registry.get(a.id)).toMatchObject({ status: 'listed', check: { reach: 'visited', gaps: { noWayIn: 0 } } }); expect(reg.registry.get(b.id)).toMatchObject({ status: 'listed', check: { reach: 'outside' } }); expect(reg.registry.get(a.id).check!.passed).toBeGreaterThan(reg.registry.get(b.id).check!.passed + 10);
 }, 60_000);
+test('an open world that was full when it was tested is tried again a day later, and not before', async () => {
+  let full = true; let tests = 0; const t = setup({ test: async () => { tests++; return { ...GOOD, reach: full ? 'outside' : 'visited' }; } }); t.add('a'); t.add('locked', { access: 'invitation' }); const { id } = await t.look('a'); await t.look('locked'); expect(tests).toBe(2);
+  t.clock.now += HOUR; await t.look('a'); expect(tests).toBe(2); full = false; await t.later(DAY); expect(t.registry.get(id).check!.reach).toBe('visited'); expect(tests).toBe(3); await t.later(DAY); await t.later(DAY); expect(tests).toBe(3);
+});
 test('a test from before it said how far it got is done again', async () => {
   const t = setup(); t.add('a'); const { id } = await t.look('a'); delete t.registry.get(id).check!.reach; t.clock.now += HOUR; await t.look('a'); expect(t.tested).toHaveLength(2); expect(t.registry.get(id).check!.reach).toBe('visited');
 });

@@ -111,6 +111,8 @@ worlds it may go into before it asks any of them. The example visitor puts those
 `passed` is how many rules it saw the world keep, and `notChecked` how many it didn't try. Many of those are about something that the world doesn't have, which says nothing against it. `gaps` counts the others: `noWayIn`, because it
 takes an invitation, a key or room, and `notSeen`, because it didn't come up, or the test kept away from it. A registry's test never speaks, so a world with `speech` is at most `visited`.
 
+A world that anybody may enter can be full or closed when it is tested, and then the listing says `outside`. The example registry tries again a day later.
+
 None of these covers [the rules that a person has to check](../spec/review.md).
 
 **An invitation world can be listed too.** Visitors find it and [knock](door.md). For one that is `veiled`, the listing has no more than its own public description has.

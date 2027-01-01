@@ -200,7 +200,9 @@ export class Registry {
       const tested = digest(JSON.stringify([world.access, world.modules, world.ruleCard, world.veiled]));
       let { check, testedAt } = row;
       // (one from before tests said how far they got is tested again)
-      const due = !check?.reach || row.tested !== tested || row.status === 'refused'; const by = invitation !== undefined && world.access === 'invitation' ? { invitation, only: !due } : undefined;
+      // or that only saw the outside of a world that lets anybody in, because it was full or closed just then. That is tried again a day later
+      const missed = check?.reach === 'outside' && world.access === 'anyone' && world.open && this.#now() - (testedAt ?? 0) >= DAY * 0.9;
+      const due = !check?.reach || missed || row.tested !== tested || row.status === 'refused'; const by = invitation !== undefined && world.access === 'invitation' ? { invitation, only: !due } : undefined;
       if (due || (by && check!.reach === 'outside')) {
         // not again at once, whoever asks. Until then it isn't listed, and nobody has to ask again (see `tick`)
         if (testedAt !== undefined && this.#now() - testedAt < REST) {
