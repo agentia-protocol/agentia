@@ -587,9 +587,18 @@ export function openApp(o: AppOptions) {
       const shut = hall.start();
       // the hall asks to be listed, as any world does, once it can be reached. It may take a few tries after a start
       let asks = 15;
+      let listing = '';
       const reading = setInterval(() => {
         registry.tick();
-        if (asks > 0) asks = registry.look(corridorUrl).status === 'listed' ? 0 : asks - 1;
+        if (asks <= 0) return;
+        asks--;
+        const now = listing ? registry.get(listing) : undefined;
+        if (now?.status === 'listed') asks = 0;
+        else if (now?.reason === 'breaks_rules') {
+          // asking again changes nothing, and would hide why
+          asks = 0;
+          log(`the hall isn't in the site's registry: ${JSON.stringify(now.failures)}`);
+        } else if (now?.status !== 'checking') listing = registry.look(corridorUrl).id;
       }, MINUTE);
       return () => {
         clearInterval(timer);

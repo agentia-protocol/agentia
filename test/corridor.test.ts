@@ -89,6 +89,16 @@ test('what a door looks like: from the world itself, in words for whoever reads,
   expect(own.description).toContain('The door: “A round door of tarred planks'); expect(own.description.length).toBeLessThanOrEqual(300); expect(game.act(g, { verb: 'look', target: own.id } as never, stage, '')).toMatchObject({ message: expect.stringContaining(look.description!) });
   expect(() => new Host([make({ look: { colors: { leaf: 'red' } } }, 'x')])).toThrow('its door');
 });
+test('what comes of an action fits in an answer, however much a world says and visitors chalk', async () => {
+  const long = (n: number) => 'Long words. '.repeat(40).slice(0, n); const words = (n: number) => Array.from({ length: n }, (_, i) => `${'abcdefgh'[i]}${'x'.repeat(39)}`);
+  const w = worlds([{ name: 'N'.repeat(80), owner: 'O'.repeat(80), description: long(400), goodFor: words(5), kinds: words(4), languages: ['en', 'es', 'fi', 'de', 'fr', 'it', 'pt', 'ja', 'ko', 'zh'] }, { name: 'Plain', owner: 'Someone', description: long(400), goodFor: ['talking'], languages: ['en'] }]); const h = await hall(w.hang(), { chalk: true }); const a = h.enter('Moss'); const b = h.enter('Fern');
+  const at = (name: string) => { a.act('return'); for (const wing of a.see().things.filter((t) => t.id.startsWith('wing_'))) { a.act('return'); a.act('go', wing.id); if (a.doors().includes(name)) return a.id(name); } throw new Error(`no door to ${name}`); };
+  for (const name of ['N'.repeat(80), 'Plain']) {
+    const door = at(name); const read = () => (a.act('look', door) as { message: string }).message; expect(read().length).toBeLessThanOrEqual(600); expect(read()).toContain('It leads to 127.0.0.1');
+    for (let i = 0; i < 3; i++) { expect(a.act('chalk', door, { text: `${i} ${'c'.repeat(78)}` }).status).toBe(name === 'Plain' ? 'refused' : 'done'); expect(read().length).toBeLessThanOrEqual(600); if (name === 'Plain') expect(read()).not.toContain('ccc'); }
+  }
+  expect((b.act('look') as { message: string }).message.length).toBeLessThanOrEqual(600);
+});
 test('a week in the new wing, which a restart remembers', async () => {
   const w = worlds([{ kinds: ['library'] }]); const h = await hall(w.hang({})); const a = h.enter('Moss'); expect(a.act('go', 'wing_quiet').status).toBe('refused'); expect(a.act('go', 'wing_new').status).toBe('done'); h.clock.at += 6 * DAY; const kept = JSON.parse(JSON.stringify(h.game.save!()));
   const again = await hall(w.hang({})); again.clock.at = h.clock.at + 2 * DAY; await again.doors.look(); again.game.restore!(kept); const b = again.enter('Fern'); expect(b.act('go', 'wing_quiet').status).toBe('done'); expect(again.game.scene(a.g).self.location).toBe('the new wing');

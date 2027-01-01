@@ -25,6 +25,8 @@ export const WINGS: Wing[] = [
 const WIDE = 6; const DAY = 86_400_000; const WEEK = 7 * DAY;
 /** In one copy of a stretch. The next to come are in another, and can't see these. */
 const CROWD = 12;
+/** The most letters there may be in what comes of an action (`message`). */
+const SAID = 600;
 const LINES = 20; const CHALK = { letters: 80, /** Beside one door. The oldest goes. */ marks: 5, /** By one visitor. */ each: 3 };
 const REPORTS = 5; const REMEMBERED = 3;
 const SAFE = { destructiveHint: false, openWorldHint: false }; const READ = { ...SAFE, readOnlyHint: true }; const AGAIN = { ...SAFE, idempotentHint: true };
@@ -113,11 +115,17 @@ export function corridor(doors: Doors, { now = Date.now, chalk = false, report, 
   const marksOn = (d: Door) => { marks = marks.filter((m) => now() - m.at < WEEK); return marks.filter((m) => m.door === d.url); };
   const about = (d: Door, most: number) => { const s = clean(d.world.description); const cut = [...s]; return s ? ` It says of itself: “${cut.length > most ? `${cut.slice(0, most).join('')}…` : s}”` : ''; };
   const drawn = (d: Door, most: number) => { const s = [...clean(d.look?.description)]; return s.length ? ` The door: “${s.length > most ? `${s.slice(0, most).join('')}…` : s.join('')}”` : ''; };
-  /** Everything a door has on it. */
+  /** What a door has on it, in the `SAID` letters that an answer may have. If it is too much, the world's long words about itself are cut first, and the oldest chalk isn't read out. */
   function read(d: Door): string {
-    const w = d.world; const some = (what: string, list: string[]) => (list.length ? ` ${what}: ${list.join(', ').replaceAll('_', ' ')}.` : ''); const speak = new Intl.DisplayNames(['en'], { type: 'language', fallback: 'code' }); const chalked = marksOn(d);
-    return `${d.name}. ${state(d)}.${drawn(d, 200)}${about(d, 400)}${clean(w.owner) ? ` Whose it is, by its own word: ${clean(w.owner)}.` : ''}${some('Kind', [w.kinds ?? []].flat())}${some('Good for', w.goodFor ?? [])}${some('Spoken there', (w.languages ?? []).map((l) => speak.of(l) ?? l))}`
-      + `${w.ruleCard.contentRating === 'mature' ? ' For adults.' : ''} It leads to ${new URL(d.url).host}.${chalked.length ? ` Chalked beside it by visitors: ${chalked.map((m) => `“${m.text}”`).join(' ')}` : ''}`;
+    const w = d.world; const cut = (s: string, most: number) => (s.length > most ? `${[...s.slice(0, most - 2)].join('')}….` : s);
+    const some = (what: string, list: string[]) => (list.length ? ` ${what}: ${list.join(', ').replaceAll('_', ' ')}.` : ''); const speak = new Intl.DisplayNames(['en'], { type: 'language', fallback: 'code' });
+    const start = `${d.name}. ${state(d)}.`; const end = `${w.ruleCard.contentRating === 'mature' ? ' For adults.' : ''} It leads to ${new URL(d.url).host}.`;
+    const facts = cut(`${clean(w.owner) ? ` Whose it is, by its own word: ${clean(w.owner)}.` : ''}${some('Kind', [w.kinds ?? []].flat())}${some('Good for', w.goodFor ?? [])}${some('Spoken there', (w.languages ?? []).map((l) => speak.of(l) ?? l))}`, 220);
+    let room = SAID - start.length - end.length - facts.length;
+    let chalk = ''; for (const m of marksOn(d).toReversed()) { const more = ` “${m.text}”${chalk}`; if (more.length > room / 2 - 32) break; chalk = more; } if (chalk) chalk = ` Chalked beside it by visitors:${chalk}`;
+    // (its own words are between quotation marks, and those take room too)
+    room -= chalk.length; const door = room > 60 ? drawn(d, Math.min(200, room - 40)) : ''; room -= door.length;
+    return cut(`${start}${door}${room > 60 ? about(d, Math.min(400, room - 30)) : ''}${facts}${end}${chalk}`, SAID);
   }
 
   function scene(g: Guest): GameScene {
@@ -166,7 +174,7 @@ export function corridor(doors: Doors, { now = Date.now, chalk = false, report, 
       case 'go': { const w = WINGS.find((x) => `wing_${x.id}` === a.target); if (!w || !layout().has(w.id)) return no('unsupported_action', 'There is no such wing.'); if (me.wing) return no('out_of_reach', 'You can only see into the wings from the crossing. Return there first.'); move(stage, g.id, me, { wing: w.id, at: 0 }); return done(`You go into ${w.name}. ${w.feel}`); }
       case 'sit': if (a.target !== undefined && a.target !== 'bench') return no('unsupported_action', 'That is nothing to sit on.'); if (me.wing) return no('out_of_reach', 'The bench is at the crossing.'); me.doing = 'sitting on the bench'; tell(stage, g.id, me, 'deed', `${me.name} sits down on the bench.`); return done('You sit. The hall hums.');
     }
-    if (a.verb === 'look' && a.target === undefined) return done(scene(g).summary);
+    if (a.verb === 'look' && a.target === undefined) return done(scene(g).summary.slice(0, SAID));
     if (a.verb === 'look' && a.target === 'blank_frame') return p.last ? done('There is nothing in it yet. The next world goes here, and it could be anybody’s.') : no('out_of_reach', 'That is at the end of a wing.');
     if (a.verb === 'look' && a.target === 'bench') return me.wing ? no('out_of_reach', 'The bench is at the crossing.') : done(under(me) ? 'Long, and worn smooth underneath too. You could walk under it.' : 'Long, and worn smooth.');
     if (['wave', 'mute', 'unmute', 'look', 'report'].includes(a.verb)) {
@@ -202,7 +210,7 @@ export function corridor(doors: Doors, { now = Date.now, chalk = false, report, 
     me.asks++;
     // (going back leads to where they were before they first asked)
     move(stage, g.id, me, { wing: 'asked', at: 0 }, { asked: found.map((d) => d.url), back: me.wing === 'asked' ? me.back ?? { at: 0 } : { wing: me.wing, at: me.at } });
-    return done(`${lacks}${any ? `Nothing on the doors says that, so the lamps lead you to ${count(found.length, 'open door')} by chance` : `The lamps lead you to ${count(found.length, 'door')} that might do`}: ${listed(found.map((d) => d.name))}.`.slice(0, 600));
+    return done(`${lacks}${any ? `Nothing on the doors says that, so the lamps lead you to ${count(found.length, 'open door')} by chance` : `The lamps lead you to ${count(found.length, 'door')} that might do`}: ${listed(found.map((d) => d.name))}.`.slice(0, SAID));
   }
   function say(g: Guest, me: Here, text: unknown, stage: Stage): Outcome {
     if (typeof text !== 'string' || !text.trim() || text.length > 400) return no('content_rejected', 'Say something, in at most 400 characters.'); if (!plain(text)) return no('content_rejected', 'Plain words only, please. No links or markup.');
