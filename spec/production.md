@@ -36,7 +36,7 @@ Each host picks its own numbers. What it can't do is keep them to itself.
 | Rule | | Checked |
 |---|---|---|
 | ERROR-1 | A call must answer only with the statuses [its page](../bindings/http/openapi.yaml) lists | Tool |
-| ERROR-2 | An error must not show how the host is built: no stack traces, paths or queries | Review |
+| ERROR-2 | An error must not show how the host is built: no stack traces, paths or queries | Tool |
 
 ## Scale
 

@@ -1,7 +1,7 @@
 /** Tests the testing tool: it must catch a host that breaks each rule, and pass worlds that are odd and correct. */
 import { expect, test } from 'bun:test';
 import { calculateJwkThumbprint, decodeJwt, decodeProtectedHeader } from 'jose';
-import { examine } from 'visit-conformance/examine';
+import { examine, gapsIn } from 'visit-conformance/examine';
 import { checks as avatar } from 'visit-conformance/avatar';
 import { checks as basic } from 'visit-conformance/checks';
 import { checks as door } from 'visit-conformance/door';
@@ -96,6 +96,8 @@ const breaks: Break[] = [
   { rule: 'SCENE-3', how: 'offers talking to somebody without speech', call: edit(['createVisit'], (b) => { b.scene.menu.items.push({ number: 99, text: 'Say hello', action: { verb: 'say', arguments: { text: 'Hello' } } }); }) },
   { rule: 'SCENE-3', how: 'offers it on a being', call: edit(['getScene'], (b) => { b.beings?.[0]?.verbs?.push({ verb: 'say' }); }) },
   { rule: 'SCENE-5', how: 'gives a place to follow from that is too late', call: edit(['getScene'], (b) => { b.lastEventId = `evt_${Number(b.lastEventId.slice(4)) + 1}`; }) },
+  { rule: 'SAFE-9', how: 'takes any name', call: () => { const names = new Map<string, string>(); return (c, next) => { const b = c.body as any; const name = b?.character?.name; if (c.operation !== 'createVisit' || typeof name !== 'string') return next(c); const r = structuredClone(next({ ...c, body: { ...b, character: { ...b.character, name: 'Checker' } } })); if (r.status === 201) { names.set(r.body.visit.id, name); r.body.visit.characterName = name; } return r; }; } },
+  { rule: 'SAFE-9', how: 'shows everybody any look', call: () => { let look = ''; return (c, next) => { const b = c.body as any; const d = b?.character?.look?.description; if (d) look = d; const r = structuredClone(next(d ? { ...c, body: { ...b, character: { name: b.character.name } } } : c)); if (c.operation === 'getScene' && look && r.body.beings?.[0]) r.body.beings[0].description = look; return r; }; } },
   { rule: 'ACTION-1', how: 'takes the number and ignores the menu', call: () => { const now = new Map<string, any>(); return (c, next) => { const b = c.body as any; const m = now.get(c.visit!); const r = next(c.operation === 'createAction' && b?.menuId && m ? { ...c, body: { menuId: m.id, item: Math.min(b.item, m.items.length) } } : c); const menu = r.body?.scene?.menu ?? r.body?.menu; if (menu) now.set(c.visit ?? r.body.visit.id, menu); return r; }; } },
   { rule: 'ACTION-2', how: 'says it did something it never heard of', call: edit(['createAction'], (b) => { if (b.code === 'unsupported_action') { b.status = 'done'; delete b.code; } }) },
   { rule: 'ACTION-3', how: 'counts a repeat again', call: () => { const seen = new Set<string>(); return (c, next) => { if (c.operation === 'createAction' && c.idempotencyKey) { if (seen.has(c.idempotencyKey)) next({ ...c, idempotencyKey: crypto.randomUUID() }); seen.add(c.idempotencyKey); } return next(c); }; } },
@@ -242,7 +244,7 @@ async function on<T>(b: Omit<Break, 'rule' | 'how'>, then: (url: string, world: 
 }
 
 test('every rule the tool checks has a check, and a host that breaks it', () => {
-  const checks = { ...basic, ...avatar, ...live, ...home, ...door, ...seal }; const tool = rules.filter((r) => r.by === 'Tool' && r.level === 'basic').map((r) => r.id).sort();
+  const checks = { ...basic, ...avatar, ...live, ...home, ...door, ...seal }; const tool = rules.filter((r) => r.by === 'Tool' && r.level === 'basic' && r.module !== 'registry').map((r) => r.id).sort();
   expect(Object.keys(checks).sort()).toEqual(tool);
   expect([...new Set([...breaks.map((b) => b.rule), 'CONNECT-1'])].sort()).toEqual(tool);
 });
@@ -273,6 +275,23 @@ for (const [name, b] of odd) test.concurrent(`finds nothing wrong with ${name}`,
   if (b.door && b.world?.open !== false && !b.world?.ruleCard) expect(results.filter((r) => r.rule.module === 'door').map((r) => r.outcome)).toEqual(Array(5).fill('passed'));
   if (b.home) expect(results.filter((r) => r.rule.module === 'home').map((r) => r.outcome)).toEqual(Array(8).fill('passed'));
 }, 120_000);
+
+test('how far it got: outside, in, or everything there is to try', async () => {
+  const got = (b: Omit<Break, 'rule' | 'how'>, more: Options = {}) => on(b, (url, w, options) => examine(url, w, { ...options, ...more }));
+  const out = await got({ world: { access: 'invitation' } }); expect(out.reach).toBe('outside'); expect(gapsIn(out.results).no_way_in).toBeGreaterThan(20); expect(out.results.every((r) => (r.outcome === 'not_checked') === (r.gap !== undefined))).toBe(true);
+  const shut = await got({ world: { open: false } }); expect(shut.reach).toBe('outside');
+  const inside = await got({ world: { access: 'invitation' }, options: { invitation: INVITATION } }); expect(inside.reach).not.toBe('outside'); expect(inside.results.filter((r) => r.gap === 'no_way_in').map((r) => r.rule.id)).toEqual(['SEAL-4']);
+  // kept from speaking, it says that something is missing
+  const quiet = await got({}, { speak: false }); expect(quiet.reach).toBe('visited'); expect(gapsIn(quiet.results).not_seen).toBeGreaterThan(0);
+  // broken inside and right outside: it never passes for a world that was seen
+  const trap = await got({ world: { access: 'invitation' }, call: edit(['createAction'], (b) => { delete b.status; }) }); expect(trap.results.filter((r) => r.outcome === 'failed')).toEqual([]); expect(trap.reach).toBe('outside');
+  const s = serve(new Host([lampRoom, readingRoom()]), { tickMs: 10 });
+  try {
+    const all = await examine(s.url, 'reading-room'); expect([all.reach, all.results.filter((r) => r.gap && r.gap !== 'not_there').map((r) => `${r.rule.id}: ${r.note}`)]).toEqual(['whole', []]); expect((await examine(s.url, 'reading-room', { only: ['WORLD-1', 'VISIT-1'] })).reach).toBe('visited');
+    // too little goes on here to see what becomes of events, and it says so
+    const lamp = await examine(s.url, 'lamp-room'); expect(lamp.reach).toBe('visited'); expect(lamp.results.find((r) => r.rule.id === 'EVENT-1')!.gap).toBe('not_seen');
+  } finally { await s.stop(); }
+}, 90_000);
 
 test('KNOCK-3: passes a door that takes only people', async () => {
   const { results } = await on({ door: true, world: { ruleCard: { ...ferryLanding().world.ruleCard, allowedMinds: ['person'] } } }, (url, w, options) => examine(url, w, { ...options, only: ['KNOCK-1', 'KNOCK-3', 'KNOCK-4', 'KNOCK-5'] }));

@@ -542,6 +542,11 @@ export function DoorSettings({
   );
 }
 
+const GOT = {
+  outside: 'It never got in, so it saw nothing of what happens inside.',
+  visited: 'It was let in, and couldn’t see everything.',
+  whole: 'It tried everything there is to try here.',
+};
 export function FullCheck({ world, act, busy }: { world: MyWorld; act: Act; busy: boolean }) {
   const { exam } = world;
   if (world.problem) return null;
@@ -574,6 +579,7 @@ export function FullCheck({ world, act, busy }: { world: MyWorld; act: Act; busy
               {found.failed.length
                 ? `It breaks ${plural(found.failed.length, 'rule')}.`
                 : `It keeps all ${found.passed} that could be checked from here.`}{' '}
+              {found.reach && `${GOT[found.reach]} `}
               <span className="hint">{ago(exam.at!)}</span>
             </p>
             {list('Broken', found.failed)}

@@ -5,7 +5,15 @@ import type { TestHome } from './home.ts';
 import { faults, operations, vocabulary } from 'visit/schemas';
 import type { Call, Event, MenuItem, Modules, Reply, Scene, Service, Visit, World } from 'visit/types';
 
-export class Skip extends Error {}
+/** Why a rule wasn't checked. Only the last two leave something unknown about the world. */
+export type Gap =
+  /** The world has nothing that the rule is about, so there is nothing to see. */
+  | 'not_there'
+  /** It takes an invitation, a key or room, and the tool had none. */
+  | 'no_way_in'
+  /** It may be there. The tool wasn't shown it, was told to leave it alone, or didn't wait long enough. */
+  | 'not_seen';
+export class Skip extends Error { constructor(why: string, readonly gap: Gap = 'not_seen') { super(why); } }
 export class Broken extends Error {}
 /** The issuer wouldn't give a token. */
 export class NoToken extends Error {}
@@ -36,13 +44,21 @@ const ANSWERS: Record<string, string> = { getWorld: 'core#World', createVisit: '
 };
 const LISTS: Record<string, string> = { listWorlds: 'core#WorldSummary', listEvents: 'core#Event', listVisits: 'core#Visit', listActions: 'core#Action', listInvitations: 'core#Invitation', listAuditRecords: 'service#AuditRecord' };
 
+/** A stack trace, a path on the host's own disk, a query, or where a program broke. */
+const INSIDES = /\bat [\w.<>$ ]+ \(?[^\s()]+:\d+:\d+|Traceback \(most recent|node_modules|(?:^|[\s"'(=])\/(?:usr|home|Users|var|opt|srv|app|root|etc|tmp)\/|\b[A-Z]:\\\\|\bSELECT\b.+\bFROM\b|\bINSERT INTO\b|\bDELETE FROM\b|\bUPDATE\b.+\bSET\b|\bSQLITE_|\b(?:Type|Reference|Syntax|Null\w*)Error:|Exception in thread/;
+
 export class Tester {
   /** What didn't match its schema (CONNECT-5). */
   readonly mismatches = new Set<string>();
   /** Statuses a call's page doesn't list (ERROR-1), and the slowest answer (RELY-2). */
   readonly unlisted = new Set<string>();
+  /** Errors that show how the host is built (ERROR-2). */
+  readonly leaks = new Set<string>();
   slowest = { seconds: 0, operation: '' };
   answers = 0;
+  offersWebSocket = false;
+  /** It was let in at least once. */
+  inside = false;
   /** How to hang up each live connection. */
   readonly lines = new Set<() => void>();
   readonly #invited: string[] = [];
@@ -54,7 +70,7 @@ export class Tester {
   constructor(readonly http: HttpConnection, readonly webSocketUrl: string | undefined, readonly world: World, readonly options: Options, readonly service?: Service) {}
 
   expect(ok: unknown, otherwise: string): asserts ok { if (!ok) throw new Broken(otherwise); }
-  skip(why: string): never { throw new Skip(why); }
+  skip(why: string, gap?: Gap): never { throw new Skip(why, gap); }
 
   async call(c: Omit<Call, 'world'> & { world?: string }, over: Connection = this.http): Promise<Reply> {
     const call = { world: this.world.id, ...c };
@@ -70,6 +86,7 @@ export class Tester {
     this.answers++;
     if (!operations.find((o) => o.id === operation)?.statuses.includes(r.status)) this.unlisted.add(`${operation} answered ${r.status}`);
     const note = (shape: string, v: unknown) => { for (const f of faults(shape, v)) this.mismatches.add(`${operation} ${r.status}: ${f.pointer} ${f.detail} (${shape})`); };
+    const said = r.status >= 400 ? JSON.stringify([r.body?.title, r.body?.detail, r.body?.errors]) : ''; const leak = INSIDES.exec(said); if (leak) this.leaks.add(`${operation} ${r.status} says “${said.slice(Math.max(0, leak.index - 20), leak.index + 80)}”`);
     if (r.status >= 400) note('core#Problem', r.body);
     else if (operation === 'createKnock' && r.status === 200) note('door#KnockSettled', r.body);
     else if (r.status === 204) return;
@@ -91,9 +108,9 @@ export class Tester {
   }
   /** Knocks, and gives the answers it was given. */
   async throughDoor(name: string): Promise<{ id: string; status: string; entry?: string; key?: string; entryExpiresAt?: string }> {
-    const { door } = this.options; if (!door) this.skip("it wasn't told how to get past the door (see VISIT_DOOR)");
-    const r = await this.call({ operation: 'createKnock', body: { character: { name }, ...(door.way ? { wayId: door.way } : {}) }, ...(this.#doorKey ? { credential: this.#doorKey } : {}) }); if (r.status === 200) this.skip(`it was turned away at the door: ${r.body.knock?.message ?? r.body.knock?.status}`); this.expect(r.status === 201, `knocking answered ${say(r)}`);
-    const k = await this.answerDoor(r.body.knock, r.body.knockToken); if (k.status !== 'open') this.skip(`couldn't get past the door: ${k.message ?? k.ask?.text ?? k.status}`); this.#doorKey = k.key; return k;
+    const { door } = this.options; if (!door) this.skip("it wasn't told how to get past the door (see VISIT_DOOR)", 'no_way_in');
+    const r = await this.call({ operation: 'createKnock', body: { character: { name }, ...(door.way ? { wayId: door.way } : {}) }, ...(this.#doorKey ? { credential: this.#doorKey } : {}) }); if (r.status === 200) this.skip(`it was turned away at the door: ${r.body.knock?.message ?? r.body.knock?.status}`, 'no_way_in'); this.expect(r.status === 201, `knocking answered ${say(r)}`);
+    const k = await this.answerDoor(r.body.knock, r.body.knockToken); if (k.status !== 'open') this.skip(`couldn't get past the door: ${k.message ?? k.ask?.text ?? k.status}`, 'no_way_in'); this.#doorKey = k.key; return k;
   }
   /** As far as the answers go, or as many steps as it is told. */
   async answerDoor(k: any, token: string, steps = 10): Promise<any> {
@@ -108,18 +125,18 @@ export class Tester {
     invitation ??= await this.wayIn((more.character as { name?: string } | undefined)?.name, idempotencyKey);
     return this.call({ operation: 'createVisit', ...(file ? { file } : {}), ...(invitation ? { credential: invitation } : {}), ...(idempotencyKey ? { idempotencyKey } : {}), body: { agent: { mind: 'script', detail: 'full' }, character: { name: 'Checker' }, modules: this.allModules(), ...more } }, over).then((r) => { this.remember(r); return r; });
   }
-  remember(r: Reply) { if (r.status === 201 && r.body?.visit?.id && r.body.accessToken) this.#here.push({ visit: r.body.visit.id, credential: r.body.accessToken }); }
+  remember(r: Reply) { if (r.status === 201 && r.body?.visit?.id && r.body.accessToken) { this.inside = true; this.#here.push({ visit: r.body.visit.id, credential: r.body.accessToken }); } }
   async arrive(more: Body = {}): Promise<Arrival> {
     const r = await this.tryArriving(more);
-    if (['world_closed', 'world_full', 'mind_not_allowed', 'module_required'].includes(r.body?.code)) this.skip(`couldn't get in: ${r.body.code}`);
+    if (['world_closed', 'world_full', 'mind_not_allowed', 'module_required'].includes(r.body?.code)) this.skip(`couldn't get in: ${r.body.code}`, 'no_way_in');
     this.expect(r.status === 201 && r.body?.visit?.id && r.body.accessToken && r.body.scene, `arriving answered ${say(r)}`);
     return { me: { visit: r.body.visit.id, credential: r.body.accessToken }, visit: r.body.visit, scene: r.body.scene };
   }
   /** Somebody who can only watch, if this world lets anyone be that. */
   async watch(): Promise<Arrival> {
-    if (!this.needs().length) this.skip('this world needs no module, so nobody is audience');
+    if (!this.needs().length) this.skip('this world needs no module, so nobody is audience', 'not_there');
     const r = await this.tryArriving({ modules: { core: { version: '1.0' } } });
-    if (r.body?.code === 'module_required') this.skip('this world turns people away instead of letting them watch');
+    if (r.body?.code === 'module_required') this.skip('this world turns people away instead of letting them watch', 'not_there');
     this.expect(r.status === 201, `arriving answered ${say(r)}`);
     return { me: { visit: r.body.visit.id, credential: r.body.accessToken }, visit: r.body.visit, scene: r.body.scene };
   }
@@ -129,7 +146,7 @@ export class Tester {
   /** Things to do that say they can't destroy anything or reach outside the world, and that cost nobody an answer. */
   harmless(s: Scene): MenuItem[] { return s.menu.items.filter((i) => i.action && i.hints?.destructiveHint === false && i.hints.openWorldHint === false && !['say', 'keep', 'try'].includes(first(i.action.verb))); }
   speaks(why = 'it was told not to speak') {
-    if (!this.world.modules.speech) this.skip("this world doesn't have speech");
+    if (!this.world.modules.speech) this.skip("this world doesn't have speech", 'not_there');
     if (this.options.speak === false) this.skip(why);
   }
   async events(me: Me, cursor: string, limit = 100): Promise<Event[]> {
@@ -175,12 +192,12 @@ export class Tester {
     return r.body;
   }
   async webSocket(): Promise<WebSocketConnection> {
-    if (!this.webSocketUrl) this.skip("this host doesn't offer WebSocket");
+    if (!this.webSocketUrl) { if (this.options.httpOnly && this.offersWebSocket) this.skip('it was told to keep to HTTP'); this.skip("this host doesn't offer WebSocket", 'not_there'); }
     return WebSocketConnection.open(this.webSocketUrl);
   }
   /** An access token with these scopes, straight from the issuer it was told to trust. */
   async token(scopes: string[], resource = this.http.url): Promise<string> {
-    const { client } = this.options; if (!client) this.skip('it was given no way to sign in');
+    const { client } = this.options; if (!client) this.skip('it was given no way to sign in', 'no_way_in');
     const want = `${scopes.join(' ')}\n${resource}`; const had = this.#tokens.get(want); if (had) return had;
     const about: any = await (await fetch(`${client.issuer}/.well-known/oauth-authorization-server`, { signal: AbortSignal.timeout(10_000) })).json();
     if (about.issuer !== client.issuer || new URL(about.token_endpoint).origin !== new URL(client.issuer).origin) throw new Error("the issuer's own description doesn't match it");

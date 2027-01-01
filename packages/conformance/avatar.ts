@@ -14,9 +14,9 @@ function changed(file: Uint8Array, change: (json: any) => void): Uint8Array {
   const b = Buffer.from(file); const n = b.readUInt32LE(12); const json = JSON.parse(b.toString('utf8', 20, 20 + n)); change(json); const text = Buffer.from(JSON.stringify(json)); const pad = Buffer.alloc((4 - (text.length % 4)) % 4, 0x20); const head = Buffer.from(b.subarray(0, 20)); const rest = b.subarray(20 + n); head.writeUInt32LE(text.length + pad.length, 12); head.writeUInt32LE(20 + text.length + pad.length + rest.length, 8); return new Uint8Array(Buffer.concat([head, text, pad, rest]));
 }
 const LOOK = { character: { name: 'Checker', look: { description: 'A tall four-sided tent.' } } };
-const files = (t: Tester) => { if (!settings(t).formats.includes('glb')) t.skip('it takes no glTF files'); };
+const files = (t: Tester) => { if (!settings(t).formats.includes('glb')) t.skip('it takes no glTF files', 'not_there'); };
 async function bring(t: Tester, file: Uint8Array, more: object = {}): Promise<Arrival & { avatar: Avatar }> {
-  const r = await t.tryArriving({ ...LOOK, ...more }, undefined, undefined, undefined, file); if (r.status === 503) t.skip(`couldn't get in: ${r.body.code}`); t.expect(r.status === 201, `arriving with a good file answered ${say(r)}`);
+  const r = await t.tryArriving({ ...LOOK, ...more }, undefined, undefined, undefined, file); if (r.status === 503) t.skip(`couldn't get in: ${r.body.code}`, 'no_way_in'); t.expect(r.status === 201, `arriving with a good file answered ${say(r)}`);
   if (r.body.visit.role === 'audience') t.skip('only watching is possible'); t.expect(r.body.visit.avatar, "a visitor who brought a file isn't told what became of it"); return { me: { visit: r.body.visit.id, credential: r.body.accessToken }, visit: r.body.visit, scene: r.body.scene, avatar: r.body.visit.avatar };
 }
 /** Anything there is to wear. */
@@ -25,18 +25,18 @@ const fetched = async (t: Tester, me: Arrival['me'], being: string) => t.call({ 
 
 export const checks: Record<string, Check> = {
   async 'AVATAR-1'(t: Tester) {
-    const wearer = await dress(t); const { avatar: _, ...rest } = t.allModules(); const plain = await t.tryArriving({ modules: rest }); if (plain.status === 503) t.skip(`couldn't get in: ${plain.body.code}`); t.expect(plain.status === 201, `arriving without the module answered ${say(plain)}`);
+    const wearer = await dress(t); const { avatar: _, ...rest } = t.allModules(); const plain = await t.tryArriving({ modules: rest }); if (plain.status === 503) t.skip(`couldn't get in: ${plain.body.code}`, 'no_way_in'); t.expect(plain.status === 201, `arriving without the module answered ${say(plain)}`);
     t.expect(!plain.body.visit.avatar, 'a visitor without the module got an avatar'); const x = (plain.body.scene.beings ?? []).find((b: { avatar?: unknown }) => b.avatar); t.expect(!x, `a visitor without the module was sent what ${x?.name} looks like`);
-    const other = await t.tryArriving(); if (other.status === 503) t.skip(`couldn't get in: ${other.body.code}`); t.expect(other.status === 201, `arriving with nothing to wear answered ${say(other)}`); const seen = (other.body.scene.beings ?? []).find((b: { id: string }) => b.id === wearer.visit.id); if (!seen) return "the second visitor couldn't see the first, so only their own visits were checked"; t.expect(seen.avatar, "a visitor with the module isn't told what another one looks like");
+    const other = await t.tryArriving(); if (other.status === 503) t.skip(`couldn't get in: ${other.body.code}`, 'no_way_in'); t.expect(other.status === 201, `arriving with nothing to wear answered ${say(other)}`); const seen = (other.body.scene.beings ?? []).find((b: { id: string }) => b.id === wearer.visit.id); if (!seen) return "the second visitor couldn't see the first, so only their own visits were checked"; t.expect(seen.avatar, "a visitor with the module isn't told what another one looks like");
   },
   async 'AVATAR-2'(t: Tester) {
-    const odd = await t.tryArriving({ avatar: { wear: `nothing_${letters(8)}` } }); if (odd.status === 503) t.skip(`couldn't get in: ${odd.body.code}`); if (odd.body?.visit?.role === 'audience') t.skip('only watching is possible'); t.expect(odd.status === 400 && odd.body?.code === 'avatar_refused', `choosing something that isn't in the wardrobe answered ${say(odd)}`); if (!settings(t).formats.length) return 'it takes no files';
+    const odd = await t.tryArriving({ avatar: { wear: `nothing_${letters(8)}` } }); if (odd.status === 503) t.skip(`couldn't get in: ${odd.body.code}`, 'no_way_in'); if (odd.body?.visit?.role === 'audience') t.skip('only watching is possible'); t.expect(odd.status === 400 && odd.body?.code === 'avatar_refused', `choosing something that isn't in the wardrobe answered ${say(odd)}`); if (!settings(t).formats.length) return 'it takes no files';
     const junk = await t.tryArriving(LOOK, undefined, undefined, undefined, new TextEncoder().encode('\0not a rig')); t.expect(junk.status === 400 && junk.body?.code === 'avatar_refused', `a file that is no rig answered ${say(junk)}`); files(t);
     const mute = await t.tryArriving({ character: { name: 'Checker' } }, undefined, undefined, undefined, figure()); t.expect(mute.status === 400 && mute.body?.code === 'invalid_request', `a file with no words for it answered ${say(mute)}`);
   },
   async 'AVATAR-3'(t: Tester) {
     files(t); for (const [what, change] of [['a picture', (j) => { j.images = [{ uri: 'https://tracker.invalid/shirt.png' }]; }], ['its corners', (j) => { j.buffers.push({ byteLength: 4, uri: 'https://tracker.invalid/more.bin' }); }]] as [string, (json: any) => void][]) {
-      const r = await t.tryArriving(LOOK, undefined, undefined, undefined, changed(figure(), change)); if (r.status === 503) t.skip(`couldn't get in: ${r.body.code}`); if (r.body?.visit?.role === 'audience') t.skip('only watching is possible'); t.expect(r.status === 400 && r.body?.code === 'avatar_refused', `a file with a link for ${what} answered ${say(r)}`);
+      const r = await t.tryArriving(LOOK, undefined, undefined, undefined, changed(figure(), change)); if (r.status === 503) t.skip(`couldn't get in: ${r.body.code}`, 'no_way_in'); if (r.body?.visit?.role === 'audience') t.skip('only watching is possible'); t.expect(r.status === 400 && r.body?.code === 'avatar_refused', `a file with a link for ${what} answered ${say(r)}`);
     }
   },
   async 'AVATAR-4'(t: Tester) {

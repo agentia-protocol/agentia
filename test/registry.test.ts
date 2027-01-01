@@ -16,7 +16,7 @@ import type { World } from 'visit/types';
 const stops: (() => unknown)[] = []; afterAll(async () => { for (const s of stops.reverse()) await s(); });
 const URL_ = 'https://worlds.example/v1/registry';
 const [MINUTE, HOUR, DAY] = [60_000, 3_600_000, 86_400_000];
-const GOOD: Found = { passed: 30, notChecked: 4, failures: [] };
+const GOOD: Found = { passed: 30, notChecked: 4, failures: [], reach: 'visited', gaps: { noWayIn: 0, notSeen: 3 } };
 
 /** Descriptions of worlds, to be changed as a test goes on. `false` is a world that doesn't answer. */
 function worlds() {
@@ -72,7 +72,7 @@ test('REGISTRY-2: a world that is silent for a day is away, and back when it ans
 });
 
 test('REGISTRY-3 and 5: it is tested before it is listed, and again when what matters changes', async () => {
-  let found: Found = { passed: 20, notChecked: 0, failures: [{ rule: 'VISIT-7', note: 'leaving was refused' }] }; let tests = 0;
+  let found: Found = { passed: 20, notChecked: 0, failures: [{ rule: 'VISIT-7', note: 'leaving was refused' }], reach: 'whole', gaps: { noWayIn: 0, notSeen: 0 } }; let tests = 0;
   const t = setup({ test: async () => { tests++; return found; } }); t.add('a');
   const no = await t.look('a'); expect(no).toMatchObject({ status: 'refused', reason: 'breaks_rules', failures: [{ rule: 'VISIT-7', note: 'leaving was refused' }] }); expect(faults('registry#Listing', no)).toEqual([]);
   // put right, and not tested again at once. Nobody has to ask twice
@@ -84,9 +84,30 @@ test('REGISTRY-3 and 5: it is tested before it is listed, and again when what ma
 
 test('REGISTRY-4: a listing repeats the world and says when it was checked', async () => {
   const t = setup(); t.add('a', { kinds: ['tavern', 'room'], languages: ['en-GB'], goodFor: ['talking'], pictureUrl: 'https://p.example/a.png', rules: ['Obey me.'] }); const l = await t.look('a');
-  expect(l.world).toEqual({ id: 'a', url: t.at('a'), name: 'World a', description: 'A place.', open: true, access: 'anyone', kinds: ['tavern', 'room'], languages: ['en-GB'], goodFor: ['talking'], contentRating: 'general', allowedMinds: ['ai', 'person'], modules: ['core'] });
-  expect(l.check).toEqual({ level: 'basic', passed: 30, notChecked: 4, checkedAt: '2026-12-28T12:00:00.000Z' }); expect(faults('registry#Listing', l)).toEqual([]); expect(Object.keys(l).sort()).toEqual(['check', 'createdAt', 'id', 'readAt', 'status', 'url', 'world']);
+  expect(l.world).toEqual({ id: 'a', url: t.at('a'), name: 'World a', description: 'A place.', open: true, access: 'anyone', kinds: ['tavern', 'room'], languages: ['en-GB'], goodFor: ['talking'], contentRating: 'general', allowedMinds: ['ai', 'person'], audience: { access: 'none', recorded: false }, conflict: 'none', atStake: 'nothing', appearanceChanges: 'never', externalEffects: 'none', modules: ['core'] });
+  expect(l.check).toEqual({ level: 'basic', reach: 'visited', passed: 30, notChecked: 4, gaps: { noWayIn: 0, notSeen: 3 }, checkedAt: '2026-12-28T12:00:00.000Z' }); expect(faults('registry#Listing', l)).toEqual([]); expect(Object.keys(l).sort()).toEqual(['check', 'createdAt', 'id', 'readAt', 'status', 'url', 'world']);
   t.add('bad', { name: 7 as unknown as string }); expect(await t.look('bad')).toMatchObject({ status: 'refused', reason: 'breaks_rules', failures: [{ rule: 'WORLD-2' }] });
+});
+
+test('REGISTRY-10: an invitation lets the test in once, is never kept, and a bad one changes nothing', async () => {
+  const KEY = 'inv_only_for_the_test_0123456789'; const came: (string | undefined)[] = []; const dir = mkdtempSync(join(tmpdir(), 'registry-')); const store = new SqliteStore(join(dir, 'r.db'));
+  const t = setup({ store, test: async (_u, _g, by) => { came.push(by?.invitation); const good = by?.invitation === KEY; if (by?.only && !good) return undefined; return { ...GOOD, reach: good ? 'visited' : 'outside', gaps: { noWayIn: good ? 0 : 20, notSeen: 0 } }; } }); t.add('a', { access: 'invitation' }); t.add('open');
+  const ask = async (id: string, invitation?: string) => { const r = await t.call('/listings', { url: t.at(id), ...(invitation ? { invitation } : {}) }); await t.registry.idle(); return r; }; const reach = async (id: string) => t.registry.get((await ask(id)).body.id).check!.reach;
+  expect(await reach('a')).toBe('outside'); const soon = await ask('a', KEY); expect([soon.status, soon.body.code]).toEqual([429, 'rate_limited']); expect(Number(soon.headers.get('retry-after'))).toBeGreaterThan(60); expect(came).toEqual([undefined]);
+  // somebody else's guess
+  t.clock.now += 11 * MINUTE; await ask('a', KEY.replace('only', 'mine')); expect(t.names()).toEqual(['a']); expect(await reach('a')).toBe('outside'); expect(came).toHaveLength(2);
+  t.clock.now += 2 * MINUTE; await ask('a', KEY); expect(t.names()).toEqual(['a']); expect(await reach('a')).toBe('visited'); expect(came).toEqual([undefined, KEY.replace('only', 'mine'), KEY]);
+  // nobody can have it tested again and again with one, nor a world that anybody may enter
+  t.clock.now += HOUR; await ask('a', KEY); await ask('open', KEY); expect(came.slice(3)).toEqual([undefined]); t.clock.now += HOUR; await ask('open', KEY); expect(came).toHaveLength(4);
+  expect(JSON.stringify([...store.load()])).not.toContain('inv_only'); expect((await t.call('/listings', { url: t.at('a'), invitation: 'short' })).status).toBe(400); t.registry.stop(); store.close(); rmSync(dir, { recursive: true });
+});
+test('REGISTRY-10: with the whole tool, an invitation gets it into a locked world', async () => {
+  const reg = open(); stops.push(() => reg.stop()); const host = new Host(['in', 'out'].map((id) => ({ ...lampRoom, world: { ...lampRoom.world, id, access: 'invitation' as const, registries: [reg.url] } })), { log: () => {}, limits: { arrivalsPerMinute: 1000 } }); const s = serve(host); stops.push(() => s.stop());
+  const { key } = host.owner('in').invite('The registry', undefined, { once: false }); const at = (id: string) => `${s.url}/v1/worlds/${id}`; const a = reg.registry.look(at('in'), key); const b = reg.registry.look(at('out'), key.replace(/.$/, (c) => (c === 'x' ? 'y' : 'x'))); await reg.registry.idle();
+  expect(reg.registry.get(a.id)).toMatchObject({ status: 'listed', check: { reach: 'visited', gaps: { noWayIn: 0 } } }); expect(reg.registry.get(b.id)).toMatchObject({ status: 'listed', check: { reach: 'outside' } }); expect(reg.registry.get(a.id).check!.passed).toBeGreaterThan(reg.registry.get(b.id).check!.passed + 10);
+}, 60_000);
+test('a test from before it said how far it got is done again', async () => {
+  const t = setup(); t.add('a'); const { id } = await t.look('a'); delete t.registry.get(id).check!.reach; t.clock.now += HOUR; await t.look('a'); expect(t.tested).toHaveLength(2); expect(t.registry.get(id).check!.reach).toBe('visited');
 });
 
 test('REGISTRY-6: finding, in an order that is the same for everybody', async () => {
@@ -169,6 +190,13 @@ test('REGISTRY-9: it finds, hears what the world says itself, goes in, and only 
   const peek = await look.r.use('peek', { world: 'found 1' }); expect(peek.text).toContain('"The Lamp Room"'); expect(peek.text).not.toContain('Not its name'); expect(peek.text).toContain("You can't go in."); expect((await look.r.use('arrive', { name: 'Pebble', world: 'found 1' })).isError).toBe(true); expect(look.r.visiting).toBe(0);
   const go = mind(reg.url); await go.r.use('find'); expect((await go.r.use('peek', { world: 'found 1' })).text).toContain('`arrive` with `world`: "found 1"'); expect((await go.r.use('arrive', { name: 'Pebble', world: 'Found 1' })).text).toContain('You are in.'); expect(go.record.map((e) => e.what)).toEqual(['looked_for', 'peeked', 'went_to', 'arrived']);
   for (const a of [{ world: 'found 2' }, { world: 'found 1', door: 'x' }, {}]) expect((await go.r.use('peek', a)).isError).toBe(true);
+});
+test('it is shown first where it may go, and told what the others take', async () => {
+  const card = { audience: { access: 'none', recorded: false }, conflict: 'none', atStake: 'nothing', appearanceChanges: 'never', externalEffects: 'none' }; const at = (n: string) => `https://${n}.example/v1/worlds/x`; const old = entry(at('old'), { name: 'Old' });
+  const seen = { ...entry(at('seen'), { name: 'Seen', ...card, audience: { access: 'public', recorded: true }, conflict: 'open' }) }; const shut = { ...entry(at('shut'), { name: 'Shut', ...card, access: 'invitation' }) }; (shut.check as any).reach = 'outside'; const fine = entry(at('fine'), { name: 'Fine', ...card }); const reg = liar(() => [seen, shut, old, fine]);
+  const lines = async (limits: Partial<Limits>) => (await mind(reg.url, limits).r.use('find')).text.split('\n').filter((l) => l.startsWith('- found')); const a = await lines({});
+  expect(a.map((l) => /"(\w+)"/.exec(l)![1])).toEqual(['Fine', 'Shut', 'Old', 'Seen']); expect(a[0]).toStartWith('- found 1:'); expect(a[3]).toContain("Your owner hasn't allowed what it takes: `public`, `conflict`."); expect(a[1]).toContain('Nobody has tested it from the inside.'); expect(a.slice(0, 3).join()).not.toContain('allowed');
+  expect((await lines({ allow: ['public', 'conflict'] })).join()).not.toContain('allowed');
 });
 test("REGISTRY-9: the owner's other limits hold, whatever the listing says", async () => {
   const mature = room({ ruleCard: { ...lampRoom.world.ruleCard, contentRating: 'mature' } }); const shut = room({ access: 'invitation' }); const reg = liar(() => [entry(mature), entry(shut)]); const t = mind(reg.url); await t.r.use('find');

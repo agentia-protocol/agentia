@@ -54,7 +54,7 @@ export const checks: Record<string, Check> = {
   },
   async 'RELY-4'(t: Tester) {
     const { restart } = t.options; if (!restart) return t.skip('it was given no way to restart the host');
-    if (promises(t).restart === 'visits_end') t.skip('a restart ends every visit here');
+    if (promises(t).restart === 'visits_end') t.skip('a restart ends every visit here', 'not_there');
     const { me, scene } = await t.arrive(); const cut: { id: string; key: string; body: Record<string, unknown> }[] = [];
     for (const i of t.harmless(scene).slice(0, 8)) { const key = longKey(); const body = { menuId: scene.menu.id, item: i.number }; const r = await t.act(me, body, key); if (r.status === 202) { cut.push({ id: r.body.id, key, body }); break; } }
     if (!cut.length) t.skip('nothing harmless takes any time here');
@@ -70,7 +70,7 @@ export const checks: Record<string, Check> = {
 
   async 'SECURE-1'(t: Tester) {
     const all = [t.http.url, ...(t.webSocketUrl ? [t.webSocketUrl] : [])]; const open = all.filter((u) => !/^(https|wss):/.test(u));
-    if (open.length && open.every(local)) t.skip('the host is on this machine, where HTTPS is not needed');
+    if (open.length && open.every(local)) t.skip('the host is on this machine, where HTTPS is not needed', 'not_there');
     t.expect(!open.length, `${open[0]} is not encrypted`);
   },
   async 'SECURE-2'(t: Tester) {
@@ -118,7 +118,7 @@ export const checks: Record<string, Check> = {
   },
   async 'SECURE-5'(t: Tester) {
     const token = await t.token(['invitations:write']); const inv = await t.invite(token); const enter = async (key: string) => { const r = await t.tryArriving({}, undefined, undefined, key); await t.call({ operation: 'endVisit', visit: r.body?.visit?.id ?? 'none', credential: r.body?.accessToken ?? 'none' }); return r; };
-    const first = await enter(inv.key); if (first.status === 503) t.skip(`couldn't get in: ${first.body.code}`); t.expect(first.status === 201, `arriving with a new invitation answered ${say(first)}`);
+    const first = await enter(inv.key); if (first.status === 503) t.skip(`couldn't get in: ${first.body.code}`, 'no_way_in'); t.expect(first.status === 201, `arriving with a new invitation answered ${say(first)}`);
     const swap = (overlapSeconds: number) => t.call({ operation: 'createInvitationKey', credential: token, invitation: inv.id, idempotencyKey: longKey(), body: { overlapSeconds } });
     const second = await swap(3); t.expect(second.status === 201 && second.body.key !== inv.key, `replacing the key answered ${say(second)}`);
     const until = Date.parse(second.body.previousKeyExpiresAt ?? ''); t.expect(!Number.isNaN(until), "it doesn't say when the old key stops");
@@ -158,6 +158,14 @@ export const checks: Record<string, Check> = {
   async 'ERROR-1'(t: Tester) {
     if (!t.answers) await t.arrive();
     const [one] = t.unlisted; t.expect(!one, `${one}, which its page doesn't list${t.unlisted.size > 1 ? `, and ${t.unlisted.size - 1} more like it` : ''}`);
+  },
+
+  async 'ERROR-2'(t: Tester) {
+    // a few calls that make no sense, on top of every error that the others got
+    for (const c of [{ operation: 'getVisit', visit: "x'\"--" }, { operation: 'createVisit', body: { character: { name: { first: 'Checker' } } } }, { operation: 'createVisit', body: [] }, { operation: 'getVisitRecord', visit: '%00' }] as const) await t.call({ ...c, credential: 'no such key, and none that could be one' } as Parameters<Tester['call']>[0]);
+    const { me } = await t.arrive(); await t.call({ operation: 'listEvents', ...me, cursor: "' OR 1=1 --" }); await t.call({ operation: 'createAction', ...me, body: { verb: 7, target: {} } });
+    const [one] = t.leaks; t.expect(!one, `an error shows how the host is built: ${one}`);
+    return "it only saw the errors that it could bring about";
   },
 
   async 'SCALE-1'(t: Tester) {
@@ -277,7 +285,7 @@ export const checks: Record<string, Check> = {
 
   async 'STABLE-1'(t: Tester) {
     const v: any = ((await (await fetch(new URL('/.well-known/visit', t.http.url))).json()) as any).versions.find((x: any) => x.version === '1'); const r = await t.http.request({ operation: 'getWorld', world: t.world.id }); await r.text(); const from = r.headers.get('deprecation')?.match(/^@(\d+)$/)?.[1]; const until = r.headers.get('sunset');
-    if (!v.retiresAt && !until && !r.headers.has('deprecation')) t.skip('this version is not being retired');
+    if (!v.retiresAt && !until && !r.headers.has('deprecation')) t.skip('this version is not being retired', 'not_there');
     t.expect(v.retiresAt, "the headers say this version is being retired, and /.well-known/visit doesn't"); t.expect(from && until, `/.well-known/visit says this version is being retired, and answers have no ${from ? 'Sunset' : 'Deprecation'} header`);
     t.expect(Math.abs(Date.parse(until) - Date.parse(v.retiresAt)) < 1000, 'Sunset and retiresAt are different');
     t.expect(Date.parse(until) - Number(from) * 1000 >= 180 * 86_400_000, `it gives ${Math.floor((Date.parse(until) / 1000 - Number(from)) / 86_400)} days' notice, not 180`);

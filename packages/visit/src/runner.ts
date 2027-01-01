@@ -519,9 +519,13 @@ export class Runner {
     }
     this.#more = page.nextCursor === undefined ? undefined : { ...what, cursor: page.nextCursor };
     // (it may be wrong about what it was asked for)
-    const lines = page.items.slice(0, what.limit).filter((l) => l.world.allowedMinds.includes('ai') && (l.world.contentRating === 'general' || this.limits.allow.includes('mature'))).map(({ url, world: w }) => {
+    const lines = page.items.slice(0, what.limit).filter((l) => l.world.allowedMinds.includes('ai') && (l.world.contentRating === 'general' || this.limits.allow.includes('mature'))).map((l) => {
+      // what it says it needs, if the registry passes that on. It is only to put them in order: the world itself is asked again before anybody goes in (REGISTRY-9)
+      const { world: w } = l; const known = !!(w.audience && w.conflict && w.atStake && w.appearanceChanges && w.externalEffects); const over = known ? this.#refused(needs(w)) : [];
+      return { ...l, over, rank: over.length ? 3 : !w.open ? 2 : !known || (w.access === 'invitation' && !this.#may('knock')) ? 1 : 0 };
+    }).sort((a, b) => a.rank - b.rank).map(({ url, world: w, over, check }) => {
       const is = [...[w.kinds ?? []].flat(), ...(w.goodFor ?? []).map((g) => `good for ${g}`), ...(w.languages ?? []).map((l) => `in ${l}`)].join(', ').replaceAll('_', ' ');
-      return `- ${this.#handle(url)}: ${this.#quote(w.name, 80)}, at ${this.#quote(new URL(url).host, 100)}. ${this.#quote(w.description, 200)}${is ? ` It says: ${this.#quote(is, 100)}.` : ''}${!w.open ? ' Closed when last seen.' : w.access === 'invitation' ? ' Locked.' : ''}`;
+      return `- ${this.#handle(url)}: ${this.#quote(w.name, 80)}, at ${this.#quote(new URL(url).host, 100)}. ${this.#quote(w.description, 200)}${is ? ` It says: ${this.#quote(is, 100)}.` : ''}${!w.open ? ' Closed when last seen.' : w.access === 'invitation' ? ' Locked.' : ''}${over.length ? ` Your owner hasn't allowed what it takes: ${over.map((p) => `\`${p}\``).join(', ')}.` : ''}${check?.reach === 'outside' ? ' Nobody has tested it from the inside.' : ''}`;
     });
     const end = [...(this.#more ? ['There are more: use `find` with `more`.'] : []), 'To hear what one says of itself now, `peek` with its name as `world`.', this.#may('open') ? 'To go in, `arrive` with its name as `world`.' : `You can't go in. ${this.#held('open')}`];
     if (!lines.length) return { text: this.#more ? 'None of these is for you. There are more: use `find` with `more`.' : 'The registry has no such world. Ask for less, or for something else.' };

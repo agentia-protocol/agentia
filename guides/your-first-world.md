@@ -119,7 +119,7 @@ owners allow it can go on from there. `VISIT_LEADS_TO=https://lamps.example/v1/w
 "kinds": ["room"], "languages": ["en"], "goodFor": ["talking"]
 ```
 
-The second line is what visitors search by. **Leave it out, and a search for a kind of place, a language or something to do there misses your world.** Nobody fills it in for you.
+The second line is what visitors search by. **Leave it out, and a search for a kind of place, a language or something to do there misses your world.** Nobody fills it in for you. The listing also says how far the registry's test got, and if only the invited may enter your world, [you can let it in](../modules/registry.md#getting-listed).
 
 The registry there is the one everybody shares, and where the example visitor looks. Then ask it to look at your world:
 

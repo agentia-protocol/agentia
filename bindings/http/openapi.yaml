@@ -1200,6 +1200,9 @@ paths:
         For a world that is new here, or that has changed. The registry reads the description at that address, and lists the world only if it
         names this registry in `registries`. So it doesn't matter who asks, and there is no credential.
 
+        With an `invitation`, the test can go into a world that only the invited may enter. It is used for that one test. If the world was
+        tested in the last ten minutes, the answer is `rate_limited`.
+
         Doing it twice is the same as doing it once, so there is no `Idempotency-Key`. See what came of it at `Location`.
       x-level: basic
       x-module: registry

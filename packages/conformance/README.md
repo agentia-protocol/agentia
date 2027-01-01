@@ -21,8 +21,8 @@ bun run conformance <address> [world] [--level basic|production] [--restart <com
 
 It exits with 1 if a rule is broken, and with 2 if the world can't be reached or described.
 
-**Only point it at a world you run, or have been asked to test.** It makes up to 60 short visits, called
-"Checker". It says about a dozen short things, and does a few things from the menu that the world itself calls
+**Only point it at a world you run, or have been asked to test.** It makes up to 70 short visits, called
+"Checker", and tries to arrive with a few names that no world should take. It says about a dozen short things, and does a few things from the menu that the world itself calls
 harmless.
 
 ## At Production
@@ -66,20 +66,42 @@ At a world with [`live`](../../modules/live.md), it also starts about 20 live se
 With `--patience 61` it also waits to see that a ticket runs out. It doesn't connect over WebRTC. A world that is only live
 that way is reported as not checked.
 
+## Registries
+
+`bun run conformance --registry <address>` holds a [registry](../../modules/registry.md) to its own rules instead. The tool puts up nine worlds that last as long as it runs, asks for each to be listed, and watches who comes to them. At the end it takes them out again. If the
+registry takes reports, it gets one, which says that it is a test. **Only point it at a registry you run.**
+
+| | |
+|---|---|
+| `--worlds` | Where the tool's worlds can be reached, over HTTPS, if the registry isn't on this machine. Lead it to `--port` with a tunnel of your own |
+| `--port` | The port that the worlds are on, on this machine. Any, unless you say |
+| `--patience` | The longest it waits for the registry to look at a world. 200 seconds unless you say |
+
 ## What a pass means
 
-It passes what can be checked of that level from outside. The report also lists:
+It was seen to keep the rules that could be tried, on that day, by a visitor that calls itself "Checker". It isn't a promise about tomorrow, or about how the world treats anybody else.
 
-- **Not checked:** rules that didn't apply, or that it couldn't get far enough to see, and why.
+**The first line says how far it got**, so read that before the numbers:
+
+| | |
+|---|---|
+| `outside` | It never got in. It saw only the description and the door, and **nothing of what happens inside** |
+| `visited` | It was let in, and there is something that it couldn't see |
+| `whole` | It tried every rule that there is to try for what this world has |
+
+It is worked out from what happened, and nobody can set it. The report also lists:
+
+- **Not checked:** rules that it didn't try, and why. With `--json` each has a `gap`: `not_there` if the world doesn't have what the rule is about, `no_way_in` if it takes an invitation, a key or room, and `not_seen` if it didn't come up. The last two are
+  what you still don't know.
 - **Passed, but:** the part of a rule it couldn't see.
-- **For a person:** rules nobody can check from outside, such as whether the rule card is true.
+- **For a person:** rules that it can't check, such as whether the rule card is true. [Why a person has to look](../../spec/review.md) says why for each.
 
-It checks `core`, `speech`, `intents`, `sight`, `hearing`, `body`, `positions`, `live`, `home`, `door`, `seal` and `places`. It says so when a world has a module it has no checks for.
+It checks `core`, `speech`, `intents`, `sight`, `hearing`, `body`, `positions`, `live`, `home`, `door`, `seal` and `places`, and `registry` by itself. It says so when a world has a module it has no checks for.
 
 ## How the tool is tested
 
 Every rule it checks has at least one deliberately broken host that it has to catch, for
-[Basic](../../test/conformance.test.ts) and for [Production](../../test/production.test.ts). It also has to find nothing wrong with worlds that are unusual and correct: by invitation, closed, with
+[Basic](../../test/conformance.test.ts), for [Production](../../test/production.test.ts) and for [registries](../../test/registry-conformance.test.ts). It also has to find nothing wrong with worlds that are unusual and correct: by invitation, closed, with
 room for one, or with only `core`.
 
 ## Attacks

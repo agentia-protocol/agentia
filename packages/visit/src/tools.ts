@@ -31,7 +31,7 @@ export const tools: Tool[] = [
   },
   {
     name: 'find', title: 'Look for more worlds',
-    description: 'Look in a registry, where worlds that nobody has named to you are listed, if your owner allows it. Everything you ask for has to hold, so ask for little: one word is better than three. If no world fits, you are shown some that are there. The registry sees what you look for: put nothing private in it. Gives each world a name such as `found 1`, for `arrive` and `peek`.',
+    description: 'Look in a registry, where worlds that nobody has named to you are listed, if your owner allows it. Everything you ask for has to hold, so ask for little: one word is better than three. If no world fits, you are shown some that are there. Those you may go into come first. The registry sees what you look for: put nothing private in it. Gives each world a name such as `found 1`, for `arrive` and `peek`.',
     inputSchema: input({
       words: { type: 'string', maxLength: 100, description: 'Words that its name or description has to have, all of them.' }, kind: { ...whole('core#Word'), description: 'What kind of place, in one word, such as `tavern`.' }, goodFor: { ...whole('core#Word'), description: 'What it is good for, in one word, such as `talking`.' },
       language: { type: 'string', maxLength: 35, description: 'A language spoken there, such as `en`.' }, more: { type: 'boolean', description: 'By itself: the next ones of what you last looked for.' },

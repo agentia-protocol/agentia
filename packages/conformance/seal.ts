@@ -16,7 +16,7 @@ function seals(t: Tester) {
   /** Arrives with a proof, and nothing else unless it is said. */
   const show = async (dpop: string, { credential, name = 'Checker' }: { credential?: string; name?: string } = {}): Promise<Reply> => {
     const r = await t.call({ operation: 'createVisit', dpop, idempotencyKey: longKey(), ...(credential ? { credential } : {}), body: { owner: 'Somebody', agent: { mind: 'script' }, character: { name }, modules: t.allModules() } }); t.remember(r);
-    if (FULL.includes(r.body?.code)) t.skip(`couldn't get in: ${r.body.code}`); return r;
+    if (FULL.includes(r.body?.code)) t.skip(`couldn't get in: ${r.body.code}`, 'no_way_in'); return r;
   };
   const leave = (r: Reply) => t.call({ operation: 'endVisit', visit: r.body.visit.id, credential: r.body.accessToken });
   /** With what gets it into a world by invitation, if it has that. */
@@ -41,7 +41,7 @@ export const checks: Record<string, Check> = {
   },
   async 'SEAL-2'(t: Tester) {
     const s = seals(t); const [me, other] = await Promise.all([make(), make()]); const id = async (k: Mine, name?: string) => { const r = await s.come(k, name); await s.leave(r); return r.body.visit.characterId as string | undefined; };
-    const first = await id(me); if (!first) t.skip("this world doesn't remember its visitors");
+    const first = await id(me); if (!first) t.skip("this world doesn't remember its visitors", 'not_there');
     t.expect((await id(me)) === first, 'the same seal and name came back as somebody new'); t.expect((await id(other)) !== first, 'another seal is the same character'); t.expect((await id(me, 'Somebody else')) !== first, 'another name with the same seal is the same character');
     const bare = await t.arrive(); t.expect(bare.visit.characterId !== first, 'somebody with no seal is the same character');
   },
@@ -52,7 +52,7 @@ export const checks: Record<string, Check> = {
     if (!shown.length) return 'it was never shown whose the visitor was';
   },
   async 'SEAL-4'(t: Tester) {
-    const key = t.options.once; if (!key) t.skip('it was given no one-time invitation (see VISIT_ONE_TIME_INVITATION)');
+    const key = t.options.once; if (!key) t.skip('it was given no one-time invitation (see VISIT_ONE_TIME_INVITATION)', 'no_way_in');
     const s = seals(t); const [me, other] = await Promise.all([make(), make()]); const bare = await t.call({ operation: 'createVisit', credential: key, idempotencyKey: longKey(), body: { character: { name: 'Checker' } } }); t.remember(bare); t.expect(bare.status === 401, `a one-time invitation with no seal answered ${say(bare)}`);
     const first = await s.show(await s.proof(me), { credential: key }); t.expect(first.status === 201, `a one-time invitation with its first seal answered ${say(first)}`); await s.leave(first);
     const second = await s.show(await s.proof(other), { credential: key }); t.expect(second.status === 401, `a one-time invitation with a second seal answered ${say(second)}`);

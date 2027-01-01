@@ -24,14 +24,23 @@ const GIVEN_UP = 30 * DAY;
 
 export interface Failure { rule: string; note?: string }
 /** What the testing tool saw. */
-export interface Found { passed: number; notChecked: number; failures: Failure[] }
+export interface Found {
+  passed: number; notChecked: number; failures: Failure[];
+  /** How far it got, as the tool says it. */
+  reach: HowFar;
+  /** Of those that weren't checked: how many it had no way in for, and how many it just didn't see. The rest are about what the world doesn't have. */
+  gaps: { noWayIn: number; notSeen: number };
+}
+export type HowFar = 'outside' | 'visited' | 'whole';
 export interface ListedWorld {
   id: string; url: string; name: string; description: string; open: boolean; access: World['access']; veiled?: boolean;
   kinds?: World['kinds']; languages?: string[]; goodFor?: string[]; contentRating: string; allowedMinds: string[]; modules: string[];
+  /** The rest of the rule card that an owner may have a limit about. A registry that is older leaves it out. */
+  audience?: { access: 'none' | 'owner' | 'public'; recorded: boolean }; conflict?: string; atStake?: string; appearanceChanges?: string; externalEffects?: string;
 }
 export interface Listing {
   id: string; url: string; status: 'checking' | 'listed' | 'away' | 'refused'; reason?: string; detail?: string; failures?: Failure[]; world?: ListedWorld;
-  check?: { level: 'basic'; passed: number; notChecked: number; checkedAt: string }; createdAt: string; readAt?: string;
+  check?: { level: 'basic'; reach?: HowFar; passed: number; notChecked: number; gaps?: Found['gaps']; checkedAt: string }; createdAt: string; readAt?: string;
 }
 /** A listing, and what is only for the registry to know. */
 interface Row extends Listing {
@@ -50,8 +59,11 @@ export interface RegistryOptions {
   name: string;
   description: string;
   contactUrl?: string;
-  /** Holds a world against the rules at Basic. It throws if the world couldn't be tried. */
-  test: (worldUrl: string, get: Fetch) => Promise<Found>;
+  /**
+   * Holds a world against the rules at Basic. It throws if the world couldn't be tried. The invitation is a stranger's word: if it gets nobody in, the
+   * test goes on without it, or with `only` stops there and gives nothing. Don't keep it, log it or send it anywhere else.
+   */
+  test: (worldUrl: string, get: Fetch, by?: { invitation: string; only: boolean }) => Promise<Found | undefined>;
   /** Why this registry doesn't want a world, for its owner to read, or nothing. */
   refuse?: (world: World) => string | undefined;
   /** Somebody looks at these. Without it, the registry takes none. */
@@ -84,6 +96,8 @@ export class Registry {
   readonly #fetch: Fetch;
   readonly #now: () => number;
   readonly #busy = new Map<string, Promise<void>>();
+  /** To get past a locked door, for one test. It is only ever here, and never in the store. */
+  readonly #invited = new Map<string, string>();
   #stopped = false;
 
   constructor(readonly o: RegistryOptions) {
@@ -118,11 +132,16 @@ export class Registry {
   }
 
   // --- looking at worlds
-  /** Asks for a look at a world. What comes of it is in the listing. */
-  look(url: string): Listing {
+  /** Asks for a look at a world. What comes of it is in the listing. With an invitation, the test can go in where only the invited may. */
+  look(url: string, invitation?: string): Listing {
     const wrong = faults('core#WorldUrl', url);
     if (wrong.length) throw new CallError('invalid_request', 'That isn’t the full address of a world.', { errors: [{ pointer: '/url', detail: wrong[0]!.detail }] });
     let r = this.#rows.get(this.#byUrl.get(url) ?? '');
+    if (r && invitation !== undefined && r.reason !== 'removed') {
+      // (it is used at once or not at all, so that it needn't be kept)
+      const wait = this.#line.has(r.id) ? MINUTE : Math.max((r.testedAt ?? 0) + REST, (r.lookedAt ?? 0) + MINUTE) - this.#now();
+      if (wait > 0) throw new CallError('rate_limited', 'It was looked at a moment ago. Send the invitation again after that.', {}, Math.ceil(wait / 1000));
+    }
     if (r && (r.reason === 'removed' || this.#now() - (r.lookedAt ?? 0) < MINUTE)) return this.#shown(r);
     if (this.#line.size >= 1000 && !(r && this.#line.has(r.id))) throw new CallError('busy', 'Many worlds are waiting to be looked at.', {}, 600);
     if (!r && this.#rows.size >= MOST) {
@@ -131,6 +150,7 @@ export class Registry {
       this.#forget(old);
     }
     if (!r) { r = { id: `lst_${randomBytes(9).toString('base64url')}`, url, status: 'checking', createdAt: this.#at(this.#now()) }; this.#keep(r); }
+    if (invitation !== undefined) this.#invited.set(r.id, invitation);
     this.#queue(r);
     return this.#shown(r);
   }
@@ -155,7 +175,7 @@ export class Registry {
   async idle(): Promise<void> { while (this.#busy.size) await Promise.all(this.#busy.values()); }
 
   async #visit(before: Row): Promise<void> {
-    const was = { ...before, lookedAt: this.#now() };
+    const was = { ...before, lookedAt: this.#now() }; const invitation = this.#invited.get(before.id); this.#invited.delete(before.id);
     /** Taken out, or forgotten, while the world was being read. */
     const gone = () => this.#stopped || this.#rows.get(before.id) !== before;
     let world: World;
@@ -179,19 +199,23 @@ export class Registry {
       }
       const tested = digest(JSON.stringify([world.access, world.modules, world.ruleCard, world.veiled]));
       let { check, testedAt } = row;
-      if (!check || row.tested !== tested || row.status === 'refused') {
+      // (one from before tests said how far they got is tested again)
+      const due = !check?.reach || row.tested !== tested || row.status === 'refused'; const by = invitation !== undefined && world.access === 'invitation' ? { invitation, only: !due } : undefined;
+      if (due || (by && check!.reach === 'outside')) {
         // not again at once, whoever asks. Until then it isn't listed, and nobody has to ask again (see `tick`)
         if (testedAt !== undefined && this.#now() - testedAt < REST) {
           const { reason: _r, detail: _d, failures: _f, world: _w, check: _c, readAt: _a, tested: _t, ...rest } = row;
           return this.#keep({ ...rest, status: 'checking' });
         }
         testedAt = this.#now();
-        const found = await this.o.test(was.url, this.#fetch).catch((e: Error) => { this.o.log?.(`testing ${was.url}: ${e.message}`); return undefined; });
+        const found = await this.o.test(was.url, this.#fetch, by).catch((e: Error) => { this.o.log?.(`testing ${was.url}: ${e.message}`); return undefined; });
         if (gone()) return;
+        // an invitation that is no good, whoever sent it, changes nothing about a world that is listed
+        if (by?.only && !found) return this.#keep({ ...row, status: 'listed', world: listed(world), check: check!, tested, readAt: this.#at(was.lookedAt) });
         row.testedAt = testedAt;
         if (!found) throw new Refusal('unreachable', 'It answered, and then couldn’t be tested. Ask again.');
         if (found.failures.length) throw new Refusal('breaks_rules', 'It breaks a rule. Put it right and ask again. It is tested at most once in ten minutes.', found.failures.slice(0, 100).map((f) => ({ rule: f.rule, ...(f.note ? { note: f.note.slice(0, 300) } : {}) })));
-        check = { level: 'basic', passed: found.passed, notChecked: found.notChecked, checkedAt: this.#at(this.#now()) };
+        check = { level: 'basic', reach: found.reach, passed: found.passed, notChecked: found.notChecked, gaps: found.gaps, checkedAt: this.#at(this.#now()) };
       }
       const { reason: _r, detail: _d, failures: _f, ...rest } = row;
       this.#keep({ ...rest, status: 'listed', world: listed(world), check, tested, readAt: this.#at(was.lookedAt) });
@@ -315,7 +339,7 @@ export class Registry {
         allow('GET', 'POST');
         if (req.method === 'GET') return send(200, this.find(at.searchParams), { 'Cache-Control': 'public, max-age=60' });
         this.#count('look', from);
-        const listing = this.look((await posted('registry#ListingRequest') as { url: string }).url);
+        const { url, invitation } = await posted('registry#ListingRequest') as { url: string; invitation?: string }; const listing = this.look(url, invitation);
         return send(202, listing, { Location: `${this.o.url}/listings/${listing.id}` });
       }
       if (reports === undefined) { allow('GET'); return send(200, this.get(id)); }
@@ -333,10 +357,10 @@ export class Registry {
 
 /** What a listing repeats of a description. */
 function listed(w: World): ListedWorld {
-  const card = w.ruleCard as { contentRating: string; allowedMinds: string[] };
+  const { contentRating, allowedMinds, audience, conflict, atStake, appearanceChanges, externalEffects } = w.ruleCard as Required<Omit<ListedWorld, 'modules'>>;
   const { id, url, name, description, open, access, veiled, kinds, languages, goodFor } = w;
   return {
     id, url, name, description, open, access, ...(veiled ? { veiled } : {}), ...(kinds ? { kinds } : {}), ...(languages ? { languages } : {}), ...(goodFor ? { goodFor } : {}),
-    contentRating: card.contentRating, allowedMinds: card.allowedMinds, modules: Object.keys(w.modules),
+    contentRating, allowedMinds, audience: { access: audience.access, recorded: audience.recorded }, conflict, atStake, appearanceChanges, externalEffects, modules: Object.keys(w.modules),
   };
 }

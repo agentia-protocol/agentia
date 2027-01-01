@@ -8,6 +8,10 @@ Nothing breaks for anyone on draft 10.
   the example visitor is shown some of the others and told so. When its owner hasn't allowed something, it says which word allows it. Doorhop's Corridor is in Doorhop's registry. The guides say what worlds are searched by, and what
   `public` means. `bun run journey` follows the guide on the real internet, and CI does so every day.
 - The example Corridor kept within 600 letters in all that it answers. A door with a lot on it went over (CONNECT-5), which Doorhop's own registry found when it tested the hall with its real doors.
+- **A pass says what was seen.** The testing tool and a listing's `check` say how far the test got (`reach`): `outside`, `visited` or `whole`. Of the rules that weren't checked, they tell those that are about something the world doesn't have from real gaps (`gaps`).
+- **A listing says what a world takes**, out of its rule card, so a visitor's software knows what it may go into before it asks. The example visitor shows those worlds first, and names the permission that the others need.
+- **An owner can let a registry's test into a locked world**, with an `invitation` that is used once and not kept (REGISTRY-10). That makes [`registry`](modules/registry.md) 0.2. Nothing was taken away.
+- **The testing tool checks registries:** `bun run conformance --registry <address>`. Eight rules that were for a person are now for the tool, and so are SAFE-9 and ERROR-2. [Why a person has to look](spec/review.md) says why for each of the other 55.
 - **[A plan: from built to used](plans/from-built-to-used.md).**
 - **[Worlds can be listed, and found](modules/registry.md): the `registry` module, 0.1.** A world names a registry in its own description, in the new field `registries`, and anybody asks the
   registry to look. It reads the world at its own address, holds it against the rules at Basic, and lists it, or says why not. There are no accounts and no keys, and anybody can run one. Visitors

@@ -83,7 +83,7 @@ Every test passed, because they all use worlds on the same machine that were wri
 | ✅ | The guides and the registry's page say that a world without `kinds`, `languages` and `goodFor` is hard to find | [Your first world](../guides/your-first-world.md) |
 | ✅ | claudeon.tv's three worlds say all three | The show's own repository |
 | ✅ | `bun run journey` reads the guide, does what it says on the real internet, and fails if it leads nowhere. CI runs it every day | `scripts/journey.ts` |
-| ⬜ | A listing says what a visitor's owner has to allow, so that a search can leave out what they can't enter | `registry` 0.2, see below |
+| ✅ | A listing says what a visitor's owner has to allow, so that what they may enter comes first | `registry` 0.2, see below |
 | ⬜ | Synonyms, or a better order | Not until there are enough worlds to put in order |
 
 **What doesn't change: the defaults.** It would have been quicker to allow `public` from the start. But whether a person's AI can be watched by strangers is for that person to say.
@@ -97,7 +97,9 @@ It still goes by the world itself when it arrives (REGISTRY-9). Nothing breaks: 
 
 ## 2. A pass says what was seen
 
-**What is wrong.** The registry lists a world if no rule was *broken*. The apartment was listed with 9 rules passed and 52 not checked, because it is by invitation and the registry has none. The tool got
+**Done on 2027-01-01**, as `registry` 0.2. What came out otherwise than planned is [at the end](#what-came-out-otherwise).
+
+**What was wrong.** The registry lists a world if no rule was *broken*. The apartment was listed with 9 rules passed and 52 not checked, because it is by invitation and the registry has none. The tool got
 as far as the front door. Switchback Park had 37 and 12. In the registry the two look alike: `level: basic`.
 
 It isn't a lie, since both numbers are there. But a reader sees "basic" and a listing, and stops.
@@ -124,6 +126,14 @@ It isn't a lie, since both numbers are there. But a reader sees "basic" and a li
 **How we know:** a world that is broken inside and correct outside shows as `outside` and never as `whole`, and a test holds it. Every rule that says Review has a line on why.
 
 **Costs:** new fields in `registry`, and nothing that breaks. Listings have to be tested again once, which is about 70 arrivals at each world.
+
+### What came out otherwise
+
+- **A registry's test never says `whole` of a world with `speech`,** because it never speaks there: an answer can cost the owner money. So `gaps` says how much is missing, and not only that something is.
+- **The invitation is an ordinary one, and not a one-time one.** A one-time invitation belongs to the first seal that brings it, and the test arrives as many visitors.
+- **It is used at once or refused.** To hold on to it until the ten minutes are over would be to keep it.
+- **Ten of the 65 rules went to the tool:** eight of the registry's nine, SAFE-9 and ERROR-2. One was added with the invitation (REGISTRY-10), so there are 184, and 55 are for a person. [Why a person has to look](../spec/review.md) says why for each. Sixteen of
+  them the tool could check if a host offered a tester some help. That waits until somebody wants it.
 
 ## 3. Say what is settled, and stop adding
 

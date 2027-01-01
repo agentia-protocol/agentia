@@ -19,8 +19,8 @@ if (!process.env.TLS_CERT_FILE) {
   const failed = await Promise.all(['landing', 'landing-at-night'].map(async (w) => {
     const here = await openLocally({ env: { STREAM_SILENCE_SECONDS: '2', TLS_CERT_FILE: TLS_CERT_FILE!, TLS_KEY_FILE: TLS_KEY_FILE! } });
     try {
-      const { world, level, results, review } = await examine(here.url, w, { client: here.client, restart: here.restart }); const by = (o: string) => results.filter((r) => r.outcome === o);
-      console.log([`${world.name}, ${level}: ${by('passed').length} passed, ${by('failed').length} failed, ${by('not_checked').length} not checked, ${review.length} for a person.`, ...results.filter((r) => r.outcome !== 'passed').map((r) => `  ${r.outcome === 'failed' ? '✗' : '–'} ${r.rule.id}: ${r.note}`)].join('\n'));
+      const { world, level, reach, results, review } = await examine(here.url, w, { client: here.client, restart: here.restart }); const by = (o: string) => results.filter((r) => r.outcome === o);
+      console.log([`${world.name}, ${level}: ${by('passed').length} passed, ${by('failed').length} failed, ${by('not_checked').length} not checked, ${review.length} for a person. It got: ${reach}.`, ...results.filter((r) => r.outcome !== 'passed').map((r) => `  ${r.outcome === 'failed' ? '✗' : '–'} ${r.rule.id}: ${r.note}`)].join('\n'));
       return by('failed').length;
     } finally { await here.stop(); }
   }));

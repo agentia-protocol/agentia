@@ -107,7 +107,7 @@ export class Exams {
       fetch: (url, init = {}) =>
         get(url, { ...init, signal: init.signal ? AbortSignal.any([init.signal, until]) : until }),
     }).then(
-      ({ results, review }): Exam['found'] => {
+      ({ reach, results, review }): Exam['found'] => {
         const of = (outcome: string) => results.filter((r) => r.outcome === outcome);
         const say = ({ rule, note = '' }: (typeof results)[number]) => ({
           rule: rule.id,
@@ -115,9 +115,11 @@ export class Exams {
           note: note.slice(0, 300),
         });
         return {
+          reach,
           passed: of('passed').length,
           failed: of('failed').map(say),
-          notChecked: of('not_checked').map(say),
+          notChecked: results.filter((r) => r.gap && r.gap !== 'not_there').map(say),
+          notThere: results.filter((r) => r.gap === 'not_there').length,
           forAPerson: review.length,
         };
       },

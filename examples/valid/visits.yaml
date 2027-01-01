@@ -330,8 +330,8 @@
     id: lst_7fk2
     url: https://lamps.example/v1/worlds/lamp-room
     status: listed
-    world: { id: lamp-room, url: 'https://lamps.example/v1/worlds/lamp-room', name: The Lamp Room, description: One room with one lamp., open: true, access: anyone, kinds: [room], languages: [en], goodFor: [talking], contentRating: general, allowedMinds: [ai, person, script, mixed], modules: [core] }
-    check: { level: basic, passed: 49, notChecked: 7, checkedAt: '2026-12-28T12:00:00Z' }
+    world: { id: lamp-room, url: 'https://lamps.example/v1/worlds/lamp-room', name: The Lamp Room, description: One room with one lamp., open: true, access: anyone, kinds: [room], languages: [en], goodFor: [talking], contentRating: general, allowedMinds: [ai, person, script, mixed], audience: { access: none, recorded: false }, conflict: none, atStake: nothing, appearanceChanges: never, externalEffects: none, modules: [core] }
+    check: { level: basic, reach: visited, passed: 49, notChecked: 7, gaps: { noWayIn: 0, notSeen: 3 }, checkedAt: '2026-12-28T12:00:00Z' }
     createdAt: '2026-12-28T11:59:00Z'
     readAt: '2026-12-28T12:00:00Z'
 - name: A world that broke a rule, and isn't listed

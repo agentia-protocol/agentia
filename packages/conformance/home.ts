@@ -24,12 +24,12 @@ export async function openTestHome(port = 0): Promise<TestHome> {
 
 const FULL = ['world_full', 'world_closed', 'mind_not_allowed'];
 function home(t: Tester) {
-  const h = t.options.home; if (!h) t.skip("it isn't this world's home (see --home)");
+  const h = t.options.home; if (!h) t.skip("it isn't this world's home (see --home)", 'no_way_in');
   const url = (t.world as World).url;
   const pass = (odd?: Odd) => h.sign(url, odd);
   const come = (credential: string, key?: string, more: object = {}) => t.tryArriving({ character: { name: 'Somebody else' }, ...more }, key, undefined, credential);
   /** Gets in, or says what is wrong. */
-  const enter = async (odd?: Odd, why = 'arriving with a good pass') => { const r = await come(await pass(odd)); if (FULL.includes(r.body?.code)) t.skip(`couldn't get in: ${r.body.code}`); t.expect(r.status === 201, `${why} answered ${say(r)}`); return r; };
+  const enter = async (odd?: Odd, why = 'arriving with a good pass') => { const r = await come(await pass(odd)); if (FULL.includes(r.body?.code)) t.skip(`couldn't get in: ${r.body.code}`, 'no_way_in'); t.expect(r.status === 201, `${why} answered ${say(r)}`); return r; };
   const refuse = async (odd: Odd, what: string, code = 'unauthorized') => { const r = await come(await pass(odd)); t.expect(r.body?.code === code, `a pass ${what} answered ${say(r)}`); };
   const remove = async (body: object, claims: Record<string, unknown> = {}): Promise<Reply> => t.call({ operation: 'createRemoval', credential: await h.sign(url, { claims: { sub: 'home', scope: 'visits:end', owner: undefined, character: undefined, ...claims } }), body });
   const state = async (r: Reply) => { const v = await t.call({ operation: 'getVisit', visit: r.body.visit.id, credential: r.body.accessToken }); return v.body?.endReason ?? v.body?.status ?? say(v); };
@@ -86,7 +86,7 @@ export const checks: Record<string, Check> = {
     await Bun.sleep(1100); await enter({ claims: { sub } }, 'a pass given after the removal');
   },
   async 'HOME-7'(t: Tester) {
-    const { pass, come } = home(t); const sub = somebody(); const [one, key] = [await pass({ claims: { sub } }), longKey()]; const first = await come(one, key); if (FULL.includes(first.body?.code)) t.skip(`couldn't get in: ${first.body.code}`); t.expect(first.status === 201, `arriving with a good pass answered ${say(first)}`);
+    const { pass, come } = home(t); const sub = somebody(); const [one, key] = [await pass({ claims: { sub } }), longKey()]; const first = await come(one, key); if (FULL.includes(first.body?.code)) t.skip(`couldn't get in: ${first.body.code}`, 'no_way_in'); t.expect(first.status === 201, `arriving with a good pass answered ${say(first)}`);
     const same = async (p: string, what: string) => { const r = await come(p, key); t.expect(r.status === 201 && r.body.visit?.id === first.body.visit.id, `the same arrival, sent again with ${what}, answered ${say(r)}${r.status === 201 ? ' with another visit' : ''}`); };
     await same(one, 'the same pass'); const fresh = await pass({ claims: { sub } }); await same(fresh, 'a new pass');
     for (const [p, k, what] of [[one, longKey(), 'another key'], [one, undefined, 'no key'], [fresh, longKey(), 'another key, after it was good for a repeat']] as const) { const r = await come(p, k); t.expect(r.body?.code === 'unauthorized', `a used pass with ${what} answered ${say(r)}`); }

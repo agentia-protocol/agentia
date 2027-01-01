@@ -1,4 +1,4 @@
-# `registry` 0.1
+# `registry` 0.2
 
 Where worlds are listed, so that a visitor can find one that nobody told it about. Schema: [`registry.yaml`](../spec/schema/registry.yaml).
 
@@ -51,6 +51,16 @@ curl https://worlds.example/v1/registry/listings \
 **3. See what came of it**, at the `Location` in the answer. It is `checking` at first. Then it is `listed`, or `refused` with a
 [`reason`](../vocab/listing-reasons.yaml) and, if it broke a rule, which one. Put it right and ask again.
 
+**If only the invited may enter,** the test gets as far as your door, and the listing says `outside`. To have it go in, make an ordinary invitation for it (not a one-time one), and send the key along:
+
+```sh
+curl https://worlds.example/v1/registry/listings \
+  -H 'Content-Type: application/json' -d '{"url":"https://attic.example/v1/worlds/attic","invitation":"inv_…"}'
+```
+
+It is used for that one test, sent to nobody but your world, and not kept (REGISTRY-10). **Whoever runs the registry could still use it,** so revoke it when the listing says `visited`. If the world was tested in the last ten minutes, the answer is
+`rate_limited`, and says when to send it again. When the world changes it is tested again without one, and may be back at `outside`.
+
 **To leave,** take the address out of `registries`. The registry finds out the next time it reads the description, or sooner if you ask it to look.
 
 **When something changes,** ask it to look, or wait. It reads a world at most once a minute, whoever asks, and tests it at most once in ten. It reads each description again by itself, as often as `readsEveryHours` says.
@@ -85,6 +95,24 @@ All are under the registry's address, and none takes a credential. A host that h
 
 A listing keeps two things apart: `world` is what the world says of itself, and `check` is what the testing tool saw, and when.
 
+**What a visitor's owner would have to allow** is in `world` too, out of the rule card: `audience`, `conflict`, `atStake`, `appearanceChanges`, `externalEffects` and `contentRating`. So a visitor's software can tell which
+worlds it may go into before it asks any of them. The example visitor puts those first, and says of the others what they take. It sends the registry nothing about what its owner allows. The world's own rule card is what counts when it gets there (REGISTRY-9).
+
+### How far the test got
+
+**`listed` means that no rule was seen to be broken.** That can be because everything was looked at, or because the door was locked. So `check` says which:
+
+| `reach` | |
+|---|---|
+| `outside` | The tool never got in. It saw the description and the door, and **nothing of what happens inside** |
+| `visited` | It was let in, and there is something it couldn't see |
+| `whole` | It tried every rule that there is to try for what this world has |
+
+`passed` is how many rules it saw the world keep, and `notChecked` how many it didn't try. Many of those are about something that the world doesn't have, which says nothing against it. `gaps` counts the others: `noWayIn`, because it
+takes an invitation, a key or room, and `notSeen`, because it didn't come up, or the test kept away from it. A registry's test never speaks, so a world with `speech` is at most `visited`.
+
+None of these covers [the rules that a person has to check](../spec/review.md).
+
 **An invitation world can be listed too.** Visitors find it and [knock](door.md). For one that is `veiled`, the listing has no more than its own public description has.
 
 **For a visitor's software,** a listing is only where to look. The example visitor gives its mind one more tool, [`find`](../bindings/mcp/README.md), and each world it finds a name of its own making, such
@@ -95,18 +123,25 @@ knocks. If nothing is said, it can't look at all.
 
 | Rule | | Checked |
 |---|---|---|
-| REGISTRY-1 | A registry must list a world only if that world, at the address it gives as its own `url`, names the registry in `registries` and doesn't say `listed: false`. It must find that out by reading the description itself, and never go by who asked | Review |
-| REGISTRY-2 | It must read each listed world again at least as often as `readsEveryHours` says, and when asked to look. A world that no longer names it must be gone from then on. One that hasn't answered for a day must not be found until it does | Review |
-| REGISTRY-3 | Before it lists a world, it must see it pass the testing tool at Basic, and again when its modules, its access or its rule card change. It must not run the tool on a world that doesn't name it | Review |
-| REGISTRY-4 | What it says in `world` must be what the world said, with nothing added or put better. `check` must say when. It must never call a world safe | Review |
-| REGISTRY-5 | A refusal must have a `reason`, and for `breaks_rules` the rules that were broken | Review |
-| REGISTRY-6 | The same question must get the same answer, whoever asks. A place in the order must not be for sale. A search that doesn't say `contentRating` must find only `general` | Review |
-| REGISTRY-7 | It must reach worlds only by HTTPS and only on the public internet, check every address that a name stands for, connect to no other, and follow no redirect | Review |
-| REGISTRY-8 | It must say `takesReports` only if a person looks at them. A report alone must never take a world out | Review |
+| REGISTRY-1 | A registry must list a world only if that world, at the address it gives as its own `url`, names the registry in `registries` and doesn't say `listed: false`. It must find that out by reading the description itself, and never go by who asked | Tool |
+| REGISTRY-2 | It must read each listed world again at least as often as `readsEveryHours` says, and when asked to look. A world that no longer names it must be gone from then on. One that hasn't answered for a day must not be found until it does | Tool |
+| REGISTRY-3 | Before it lists a world, it must see it pass the testing tool at Basic, and again when its modules, its access or its rule card change. It must not run the tool on a world that doesn't name it | Tool |
+| REGISTRY-4 | What it says in `world` must be what the world said, with nothing added or put better. `check` must say when, and how far the test got. It must never call a world safe | Tool |
+| REGISTRY-5 | A refusal must have a `reason`, and for `breaks_rules` the rules that were broken | Tool |
+| REGISTRY-6 | The same question must get the same answer, whoever asks. A place in the order must not be for sale. A search that doesn't say `contentRating` must find only `general` | Tool |
+| REGISTRY-7 | It must reach worlds only by HTTPS and only on the public internet, check every address that a name stands for, connect to no other, and follow no redirect | Tool |
+| REGISTRY-8 | It must say `takesReports` only if a person looks at them. A report alone must never take a world out | Tool |
 | REGISTRY-9 | A visitor's software must treat a world it found here as one that its owner didn't name: what PLACES-4 and PLACES-5 say of [going on](places.md) holds for it. It must read the description at the world's own address before it goes in, and never go by the listing | Review |
+| REGISTRY-10 | An invitation that comes with a request must be used for that one test, sent only to the world that it came with, and never kept, logged or shown. One that is no good must change nothing about a world that is listed | Tool |
 
-**They all say Review** because the testing tool looks at worlds, and not yet at registries. [The example](../packages/visit/src/registry.ts) is held to the first eight by
-[its own tests](../test/registry.test.ts). The ninth is for a visitor's software, and [the example visitor](../packages/visit/src/runner.ts) is held to it there too.
+The testing tool holds a registry to all but the ninth:
+
+```sh
+bun run conformance --registry http://127.0.0.1:4300/v1/registry
+```
+
+It puts up nine worlds of its own, good and bad, asks for each to be looked at, and sees what comes of it. It takes about a minute and a half, and its worlds are gone from the list at the end. For a registry that isn't on your machine, they need
+[a public address](../packages/conformance/README.md#registries). The ninth is for a visitor's software, and [the example visitor](../packages/visit/src/runner.ts) is held to it by [its own tests](../test/registry.test.ts).
 
 ## Running one
 
@@ -121,7 +156,7 @@ names the registry, and not more than once in ten minutes for each. A world that
 
 ## What it can't do
 
-- **Say that a world is good.** The tool sees whether it keeps the rules that can be seen from outside. A world can also behave for the tool, and not afterwards.
+- **Say that a world is good.** The tool sees whether it keeps some of the rules, on one day. Even `whole` isn't a promise: the tool calls itself "Checker", so a world can know it, behave for it, and not afterwards.
 - **Say who runs a world.** Anybody can take a name. What tells worlds apart is the address (WORLD-8), so show the host beside the name.
 - **Keep out junk by itself.** Worlds are free to make, so somebody can list many. `not_accepted` and `removed` are for whoever runs the registry.
 - **Hide a world that was listed.** Anybody may have kept a copy.

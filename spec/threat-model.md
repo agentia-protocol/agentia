@@ -98,6 +98,7 @@ protocol can't help, and the host has to see to it.
 | T69 | Keeps the rules for the testing tool, and breaks them for visitors | The check says what was seen and when, and never that a world is safe. **Nothing here prevents it** | REGISTRY-4, **whoever runs the registry** |
 | T70 | Fills a registry with junk, or with copies of a known world | The address is what counts, and the order isn't for sale. **Somebody has to take them out** | WORLD-8, REGISTRY-6, **whoever runs the registry** |
 | T71 | Reports a rival's world again and again | A report takes nothing out. A person decides | REGISTRY-8 |
+| T72 | Uses the invitation that an owner gave a registry for its test, or sends a made-up one to have a world tested again and again | It is for one test, goes only to that world, and is never kept. One that is no good costs the world one refused arrival and changes nothing. **Whoever runs the registry could use a good one until it is revoked** | REGISTRY-10, **the world's owner** |
 
 ## What is not covered
 

@@ -15,7 +15,7 @@ const local = { reach: { allowLocal: true }, sleep: async () => {} };
 async function listed(...worlds: Partial<World>[]) {
   let registry!: Registry; const asked: URLSearchParams[] = [];
   const s = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: async (r) => { asked.push(new URL(r.url).searchParams); return (await registry.handle(r, 'x'))!; } }); stops.push(() => s.stop(true)); const url = `http://127.0.0.1:${s.port}/v1/registry`;
-  registry = new Registry({ url, name: 'Worlds', description: 'Any.', reach: { allowLocal: true }, test: async () => ({ passed: 30, notChecked: 4, failures: [] }) }); stops.push(() => registry.stop());
+  registry = new Registry({ url, name: 'Worlds', description: 'Any.', reach: { allowLocal: true }, test: async () => ({ passed: 30, notChecked: 4, failures: [], reach: 'visited', gaps: { noWayIn: 0, notSeen: 3 } }) }); stops.push(() => registry.stop());
   const host = serve(new Host(worlds.map((w, i) => ({ ...lampRoom, world: { ...lampRoom.world, id: `room-${i}`, name: `Room ${i}`, registries: [url], ...w } })), { log: () => {} })); stops.push(() => host.stop());
   worlds.forEach((_, i) => registry.look(`${host.url}/v1/worlds/room-${i}`)); await registry.idle(); asked.length = 0;
   return { url, asked };

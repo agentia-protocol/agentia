@@ -55,6 +55,8 @@ const breaks: Break[] = [
   { rule: 'SECURE-10', how: 'takes a token for another world', oauth: (real, jwksUrl) => ({ ...real, verify: (t, w) => trust({ issuer: real.issuer, jwksUrl })(String(decodeJwt(t).aud)).verify(t, w) }) },
   { rule: 'SECURE-10', how: "doesn't take a token for one world", oauth: (real) => ({ ...real, verify: (t) => real.verify(t) }) },
   { rule: 'ERROR-1', how: 'answers with a status nobody was told about', with: ['WORLD-1'], call: () => (c, next) => { const r = next(c); return c.operation === 'listWorlds' ? { ...r, status: 206 } : r; } },
+  { rule: 'ERROR-2', how: 'sends its stack trace', call: () => (c, next) => { const r = next(c); return r.status === 400 ? { ...r, body: { ...r.body, detail: `TypeError: x is undefined\n    at read (/srv/host/visits.ts:12:7)` } } : r; } },
+  { rule: 'ERROR-2', how: 'shows its query', call: () => (c, next) => { const r = next(c); return r.status >= 400 ? { ...r, body: { ...r.body, detail: 'no rows: SELECT * FROM visits WHERE id = ?' } } : r; } },
   { rule: 'SCALE-1', how: "doesn't say how much is left", call: () => (c, next) => { const { rate: _, ...r } = next(c); return r; } },
   { rule: 'SCALE-1', how: 'says two different limits', call: edit(['getHost'], (b) => { b.limits.visitCallsPerMinute += 1; }) },
   { rule: 'SCALE-2', how: 'never says stop', host: { limits: { visitCallsPerMinute: 100_000 } }, call: edit(['getHost'], (b) => { b.limits.visitCallsPerMinute = 40; }) },

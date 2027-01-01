@@ -118,6 +118,12 @@ for (const f of schemas) names(parse(read(`spec/schema/${f}`)), f);
 // --- the MCP tools are made from the schemas, and never by hand
 check(existsSync(join(root, toolsFile)) && read(toolsFile) === tools, `${toolsFile} is out of date. Run: bun run mcp:tools`);
 
+// --- a rule that a person has to check says why
+const reviewed = ['spec/rules.md', 'spec/production.md', ...readdirSync(join(root, 'modules')).map((f) => `modules/${f}`)].flatMap((f) => [...read(f).matchAll(/^\| ([A-Z]+-\d+) \| .+ \| Review \|$/gm)].map((m) => m[1]!));
+const explained = [...read('spec/review.md').matchAll(/^\| ([A-Z]+-\d+) \| /gm)].map((m) => m[1]!);
+for (const id of reviewed) check(explained.filter((x) => x === id).length === 1, `${id} is for a person, and spec/review.md doesn't say why, or says it twice`);
+for (const id of explained) check(reviewed.includes(id), `spec/review.md explains ${id}, which isn't marked Review`);
+
 // --- pages
 const quoted = readdirSync(join(root, 'examples/smallest')).map((f) => read(`examples/smallest/${f}`));
 const files = [...new Bun.Glob('**/*.{md,yaml}').scanSync({ cwd: root })].filter((f) => !/(^|\/)node_modules\//.test(f));

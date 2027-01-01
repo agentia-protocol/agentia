@@ -34,7 +34,7 @@ export function openRegistry({ origin, name, allowLocal, own, ...more }: SiteReg
     name,
     description:
       'For every world. One is listed if it names this registry and keeps the rules at Basic. Only junk and what does harm is taken out. The order changes by chance each day, and nobody can buy a place in it.',
-    test: (url, get) => test(url, url === own.url ? inside(own.fetch) : get),
+    test: (url, get, by) => test(url, url === own.url ? inside(own.fetch) : get, by),
     reach: { allowLocal },
   });
 }

@@ -63,7 +63,19 @@ interface Finding {
 export interface Exam {
   running: boolean;
   at?: number;
-  found?: { problem: string } | { passed: number; failed: Finding[]; notChecked: Finding[]; forAPerson: number };
+  found?:
+    | { problem: string }
+    | {
+        /** How far it got. One from before it said so has none. */
+        reach?: 'outside' | 'visited' | 'whole';
+        passed: number;
+        failed: Finding[];
+        /** Those that leave something unknown. */
+        notChecked: Finding[];
+        /** How many are about something that the world doesn't have. */
+        notThere?: number;
+        forAPerson: number;
+      };
 }
 /** A world's door in the Corridor, for its owner. `away`: it doesn't answer, or says it isn't to be listed now. `down`: somebody took it down. */
 export interface Hung {

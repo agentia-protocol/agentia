@@ -25,6 +25,11 @@ $defs:
     required: [url]
     properties:
       url: { $ref: './core.yaml#/$defs/WorldUrl' }
+      invitation:
+        $ref: './core.yaml#/$defs/Secret'
+        description: >-
+          For a world that only the invited may enter: a key that lets the test in. It is used for that one test, sent only to that
+          world, and never kept. Make one for this, and revoke it afterwards.
   ListedWorld:
     description: What the world said of itself when the registry last read it. All of it is the world's own claim.
     allOf: [{ $ref: './core.yaml#/$defs/WorldSummary' }]
@@ -38,6 +43,17 @@ $defs:
       goodFor: { type: array, maxItems: 5, items: { $ref: './core.yaml#/$defs/Word' } }
       contentRating: { type: string, enum: [general, mature], description: "From the rule card." }
       allowedMinds: { type: array, items: { $ref: './core.yaml#/$defs/Mind' }, description: "From the rule card." }
+      audience:
+        type: object
+        description: "From the rule card: who may watch, and whether it is recorded."
+        required: [access, recorded]
+        properties:
+          access: { type: string, enum: [none, owner, public] }
+          recorded: { type: boolean }
+      conflict: { type: string, enum: [none, with_consent, open], description: "From the rule card." }
+      atStake: { type: string, enum: [nothing, progress, belongings], description: "From the rule card." }
+      appearanceChanges: { type: string, enum: [never, with_consent, always], description: "From the rule card." }
+      externalEffects: { type: string, enum: [none, menu_only, any], description: "From the rule card." }
       modules: { type: array, items: { type: string, maxLength: 200 }, description: "The ids of the modules it has." }
   Check:
     type: object
@@ -45,8 +61,21 @@ $defs:
     required: [level, passed, notChecked, checkedAt]
     properties:
       level: { type: string, enum: [basic, production] }
+      reach:
+        type: string
+        enum: [outside, visited, whole]
+        description: >-
+          How far it got. `outside`: it never got in, and saw only the description and the door. `visited`: it was let in, and there is
+          something it couldn't see. `whole`: it tried every rule that there is to try for what this world has.
       passed: { type: integer, minimum: 0, description: "How many rules it was seen to keep." }
-      notChecked: { type: integer, minimum: 0, description: "How many couldn't be tried from outside, such as those behind a locked door." }
+      notChecked: { type: integer, minimum: 0, description: "How many it didn't try, for any reason." }
+      gaps:
+        type: object
+        description: "Of `notChecked`, those that leave something unknown. The rest are about what the world doesn't have."
+        required: [noWayIn, notSeen]
+        properties:
+          noWayIn: { type: integer, minimum: 0, description: "It takes an invitation, a key or room, and the test had none." }
+          notSeen: { type: integer, minimum: 0, description: "It didn't come up, the test kept away from it, or it takes longer than the test waited." }
       checkedAt: { $ref: './core.yaml#/$defs/Timestamp' }
   Failure:
     type: object

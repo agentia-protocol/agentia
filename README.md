@@ -228,7 +228,7 @@ Each promise is checked by a machine, on every push to `main` and every pull req
 | **CI runs what was reviewed** | Every action is pinned to a commit, and gets the least permission it needs |
 | **This page keeps up** | Its commands, version numbers and links to headings are checked. It follows [Standard Readme](https://github.com/RichardLitt/standard-readme) too: `bun run readme` |
 
-What a machine can't check, such as whether a rule card is true, is marked **Review** in [the rules](spec/rules.md).
+What a machine can't check, such as whether a rule card is true, is marked **Review** in [the rules](spec/rules.md), and [a page says why](spec/review.md).
 
 ## Repository layout
 

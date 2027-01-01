@@ -123,7 +123,7 @@ export const checks: Record<string, Check> = {
     if (missed.length) return missed.join(', and ');
   },
   async 'LIVE-2'(t: Tester) {
-    const { me } = await comes(t); const { s, l } = await open(t, me); if (!s.limits.resumeSeconds) t.skip('sessions here can\'t be resumed'); await cut(l);
+    const { me } = await comes(t); const { s, l } = await open(t, me); if (!s.limits.resumeSeconds) t.skip('sessions here can\'t be resumed', 'not_there'); await cut(l);
     const next = await begin(t, me, { resumeToken: s.resumeToken }); t.expect(next.resumeToken !== s.resumeToken, 'resuming gives the same resumeToken again');
     const r = await starts(t, me, (await ticket(t, me)).ticket, { resumeToken: s.resumeToken }); t.expect(gone(r), `a resumeToken that was used answered ${say(r)}`);
   },
@@ -139,7 +139,7 @@ export const checks: Record<string, Check> = {
     for (let tries = 0; ; tries++) { const before = await left(); if (before === undefined || Number.isNaN(before)) return "it isn't told how many calls it has left, so there was no telling whether live ones count"; for (let i = 0; i < 4; i++) await acts(t, l, LOOK); const now = (await left())!; if (before - now >= 5) return; t.expect(!tries, `four live actions and one call took ${before - now} off the calls it has left`); }
   },
   async 'LIVE-4'(t: Tester) {
-    const { me, scene } = await comes(t); const { s, l } = await open(t, me, {}, scene.lastEventId); if (!s.limits.resumeSeconds) t.skip('sessions here can\'t be resumed');
+    const { me, scene } = await comes(t); const { s, l } = await open(t, me, {}, scene.lastEventId); if (!s.limits.resumeSeconds) t.skip('sessions here can\'t be resumed', 'not_there');
     await stir(t, me); await complete(t, me, scene.lastEventId, l, 'connected all the while'); await cut(l); const last = l.of('event').at(-1)?.event.id ?? scene.lastEventId;
     await stir(t, me); const back = await open(t, me, { resumeToken: s.resumeToken }, last); await stir(t, me);
     if (!await complete(t, me, last, back.l, 'after a break')) t.skip('nothing happened to be told of');
@@ -162,7 +162,7 @@ export const checks: Record<string, Check> = {
     if (missed.length) return missed.join(', and ');
   },
   async 'LIVE-7'(t: Tester) {
-    if (!t.world.modules.hearing && !t.world.modules.sight) t.skip('this world has no sound or pictures to fall behind with');
+    if (!t.world.modules.hearing && !t.world.modules.sight) t.skip('this world has no sound or pictures to fall behind with', 'not_there');
     const { me, scene } = await comes(t); const s = await begin(t, me, EVERYTHING); if (s.limits.maxSeconds < LONG_ENOUGH) t.skip(`sessions here end after ${s.limits.maxSeconds} seconds, which is too soon to fall behind`); const l = slow(t, s, scene.lastEventId); await inside(t, l); await Bun.sleep(300); l.hold();
     for (const from = performance.now(); performance.now() - from < STALL_SECONDS * 1000;) { await stir(t, me); await Bun.sleep(1000); }
     l.go(); await until(() => l.closed, 1); let there: Line = l; const last = () => l.of('event').at(-1)?.event.id ?? scene.lastEventId;

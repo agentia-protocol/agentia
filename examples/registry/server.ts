@@ -2,21 +2,24 @@
  * Serves a registry (modules/registry.md): bun examples/registry/server.ts. PORT, HOST and PUBLIC_URL say where it is, and REGISTRY_KEEP=<file> keeps
  * the list through a restart. CLIENT_ADDRESS_HEADER is the header a proxy in front puts the caller's address in. Without a PUBLIC_URL it takes worlds on this machine, to try things out. Reports are off, because nobody would look at them.
  */
-import { examine } from 'visit-conformance/examine';
+import { examine, gapsIn, letsIn } from 'visit-conformance/examine';
 import { Registry, type Found, type RegistryOptions } from 'visit/registry';
 import type { Fetch } from 'visit/reach';
 import { SqliteStore } from 'visit/store';
 
 const LONGEST = 3 * 60_000;
 /** The testing tool, at Basic. It says nothing to anybody, and all of it ends in three minutes. */
-export async function test(worldUrl: string, get: Fetch): Promise<Found> {
+export async function test(worldUrl: string, get: Fetch, by?: { invitation: string; only: boolean }): Promise<Found | undefined> {
   const [, root, id] = worldUrl.match(/^(.+)\/v1\/worlds\/([^/]+)$/) ?? [];
   if (!root || !id) throw new Error('its address isn’t one the testing tool knows how to read');
   const until = AbortSignal.timeout(LONGEST);
-  const { results } = await examine(root, id, { level: 'basic', speak: false, httpOnly: true, fetch: (url, init = {}) => get(url, { ...init, signal: init.signal ? AbortSignal.any([init.signal, until]) : until }) });
+  const fetch: Fetch = (url, init = {}) => get(url, { ...init, signal: init.signal ? AbortSignal.any([init.signal, until]) : until });
+  const good = by && await letsIn(root, id, by.invitation, fetch); if (by?.only && !good) return undefined;
+  const { results, reach } = await examine(root, id, { level: 'basic', speak: false, httpOnly: true, ...(good ? { invitation: by.invitation } : {}), fetch });
   if (until.aborted) throw new Error('it took too long');
+  const gaps = gapsIn(results);
   const of = (outcome: string) => results.filter((r) => r.outcome === outcome);
-  return { passed: of('passed').length, notChecked: of('not_checked').length, failures: of('failed').map(({ rule, note }) => ({ rule: rule.id, ...(note ? { note } : {}) })) };
+  return { passed: of('passed').length, notChecked: of('not_checked').length, reach, gaps: { noWayIn: gaps.no_way_in, notSeen: gaps.not_seen }, failures: of('failed').map(({ rule, note }) => ({ rule: rule.id, ...(note ? { note } : {}) })) };
 }
 
 export function open({ port = 0, hostname = '127.0.0.1', publicUrl, keep, addressHeader, ...more }: { port?: number; hostname?: string; publicUrl?: string; keep?: string; addressHeader?: string } & Partial<RegistryOptions> = {}) {
