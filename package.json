@@ -54,7 +54,7 @@
     "visit": "workspace:*",
     "visit-conformance": "workspace:*",
     "visit-examples": "workspace:*",
-    "vite-plus": "1.11.1",
+    "vite-plus": "1.12.0",
     "werift": "0.29.4",
     "yaml": "^2.9.1"
   },
@@ -64,7 +64,7 @@
     "apps/*"
   ],
   "overrides": {
-    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.4001",
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.5000",
     "vitest": "5.1.2"
   }
 }
