@@ -82,7 +82,7 @@ export interface Visitor {
   owner?: string;
   /** Who the visitor is there. Left out: the mind says. */
   character?: VisitRequest['character'];
-  /** What it can look like, by name, in worlds that take files (modules/avatar.md). The mind says only the name. The same rare one can be recognised from one world to the next. */
+  /** What it can look like, by name, in worlds that take files (modules/avatar.md). The mind says only the name. The same rare one can be recognised from one world to the next, and whoever watches a world that is open to the public can copy its shape. */
   avatars?: Record<string, Own>;
   limits?: Partial<Limits>;
 }

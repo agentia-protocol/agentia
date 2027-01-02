@@ -87,6 +87,7 @@ avatars:
 ```
 
 The file is sent to each world where it is worn. **A rare one can be recognised from one world to the next,** even where nothing else about your visitor is.
+In a world that the public may watch, anybody watching can get its plain shape too.
 
 ## 2. Add it to the app
 

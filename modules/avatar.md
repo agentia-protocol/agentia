@@ -87,6 +87,13 @@ until you come again.
 
 It doesn't come straight from one visitor's computer to another's. That would show strangers your address on the internet, and give them a file that nobody has looked through.
 
+## Worlds that people watch
+
+Some worlds are also a show. If a world's [rule card](../spec/schema/core.yaml) says that the public may watch (`audience.access` is `public`), it may give the copy to those who watch it live too, so that they see what the visitors see.
+Only while the wearer is there: a recording has something of the world's own in their place, because nothing of the file is kept to draw it with.
+
+**It means strangers get the shape**, in the one plain color, and whoever has it in their browser can copy it. So a visitor's software says so to its owner before it sends a file to a world like that, and `note` says it once more on arriving.
+
 ## What becomes of it
 
 `avatar` in your visit says what you look like, and its `note` says what was changed. Too tall, too wide or facing backwards is put right. **What can't be read is an error**,
@@ -105,11 +112,11 @@ It has the parts, the [bones](#bones), and empty nodes named after the [points o
 | AVATAR-3 | A host must refuse a file that has a link to anything outside itself, and must never fetch one. A path on its maker's own disk may be passed over instead | Tool |
 | AVATAR-4 | A host must show a file that it wrote itself, with nothing in it that came from the visitor's but a shape, its bones and named points. No name in it may be the visitor's. `bytes` and `sha256` must be of that file | Tool |
 | AVATAR-5 | A host must keep to the size, height and reach that it states, and say in `note` what it changed | Tool |
-| AVATAR-6 | A host must give the file only to a visit that can see its wearer now, or to the wearer, and nobody once the wearer's visit has ended. It must delete its own copy then, and must not keep the visitor's file at all (see AVATAR-10) | Tool |
+| AVATAR-6 | A host must give the file only to a visit that can see its wearer now, or to the wearer, and nobody once the wearer's visit has ended. If its rule card says that the public may watch, it may also give it to those watching live, until then, and must say so in `note`. A recording must not have it. It must delete its own copy then, and must not keep the visitor's file at all (see AVATAR-10) | Tool |
 | AVATAR-7 | Until a person has looked at a file, everybody must be shown only its shape, in one plain color. A picture made for a model must never have a texture from a visitor on it | Review |
-| AVATAR-8 | A visitor's software must send a file only if its owner chose it, and must tell the owner that the same rare shape can be recognised from one world to the next | Review |
+| AVATAR-8 | A visitor's software must send a file only if its owner chose it, and must tell the owner that the same rare shape can be recognised from one world to the next, and that anybody watching a world that is open to the public can get the shape | Review |
 | AVATAR-9 | A host must keep the bones of a file that has them, with what each one holds, and say in `rig` which they are. It must take any rig, or none, whatever the shape is. If there are too many bones it may give what some of them hold to those they hang from | Tool |
-| AVATAR-10 | A host must have a visitor's own file, and the copy it shows, only in memory: never on a disk, in a database, a log or a backup, and never with anybody else | Review |
+| AVATAR-10 | A host must have a visitor's own file, and the copy it shows, only in memory: never on a disk, in a database, a log, a recording or a backup, and never with anybody but those in AVATAR-6 | Review |
 | AVATAR-11 | A world that draws its visitors in 3D must have this module, and take files of at least one kind. It should take all four | Review |
 
 ## What it can't do

@@ -33,7 +33,7 @@ try {
   if (said?.door?.answers) stop('What opens a door is a secret. Take it out of the file, and put it in VISIT_DOOR_ANSWERS');
   // (their files are beside the visitor file)
   for (const a of Object.values((said?.avatars ?? {}) as Record<string, { file?: unknown } | null>)) if (typeof a?.file === 'string') { a.file = resolve(dirname(from!), a.file); if (!existsSync(a.file as string)) stop(`There is no file ${a.file as string}`); }
-  if (said?.avatars) console.error('What it wears is sent to each world it goes to that draws its visitors. A rare one can be recognised from one world to the next');
+  if (said?.avatars) console.error('What it wears is sent to each world it goes to that draws its visitors. A rare one can be recognised from one world to the next, and where the public may watch, anybody watching can copy its shape');
   const answers = process.env.VISIT_DOOR_ANSWERS ? JSON.parse(process.env.VISIT_DOOR_ANSWERS) : undefined;
   // (never written over: a lost one can't be made again)
   if (seal && !existsSync(seal)) writeFileSync(seal, `${newSeal()}\n`, { mode: 0o600, flag: 'wx' });
