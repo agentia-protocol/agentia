@@ -105,6 +105,11 @@ function bonesOf(raw: Raw, { points = {}, bones = {} }: RigProfile): Map<string,
   return found;
 }
 const LIMBS = ['hips', 'head', ...['left', 'right'].flatMap((s) => ['UpperArm', 'LowerArm', 'UpperLeg', 'LowerLeg'].map((p) => s + p))];
+/** What moves like it, by where its known bones are. */
+function kindOf(where: Map<string, P3>): NonNullable<Avatar['rig']>['kind'] {
+  const [hips, head] = [where.get('hips'), where.get('head')]; if (!hips || !head || !LIMBS.every((l) => where.has(l))) return 'other';
+  return Math.hypot(head[0] - hips[0], head[2] - hips[2]) > Math.abs(head[1] - hips[1]) ? 'quadruped' : 'humanoid';
+}
 /** The same bones, for the copy. Names from the file are left behind, and a bone too many gives its corners to the one it hangs from. Nothing, if there is nothing to bend. */
 function skeletonOf(raw: Raw, bones: Map<string, number>, at: P3[], of: Int32Array, corners: number): { skeleton: Skeleton; rig: NonNullable<Avatar['rig']> } | undefined {
   const need = new Set<number>(); const add = (i: number | undefined) => { for (let b = i; b !== undefined && !need.has(b); b = raw.bones[b]?.parent) need.add(b); }; for (const h of raw.held) add(h.bone); if (new Set(raw.held.map((h) => h.bone)).size < 2) return undefined; for (const [name, i] of bones) if (BONES.has(name)) add(i);
@@ -114,8 +119,7 @@ function skeletonOf(raw: Raw, bones: Map<string, number>, at: P3[], of: Int32Arr
   const shares = Array.from({ length: corners }, () => new Map<number, number>()); for (const h of raw.held) { const k = nearest(h.bone); h.vertices.forEach((v, i) => { const c = of[v] ?? -1; const w = h.weights.length ? h.weights[i] ?? 0 : 1; if (c >= 0 && w > 0 && Number.isFinite(w)) shares[c]!.set(k, (shares[c]!.get(k) ?? 0) + w); }); }
   const by = new Uint16Array(4 * corners); const share = new Float32Array(4 * corners); shares.forEach((s, c) => { const most = [...s].sort((a, b) => b[1] - a[1]).slice(0, 4); const sum = most.reduce((t, [, w]) => t + w, 0); if (!(sum > 0) || !Number.isFinite(sum)) { share[4 * c] = 1; return; } most.forEach(([k, w], i) => { by[4 * c + i] = k; share[4 * c + i] = w / sum; }); });
   const joints = kept.map((b, k) => { const p = raw.bones[b]!.parent; return { name: `rig_${named.get(k) ?? k}`, at: at[b]!, ...(p === undefined ? {} : { parent: to.get(p)! }) }; }); const where = new Map([...named].map(([k, name]) => [name, joints[k]!.at]));
-  const [hips, head] = [where.get('hips'), where.get('head')]; const lies = hips && head && Math.hypot(head[0] - hips[0], head[2] - hips[2]) > Math.abs(head[1] - hips[1]);
-  return { skeleton: { joints, by, share }, rig: { kind: !LIMBS.every((l) => where.has(l)) ? 'other' : lies ? 'quadruped' : 'humanoid', joints: joints.length, bones: [...BONES].filter((b) => where.has(b)) } };
+  return { skeleton: { joints, by, share }, rig: { kind: kindOf(where), joints: joints.length, bones: [...BONES].filter((b) => where.has(b)) } };
 }
 
 // --- making it fit
@@ -153,15 +157,19 @@ export function fromFile(file: Uint8Array, description: string, { heightMeters, 
   // its left hand is on its left, so whoever has two hands can be turned the right way round
   const [l, r] = [bone('hand.l') ?? bone('arm.l'), bone('hand.r') ?? bone('arm.r')]; const notes: string[] = [];
   if (!profile.facing && l && r) { const [dx, dz] = [l[0] - r[0], l[2] - r[2]]; const by = Math.atan2(dz, dx); if (Math.hypot(dx, dz) > 0 && Math.abs(by) > 0.6) { const [c, s] = [Math.cos(by), Math.sin(by)]; for (const p of [...at, ...bones]) [p[0], p[2]] = [c * p[0] + s * p[2], c * p[2] - s * p[0]]; } }
-  // arms that are held straight out come down
-  for (const side of ['l', 'r']) {
+  // arms that are held straight out come down. Front legs don't, and nor does what would go through the floor, as a crab's claws would
+  const kind = kindOf(new Map([...which].map(([b, i]) => [b, bones[i]!]))); const floor = raw.triangles.reduce((low, i) => Math.min(low, at[i]![1]), Infinity); const down: (() => void)[] = []; let through = false;
+  if (kind !== 'quadruped') for (const side of ['l', 'r']) {
     const [root, from, hand] = [named.get(`arm.${side}`), bone(`arm.${side}`), bone(`hand.${side}`)]; if (root === undefined || !from || !hand) continue; const [dx, dy, dz] = hand.map((v, i) => v - from[i]!) as P3; const out = Math.hypot(dx, dz); const now = Math.atan2(-dy, out); const by = 1.3 - now; if (!(out > 0) || now > 0.9 || now < -0.6) continue;
     const under = new Set([root]); for (let more = true; more;) { more = false; raw.bones.forEach((b, i) => { if (b.parent !== undefined && under.has(b.parent) && !under.has(i)) { under.add(i); more = true; } }); }
     const [ax, az] = [dx / out, dz / out]; const [pivot, c, s] = [[...from] as P3, Math.cos(by), Math.sin(by)];
     const lower = (p: P3): P3 => { const [x, y, z] = [p[0] - pivot[0], p[1] - pivot[1], p[2] - pivot[2]]; const along = x * ax + z * az; const [a, h] = [along * c + y * s, y * c - along * s]; return [pivot[0] + x + (a - along) * ax, pivot[1] + h, pivot[2] + z + (a - along) * az]; };
     const share = new Float32Array(n); const whole = new Float32Array(n); for (const h of raw.held) h.vertices.forEach((v, i) => { const w = h.weights.length ? h.weights[i] ?? 0 : 1; whole[v]! += w; if (under.has(h.bone)) share[v]! += w; });
-    for (let i = 0; i < n; i++) if (share[i]! > 0) { const w = share[i]! / whole[i]!; const p = at[i]!; const q = lower(p); at[i] = [0, 1, 2].map((k) => p[k]! + (q[k]! - p[k]!) * w) as P3; } for (const i of under) bones[i] = lower(bones[i]!); if (!notes.length) notes.push('Your arms are at your sides.');
+    const moved = new Map<number, P3>(); for (let i = 0; i < n; i++) if (share[i]! > 0) { const w = share[i]! / whole[i]!; const p = at[i]!; const q = lower(p); moved.set(i, [0, 1, 2].map((k) => p[k]! + (q[k]! - p[k]!) * w) as P3); }
+    if (kind === 'other' && [...moved.values()].some((p) => p[1] < floor)) through = true;
+    down.push(() => { for (const [i, p] of moved) at[i] = p; for (const i of under) bones[i] = lower(bones[i]!); });
   }
+  if (down.length && !through) { for (const go of down) go(); notes.push('Your arms are at your sides.'); }
   const used = new Set(raw.triangles); const [min, max]: [P3, P3] = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]]; for (const i of used) for (const k of [0, 1, 2]) { min[k] = Math.min(min[k]!, at[i]![k]!); max[k] = Math.max(max[k]!, at[i]![k]!); }
   const tall = max[1] - min[1]; const hips = bone('hips'); const middle = [hips?.[0] ?? (min[0] + max[0]) / 2, hips?.[2] ?? (min[2] + max[2]) / 2] as const; if (!(tall > 0)) no('is flat. It has to stand up');
   // a file that doesn't say what its units are is taken at its word if that is a height somebody could have

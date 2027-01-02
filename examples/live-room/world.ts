@@ -60,12 +60,12 @@ export function radioRoom({ now = Date.now, pace = 1 }: RoomOptions = {}): Radio
     const clear = marks(shapes).filter((m) => !between(others, eye, m));
     // an edge of it is enough: a table is in view when a corner is
     const visibility = !clear.length ? 'blocked' : clear.some((m) => Math.abs(turned(headingTo(at, flat(m)) - heading)) <= me.rig.view / 2) ? 'in_view' : 'behind_you'; const inView = visibility === 'in_view';
-    // one ear hears that somebody is there, and not where
-    const tells = inView || !being || !me.rig.oneEar;
+    // one ear hears that somebody is there, and not where, and only eyes can make up for it
+    const tells = !me.rig.oneEar || (!!me.guest.modules?.sight && (inView || !being));
     return {
       distance: metres <= Math.max(1, me.rig.reach) ? 'close' : metres <= 3 ? 'near' : 'far', visibility, ...(being ? { audibility: metres <= 5 ? 'clear' as const : 'faint' as const } : {}),
       ...(tells ? { direction: Math.abs(bearing) <= 45 ? 'ahead' as const : Math.abs(bearing) >= 135 ? 'behind' as const : bearing > 0 ? 'right' as const : 'left' as const } : {}),
-      ...(inView ? { distanceMeters: Math.round(metres * 100) / 100, bearingDegrees: Math.round(bearing) } : {}),
+      ...(inView ? { distanceMeters: Math.round(metres * 100) / 100, ...(tells ? { bearingDegrees: Math.round(bearing) } : {}) } : {}),
     };
   }
   /** How far any of it is from where it stands. */
@@ -191,7 +191,7 @@ export function radioRoom({ now = Date.now, pace = 1 }: RoomOptions = {}): Radio
       for (const b of beings) { const seen = b.perception!.visibility !== 'blocked'; b.verbs = [...(seen ? [{ verb: 'go', hints: AGAIN }, { verb: 'look', hints: READ }] : []), ...(b.role === 'resident' ? [{ verb: 'say', hints: SAFE }] : [])]; if (!seen) b.activity = 'somewhere you can\'t see'; }
       const things: Thing[] = THINGS.map((t) => ({ ...t, perception: sense(me, t.id, all), placement: placed(t.id), verbs: [{ verb: 'go', hints: AGAIN }, { verb: 'look', hints: READ }] }));
       // what is out of sight is left out: it makes no sound, and saying so would give it away
-      const found = things.filter((t) => t.perception!.visibility !== 'blocked'); const inView = beings.filter((b) => b.perception!.visibility === 'in_view'); const where = (b: Being | Thing) => ({ ahead: 'ahead of you', left: 'on your left', right: 'on your right', behind: 'behind you', above: 'above you', below: 'below you' })[b.perception!.direction!];
+      const found = things.filter((t) => t.perception!.visibility !== 'blocked'); const inView = beings.filter((b) => b.perception!.visibility === 'in_view'); const where = (b: Being | Thing) => ({ ahead: 'ahead of you', left: 'on your left', right: 'on your right', behind: 'behind you', above: 'above you', below: 'below you', here: 'here' })[b.perception!.direction ?? 'here'];
       const offers: Offer[] = [
         ...inView.map((b) => ({ text: `Walk over to ${b.name}`, action: { verb: 'go', target: b.id }, hints: AGAIN })), ...found.filter((t) => t.perception!.visibility === 'in_view' && t.perception!.distance !== 'close').slice(0, 5).map((t) => ({ text: `Go to ${t.name}`, action: { verb: 'go', target: t.id }, hints: AGAIN })),
         ...(['left', 'right', 'behind'] as const).map((direction) => ({ text: direction === 'behind' ? 'Turn round' : `Turn ${direction}`, action: { verb: 'look', arguments: { direction } }, hints: READ })), { text: 'Ask what is on the radio', action: { verb: 'say', arguments: { text: 'What can you hear on the radio?', recipientIds: ['marta'] } }, hints: SAFE },

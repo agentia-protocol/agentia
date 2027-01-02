@@ -23,6 +23,13 @@ function open() {
 const tall = (heightMeters: number, view = 100): Body => ({ heightMeters, anchors: { 'eye.c': { position: [0, heightMeters * 0.94, 0] } }, senses: [{ kind: 'sight', anchors: ['eye.c'], fieldOfView: { horizontalDegrees: view, verticalDegrees: 60 } }] });
 const sight = (s: Scene, id: string) => [...(s.beings ?? []), ...(s.things ?? [])].find((x) => x.id === id)?.perception?.visibility ?? 'blocked';
 
+test('blind, with one ear: who is there and how loud, and never which way', () => {
+  const ONE: Body = { heightMeters: 1.7, anchors: { 'ear.1': { position: [0, 1.6, 0] } } }; const { come } = open(); const WAY = /ahead of|on your|behind you/;
+  const s = come({ body: ONE, without: ['sight'] }).first; for (const x of [...s.beings!, ...s.things!]) expect([x.id, x.perception!.direction, x.perception!.bearingDegrees]).toEqual([x.id, undefined, undefined]); expect(s.beings!.every((b) => b.perception!.audibility)).toBe(true); expect(s.summary).not.toMatch(WAY);
+  // eyes, or a second ear, can tell
+  const eye = come({ body: ONE }).first; expect(eye.beings!.find((b) => sight(eye, b.id) === 'in_view')!.perception!.direction).toBeDefined(); expect(come({ without: ['sight'] }).first.beings!.every((b) => b.perception!.direction)).toBe(true);
+});
+
 describe('eyes', () => {
   test('from one spot, somebody 1.8 m tall sees over the table and somebody of 0.4 m sees under it', () => {
     const seen = [1.8, 0.4].map((h) => { const { come } = open(); const v = come({ body: tall(h) }); return { spot: v.at().at, picture: v.see(), scene: v.first }; });

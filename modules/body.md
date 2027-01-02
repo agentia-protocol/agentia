@@ -38,7 +38,7 @@ The host decides, size included ([SAFE-3](../spec/rules.md#safety)). It answers 
 
 | Rule | | Checked |
 |---|---|---|
-| BODY-1 | A visitor that sent a body must get a `bodyFit` that covers `heightMeters`, every anchor and every effector, by name. `+` joins parts that go together, as in `eye.l+eye.r`. An effector on an anchor is covered by the anchor's line | Tool |
+| BODY-1 | A visitor that sent a body must get a `bodyFit` that covers `heightMeters`, every anchor and every effector, by name. `+` joins parts that go together, as in `eye.l+eye.r`. An effector on an anchor is covered by the anchor's line. A `part` has 80 characters at most, so a body with many parts takes several lines: none may be cut off | Tool |
 | BODY-2 | A host must accept a different body, or none, on every visit | Tool |
 | BODY-3 | A body whose anchors hang from one that isn't there, or go round in a circle, must be refused with `invalid_request` | Tool |
 

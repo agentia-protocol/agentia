@@ -22,9 +22,15 @@ export interface Rig { eye: number; view: number; oneEar: boolean; reach: number
 const PLAIN: Rig = { eye: 1.6, view: 180, oneEar: false, reach: 1.5 };
 const near = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
+/** A line names 80 letters of parts at most, so a body with many of them gets several lines. */
+function parts(all: string): string[] {
+  const out: string[] = []; for (const name of all.split('+')) { const last = out.at(-1); if (last !== undefined && last.length + 1 + name.length <= 80) out[out.length - 1] = `${last}+${name}`; else out.push(name); }
+  return out;
+}
+
 export function fit(body: Body | undefined): Rig {
   if (!body) return PLAIN;
-  const anchors = body.anchors ?? {}; const lines: BodyFit[] = []; const say = (part: string, outcome: BodyFit['outcome'], description: string) => { lines.push({ part, outcome, description }); };
+  const anchors = body.anchors ?? {}; const lines: BodyFit[] = []; const say = (part: string, outcome: BodyFit['outcome'], description: string) => { for (const p of parts(part)) lines.push({ part: p, outcome, description }); };
   const height = (name: string): number => { const a = anchors[name]; return a ? a.position[1] + (a.parent && a.parent !== 'root' ? height(a.parent) : 0) : 0; };
   const named = (kind: string) => Object.keys(anchors).filter((k) => k.split('.')[0] === kind);
   const tall = near(body.heightMeters ?? 1.7, 0.2, 2.2);
@@ -43,6 +49,7 @@ export function fit(body: Body | undefined): Rig {
 export function readingRoom(): Game {
   interface Here { facing: number; rig: Rig }
   const guests = new Map<string, Here>(); const of = (g: Guest) => guests.get(g.id) ?? { facing: 0, rig: PLAIN };
+  const eyes = (g: Guest) => !!g.modules?.sight;
   /** Worked out here, and never by the visitor. `head` is given for somebody, who can be heard and can be hidden. */
   const sense = (g: Guest, at: Point, head?: number): Perception => {
     const { facing, rig } = of(g); const metres = Math.hypot(at[0] - DOOR[0], at[1] - DOOR[1]);
@@ -53,8 +60,8 @@ export function readingRoom(): Game {
     const direction = Math.abs(bearing) <= 45 ? 'ahead' : Math.abs(bearing) >= 135 ? 'behind' : bearing > 0 ? 'right' : 'left';
     return {
       distance: wall || metres > 6 ? 'far' : metres <= rig.reach ? 'close' : 'near', visibility, ...(head === undefined ? {} : { audibility: wall ? 'inaudible' as const : 'clear' as const }),
-      // one ear hears that somebody is there, and not where
-      ...(head !== undefined && rig.oneEar && visibility !== 'in_view' ? {} : { direction }),
+      // one ear hears that somebody is there, and not where, and only eyes can make up for it
+      ...(rig.oneEar && !(eyes(g) && (head === undefined || visibility === 'in_view')) ? {} : { direction }),
     };
   };
   return {
@@ -69,9 +76,9 @@ export function readingRoom(): Game {
     scene(g) {
       const beings: Being[] = PEOPLE.map((p) => ({ id: p.id, name: p.name, role: 'resident', kind: p.kind, description: p.about, activity: p.activity, perception: sense(g, p.at, p.head) }));
       const things: Thing[] = [SHELF, LAMP].map((t) => ({ id: t.id, name: t.name, description: t === SHELF ? 'It is 90 cm high.' : 'It is on.', perception: sense(g, t.at) }));
-      const seen = beings.filter((b) => b.perception!.visibility === 'in_view').map((b) => b.name);
+      const [there, how, none] = eyes(g) ? [beings.filter((b) => b.perception!.visibility === 'in_view'), 'see', "You can't see anybody from here."] : g.modules?.hearing ? [beings.filter((b) => b.perception!.audibility !== 'inaudible'), 'hear', "You can't hear anybody from here."] : [[], '', '']; const names = there.map((b) => b.name);
       return {
-        summary: `You're by the door of a library. ${seen.length ? `You can see ${seen.join(' and ')}.` : "You can't see anybody from here."}`, self: { location: 'by the door', activity: 'standing', verbs: [{ verb: 'look', hints: READ }] }, beings, things,
+        summary: `You're by the door of a library. ${names.length ? `You can ${how} ${names.join(' and ')}.` : none}`.trim(), self: { location: 'by the door', activity: 'standing', verbs: [{ verb: 'look', hints: READ }] }, beings, things,
         offers: (['left', 'right', 'behind'] as const).map((direction) => ({ text: direction === 'behind' ? 'Turn round' : `Turn ${direction}`, action: { verb: 'look', arguments: { direction } }, hints: READ })),
       };
     },

@@ -300,7 +300,7 @@ test('the reading room: what a visitor senses follows from the body it came with
   const s = serve(new Host([readingRoom()]), { tickMs: 10 });
   try {
     const http = new HttpConnection(`${s.url}/v1`); const modules = Object.fromEntries(['core', 'sight', 'hearing', 'body', 'speech', 'intents'].map((m) => [m, { version: m === 'core' ? '1.0' : '0.1' }]));
-    const come = async (body?: object, leave: string[] = []) => { const { body: b } = await http.call({ operation: 'createVisit', world: 'reading-room', idempotencyKey: crypto.randomUUID(), body: { agent: { detail: 'full' }, character: { name: 'Pebble' }, modules: Object.fromEntries(Object.entries(modules).filter(([m]) => !leave.includes(m))), ...(body ? { body } : {}) } }); return { visit: b.visit, of: Object.fromEntries(b.scene.beings.map((x: any) => [x.id, x.perception])) }; };
+    const come = async (body?: object, leave: string[] = []) => { const { body: b } = await http.call({ operation: 'createVisit', world: 'reading-room', idempotencyKey: crypto.randomUUID(), body: { agent: { detail: 'full' }, character: { name: 'Pebble' }, modules: Object.fromEntries(Object.entries(modules).filter(([m]) => !leave.includes(m))), ...(body ? { body } : {}) } }); return { visit: b.visit, summary: b.scene.summary, of: Object.fromEntries(b.scene.beings.map((x: any) => [x.id, x.perception])) }; };
     const eyes = (y: number, more = {}) => ({ anchors: { 'eye.c': { position: [0, y, 0] }, ...more } });
     expect((await come()).of).toEqual({ ines: { distance: 'near', visibility: 'in_view', audibility: 'clear', direction: 'ahead' }, pepper: { distance: 'near', visibility: 'behind_you', audibility: 'clear', direction: 'left' }, tove: { distance: 'far', visibility: 'blocked', audibility: 'inaudible', direction: 'right' } });
     expect((await come(eyes(0.4))).of.ines).toMatchObject({ visibility: 'blocked', audibility: 'clear' });
@@ -308,6 +308,11 @@ test('the reading room: what a visitor senses follows from the body it came with
     // all round is all round, and still not through a wall
     const all = await come({ ...eyes(1.5), senses: [{ kind: 'sight', anchors: ['eye.c'], fieldOfView: { horizontalDegrees: 360, verticalDegrees: 180 } }] }); expect([all.of.pepper.visibility, all.of.tove.visibility]).toEqual(['in_view', 'blocked']);
     expect((await come(eyes(1.5, { 'ear.1': { position: [0, 1.5, 0] } }))).of.pepper).toEqual({ distance: 'near', visibility: 'behind_you', audibility: 'clear' });
+    // one ear and no eyes: who is there, and not where, in the sentence too. Two ears can tell
+    const one = { anchors: { 'ear.1': { position: [0, 1.5, 0] } } }; const blind = await come(one, ['sight']); expect(Object.values(blind.of)).toEqual([{ distance: 'near', audibility: 'clear' }, { distance: 'near', audibility: 'clear' }, { distance: 'far', audibility: 'inaudible' }]);
+    expect(blind.summary).toBe("You're by the door of a library. You can hear Ines and Pepper."); expect((await come(undefined, ['sight'])).of.pepper).toEqual({ distance: 'near', audibility: 'clear', direction: 'left' }); expect((await come(undefined, ['sight', 'hearing'])).summary).toBe("You're by the door of a library.");
+    // as many lines as it takes, each of 80 letters at most, and no part is forgotten
+    const hands = Array.from({ length: 30 }, (_, i) => `hand.${i + 1}`); const many = (await come({ anchors: Object.fromEntries(hands.map((h, i) => [h, { position: [0.1, 0, i / 30] }])) })).visit.bodyFit; expect(many.flatMap((f: any) => f.part.split('+')).sort()).toEqual([...hands].sort()); expect(Math.max(...many.map((f: any) => f.part.length))).toBeLessThanOrEqual(80);
     // a body nobody agreed to changes nothing
     const plain = await come(eyes(0.4), ['body']); expect([plain.of.ines.visibility, plain.visit.bodyFit]).toEqual(['in_view', undefined]);
     expect(plain.visit.worldUrl).toBe(`${s.url}/v1/worlds/reading-room`);

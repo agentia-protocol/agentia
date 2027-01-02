@@ -93,6 +93,11 @@ const cat = (n: (part: string, side?: 'Left' | 'Right') => string): Rig => [[n('
 const CATS = { hips: 'DEF-pelvis', spine: 'DEF-spine', head: 'DEF-head', tail: 'DEF-tail.001', 'front upper': 'DEF-front_thigh', 'front lower': 'DEF-front_shin', 'front paw': 'DEF-front_foot', 'hind upper': 'DEF-thigh', 'hind lower': 'DEF-shin', 'hind paw': 'DEF-foot' } as Record<string, string>;
 const PEOPLES = { hips: 'Hips', spine: 'Spine', head: 'Head', tail: 'Extra_7', 'front upper': 'Arm', 'front lower': 'ForeArm', 'front paw': 'Hand', 'hind upper': 'UpLeg', 'hind lower': 'Leg', 'hind paw': 'Foot' } as Record<string, string>;
 const catRig = cat((p, s) => `${CATS[p]}${s ? `.${s[0]}` : ''}`); const catOnHumanRig = cat((p, s) => `mixamorig:${s ?? ''}${PEOPLES[p]}`);
+test("a crab's claws stay up, whatever they are called, and it stands on the floor as tall as it is", () => {
+  const crab: Rig = [['shell', [0, 0.25, 0]], ['stalk', [0, 0.45, 0.15], 0], ...sides((s, l, i) => [[`claw${l}`, [0.3 * s, 0.3, 0.15], 0], [`pincer${l}`, [0.65 * s, 0.28, 0.3], i], [`leg${l}`, [0.25 * s, 0.05, -0.1], 0]], 2)];
+  const { avatar, points, y } = wear(creature(crab), { profile: { facing: 'z', bones: { hips: 'shell', head: 'stalk', leftUpperArm: 'clawLeft', rightUpperArm: 'clawRight', leftHand: 'pincerLeft', rightHand: 'pincerRight' } } });
+  expect([avatar.rig!.kind, avatar.heightMeters, avatar.note, y]).toEqual(['other', 0.5, undefined, [0, 0.5]]); expect(points.rig_leftHand ?? points['hand.l']).toBeDefined(); expect(points['hand.l']![1]).toBeCloseTo(0.28, 2); expect(points['hand.l']![0]).toBeCloseTo(0.65, 2);
+});
 /** Bends a bone in the copy, as any renderer would, and says how far each corner went. */
 function bent(file: Uint8Array, name: string) {
   const g = openGlb(file, (why) => { throw new Error(why); }, { json: 1e7, nodes: 1e4 }); const skin = (g.json.skins as any)[0]; const a = (g.meshes[0]!.primitives as any)[0].attributes; const p = g.read(a.POSITION, 'VEC3', 1e6); const by = g.read(a.JOINTS_0, 'VEC4', 1e6); const share = g.read(a.WEIGHTS_0, 'VEC4', 1e6); const rest = g.read(skin.inverseBindMatrices, 'MAT4', 1e4);

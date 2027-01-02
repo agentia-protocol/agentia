@@ -76,7 +76,7 @@ rig at all. What it finds, it keeps, and says in `avatar`:
 | No `rig` | Carry it about. An OBJ has no bones |
 
 The names are [VRM 1.0's](https://github.com/vrm-c/vrm-specification/blob/master/specification/VRMC_vrm-1.0/humanoid.md), and `tail`. In the file, each is a node called `rig_` and its name, as `rig_leftHand`, and a bone that nobody knows has a number.
-**At rest nothing is turned.** Every bone has the file's own axes, whatever program it came from, so one walk does for all of them. Arms that were held straight out are at the sides.
+**At rest nothing is turned.** Every bone has the file's own axes, whatever program it came from, so one walk does for all of them. Arms that were held straight out are at the sides, unless they are front legs or would go through the floor there, as a crab's claws would.
 How anybody moves is up to the world. Movements in the file aren't read.
 
 ## Nothing is stored

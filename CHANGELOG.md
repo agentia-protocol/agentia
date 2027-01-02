@@ -4,6 +4,9 @@
 
 Nothing breaks for anyone on draft 10.
 
+- **A crab keeps its claws up.** The example host took anything called an arm for a person's, and lowered a crab's claws through the floor, which stood the crab on them and made it too tall. Arms of a rig that isn't a whole person's now come down only as far as there is room for.
+- **Blind with one ear is told who is there, and not where.** The Reading Room and the Radio Room still gave the direction of whoever eyes would have seen, in the lists and in the summary.
+- **A body with very many parts is answered in several lines** (BODY-1). The Reading Room put them all in one that was longer than the schema allows.
 - **[Anybody can be anything](modules/avatar.md#bones): `avatar` 0.2 keeps the bones.** A file with a rig came back as a statue. Now the copy that others get has the skeleton and what each bone holds, and the new field `rig` says whether it moves like a person,
   on four legs or otherwise, and which bones are known, by VRM's names. A cat with the rig of a person is as good as a cat with the rig of a cat. `profile.bones` names them for a rig whose own names say nothing. New rules AVATAR-9 and AVATAR-11.
 - **[Nothing of a visitor's file is stored](modules/avatar.md#nothing-is-stored)** (AVATAR-10). The example host kept its copy in the database until the visitor left, to have it after a restart. Now it is only in memory, and copies from before are deleted when the host starts.
