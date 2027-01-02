@@ -16,6 +16,8 @@ function changed(file: Uint8Array, change: (json: any) => void): Uint8Array {
   const b = Buffer.from(file); const n = b.readUInt32LE(12); const json = JSON.parse(b.toString('utf8', 20, 20 + n)); change(json); const text = Buffer.from(JSON.stringify(json)); const pad = Buffer.alloc((4 - (text.length % 4)) % 4, 0x20); const head = Buffer.from(b.subarray(0, 20)); const rest = b.subarray(20 + n); head.writeUInt32LE(text.length + pad.length, 12); head.writeUInt32LE(20 + text.length + pad.length + rest.length, 8); return new Uint8Array(Buffer.concat([head, text, pad, rest]));
 }
 const LOOK = { character: { name: 'Checker', look: { description: 'A tall four-sided tent.' } } };
+/** Somebody else, by name as well: where a visitor who arrives again under the same name is the same visit, two of one name would be one. */
+const SECOND = { character: { name: 'Watcher' } };
 const files = (t: Tester) => { if (!settings(t).formats.includes('glb')) t.skip('it takes no glTF files', 'not_there'); };
 async function bring(t: Tester, file: Uint8Array, more: object = {}): Promise<Arrival & { avatar: Avatar }> {
   const r = await t.tryArriving({ ...LOOK, ...more }, undefined, undefined, undefined, file); if (r.status === 503) t.skip(`couldn't get in: ${r.body.code}`, 'no_way_in'); t.expect(r.status === 201, `arriving with a good file answered ${say(r)}`);
@@ -27,9 +29,9 @@ const fetched = async (t: Tester, me: Arrival['me'], being: string) => t.call({ 
 
 export const checks: Record<string, Check> = {
   async 'AVATAR-1'(t: Tester) {
-    const wearer = await dress(t); const { avatar: _, ...rest } = t.allModules(); const plain = await t.tryArriving({ modules: rest }); if (plain.status === 503) t.skip(`couldn't get in: ${plain.body.code}`, 'no_way_in'); t.expect(plain.status === 201, `arriving without the module answered ${say(plain)}`);
+    const wearer = await dress(t); const { avatar: _, ...rest } = t.allModules(); const plain = await t.tryArriving({ ...SECOND, modules: rest }); if (plain.status === 503) t.skip(`couldn't get in: ${plain.body.code}`, 'no_way_in'); t.expect(plain.status === 201, `arriving without the module answered ${say(plain)}`);
     t.expect(!plain.body.visit.avatar, 'a visitor without the module got an avatar'); const x = (plain.body.scene.beings ?? []).find((b: { avatar?: unknown }) => b.avatar); t.expect(!x, `a visitor without the module was sent what ${x?.name} looks like`);
-    const other = await t.tryArriving(); if (other.status === 503) t.skip(`couldn't get in: ${other.body.code}`, 'no_way_in'); t.expect(other.status === 201, `arriving with nothing to wear answered ${say(other)}`); const seen = (other.body.scene.beings ?? []).find((b: { id: string }) => b.id === wearer.visit.id); if (!seen) return "the second visitor couldn't see the first, so only their own visits were checked"; t.expect(seen.avatar, "a visitor with the module isn't told what another one looks like");
+    const other = await t.tryArriving({ character: { name: 'Third' } }); if (other.status === 503) t.skip(`couldn't get in: ${other.body.code}`, 'no_way_in'); t.expect(other.status === 201, `arriving with nothing to wear answered ${say(other)}`); const seen = (other.body.scene.beings ?? []).find((b: { id: string }) => b.id === wearer.visit.id); if (!seen) return "the second visitor couldn't see the first, so only their own visits were checked"; t.expect(seen.avatar, "a visitor with the module isn't told what another one looks like");
   },
   async 'AVATAR-2'(t: Tester) {
     const odd = await t.tryArriving({ avatar: { wear: `nothing_${letters(8)}` } }); if (odd.status === 503) t.skip(`couldn't get in: ${odd.body.code}`, 'no_way_in'); if (odd.body?.visit?.role === 'audience') t.skip('only watching is possible'); t.expect(odd.status === 400 && odd.body?.code === 'avatar_refused', `choosing something that isn't in the wardrobe answered ${say(odd)}`); if (!settings(t).formats.length) return 'it takes no files';
@@ -55,7 +57,7 @@ export const checks: Record<string, Check> = {
     }
   },
   async 'AVATAR-6'(t: Tester) {
-    const wearer = await dress(t); const other = await t.arrive(); const theirs = await fetched(t, wearer.me, wearer.visit.id); t.expect(theirs.status === 200 && theirs.file, `getting your own answered ${say(theirs)}`);
+    const wearer = await dress(t); const other = await t.arrive(SECOND); const theirs = await fetched(t, wearer.me, wearer.visit.id); t.expect(theirs.status === 200 && theirs.file, `getting your own answered ${say(theirs)}`);
     const none = await fetched(t, { visit: other.me.visit, credential: 'n'.repeat(43) }, wearer.visit.id); t.expect(none.status === 401 && !none.file, `a stranger who asked for it was answered ${say(none)}`); const seen = (other.scene.beings ?? []).some((b) => b.id === wearer.visit.id);
     const before = await fetched(t, other.me, wearer.visit.id); t.expect(seen ? before.status === 200 : before.status === 404, `asking for somebody ${seen ? 'in view' : 'out of sight'} answered ${say(before)}`);
     await t.call({ operation: 'endVisit', ...wearer.me }); const after = await fetched(t, other.me, wearer.visit.id); t.expect(after.status === 404, `asking for somebody who has left answered ${say(after)}`); if (!seen) return "the second visitor couldn't see the first";
