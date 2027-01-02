@@ -42,4 +42,4 @@ ask for `placements` in a [`live`](live.md#following-where-things-are) session.
 | POSITIONS-4 | Placements must agree with `perception`: what is on somebody's left by one is on their left by the other | Tool |
 
 **A person's browser** that lets them look round freely asks for a 360° field of view, so that it is told of everything
-no wall hides. The host still decides (BODY-4).
+no wall hides. The host still decides ([SAFE-3](../spec/rules.md#safety)).

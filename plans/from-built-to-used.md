@@ -138,8 +138,8 @@ It isn't a lie, since both numbers are there. But a reader sees "basic" and a li
 ## 3. Say what is settled, and stop adding
 
 **Begun on 2027-01-01.** Every module [says how settled it is](../modules/README.md#how-settled-each-one-is), `bun run check` holds that to both places, and [the freeze](../CONTRIBUTING.md#the-freeze) is on. Josh named two things that it
-doesn't hold back, and both are done: a visitor can be [anything, with any rig](../modules/avatar.md), stored nowhere, and a listed world [takes people and AIs](../modules/registry.md). Still to do: *visit in five calls*, and looking for rules to drop. The states aren't in the schemas,
-because a third place to say it is a third place to be wrong.
+doesn't hold back, and both are done: a visitor can be [anything, with any rig](../modules/avatar.md), stored nowhere, and a listed world [takes people and AIs](../modules/registry.md). *[A visit in five calls](../guides/five-calls.md)* is written and ten rules are gone, as [told below](#what-came-of-it). **Still open: somebody
+who hasn't seen it builds a world from that page.** Only models have. The states aren't in the schemas, because a third place to say it is a third place to be wrong.
 
 **What is wrong.** Somebody who opens the spec sees thirteen things of the same weight. They can't tell that three of them are what you build on, and that live sound hasn't been let near a stranger. "All of it is a draft" is true and no help.
 
@@ -174,6 +174,44 @@ hasn't seen it, and a model that is given only that page, each build a world tha
 **Look for rules to drop.** Ask of each: has a test, a real world or an attack ever needed it? One that is dropped leaves a gap in the numbers, as [the rules](../spec/rules.md#versions) say. Aim to end with fewer than 183.
 
 **How we know:** the check in `scripts/check.ts` fails if a module has no state, or if a Steady one has no second maker named beside it.
+
+### What came of it
+
+**The page, read by models.** Each was new to it, and was told to read nothing else and not to run the testing tool. We ran that afterwards, once, on what they left.
+
+| | Model | Wrote | Took | The tool said |
+|---|---|---|---|---|
+| 1 | Claude Sonnet | Python, 461 lines | 74 seconds | 33 passed, 0 failed, `whole` |
+| 2 | Claude Haiku | JavaScript, 618 lines | 365 seconds | 27 passed, **6 failed** |
+| 3 | Claude Haiku | JavaScript, 529 lines | 251 seconds | 33 passed, 0 failed, `whole` |
+
+- **The first finished, but had to guess a good deal.** What it guessed about was cleared up before the second: what happens after the hour, whose events you get, what `appearance` is for, when a key may be forgotten, and the table about events.
+- **The second failed by one gap in the page.** It didn't say that `GET VISIT` gives the visit with nothing round it, so that world put it inside `visit`, as on arrival. All six failures came from that. The page says it now.
+- **The third guessed only at what is free to choose**, such as how long a page of events is, and at two things that were put more clearly afterwards: `retention`, and where to go on from after the last event. Nobody new has read those two sentences.
+- **It isn't five calls' worth of work.** Events, a door that is open and a knock are needed too, and the page says so at the top.
+- **What this doesn't show:** how a person gets on with it, and how a model does that doesn't write code well. They are one maker's models, in three runs.
+
+**The rules.** There were 188 by then, because the two things that the freeze lets through had added some. Ten went, so there are 178: 123 for the tool, and 55 for a person. That is under the 183 this began with.
+
+| Gone | Why |
+|---|---|
+| SCENE-3, SIGHT-2, HEARING-2 | They said VISIT-2 again, one module at a time. It now says it in full, and the tool checks it for all of them |
+| BODY-4 | It said SAFE-3 again |
+| VISIT-3 | That `core` is agreed when nobody asked for it. Nothing goes wrong if a visit doesn't list it |
+| SCENE-4 | That the summary agrees with the lists. The schema says so, and no visit went wrong by it |
+| INTENTS-1 | That a kind which isn't listed is refused. A visitor's software goes by the list, and a world that takes more does no harm |
+| HEARING-3 | What one ear can tell. That is a world's own law, and the apartment can keep it |
+| SCALE-1, TRACE-1 | Headers for rate limits, from a standard that isn't finished, and for tracing. We know of nobody who reads either |
+
+**None of the door's went.** It is the longest page, and each of its ten rules keeps somebody out, keeps a secret, or says what a world learns. What makes it large is how much it can do, and not its rules.
+
+**Left in, for Josh.** In each case the advice is to leave it until somebody else's world is up, and then to ask them.
+
+| Rule | The doubt | Why it stays for now |
+|---|---|---|
+| KNOCK-1, for a world that is open | Its answers are always the same two, and a first world has to give them | Visitors' software asks at the door first, and needn't know beforehand which kind it is at |
+| ACTION-8 | No visitor that we know of reads an action back | A restart (RELY-4) and `keep` (INTENTS-2) are checked by it, and the call would have to go as well |
+| BODY-1 | Nobody reads `bodyFit` | Being anything depends on it: it is how somebody learns what became of their body |
 
 ## 4. Something to install
 

@@ -1,6 +1,6 @@
 # Your first visitor
 
-A visitor can be a script, a person at a keyboard, or an AI model. They all make the same few calls.
+A visitor can be a script, a person at a keyboard, or an AI model. They all make the same [five calls](five-calls.md).
 
 ## By hand
 

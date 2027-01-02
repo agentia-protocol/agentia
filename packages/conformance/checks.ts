@@ -18,6 +18,23 @@ async function felt(t: Tester, a: Arrival): Promise<Felt[]> {
   const events = await t.events(a.me, a.scene.lastEventId);
   return [...lists, ...events.filter((e) => e.source.role !== 'host').map((e) => ({ what: `what ${e.source.name ?? 'somebody'} did (${e.type})`, perception: e.perception, somebody: true }))];
 }
+/** That nobody is offered or told anything from a module they don't have. */
+async function unasked(t: Tester): Promise<void> {
+  const has = ['core', ...t.needs()];
+  const { me, scene, visit } = await t.arrive({ modules: Object.fromEntries(Object.entries(t.allModules()).filter(([id]) => has.includes(id))) });
+  for (const s of [scene, await t.scene(me)]) {
+    const offered = [...s.menu.items.flatMap((i) => (i.action ? [i.action.verb].flat() : [])), ...[...(s.beings ?? []), ...(s.things ?? [])].flatMap((x) => (x.verbs ?? []).map((v) => v.verb))];
+    const wrong = offered.filter((v) => { const m = moduleOf(v); return m && !has.includes(m); });
+    t.expect(!wrong.length, `a visitor without ${moduleOf(wrong[0] ?? '')} is offered ${[...new Set(wrong)].join(', ')}`);
+  }
+  const { sight, hearing } = t.world.modules; if (!sight && !hearing) return;
+  if (!has.includes('sight') && !has.includes('hearing')) { const x = (await felt(t, { me, scene, visit })).find((f) => f.perception); t.expect(!x, `a visitor with neither sight nor hearing was told how ${x?.what} reaches it`); }
+  await t.tidy();
+  for (const [module, word, what] of [['sight', 'visibility', 'whether it can see'], ['hearing', 'audibility', 'how well it hears']] as const) {
+    if (!t.world.modules[module] || has.includes(module)) continue;
+    const x = (await felt(t, await t.arrive({ modules: without(t, module) }))).find((f) => f.perception?.[word]); t.expect(!x, `a visitor without ${module} was told ${what} ${x?.what}`); await t.tidy();
+  }
+}
 /** Whether a being in the scene is said to be somewhere, by the module's own word. */
 async function says(t: Tester, word: 'visibility' | 'audibility'): Promise<string | void> {
   const { scene, visit } = await t.arrive(); const beings = scene.beings ?? []; if (visit.role === 'audience') t.skip('only watching is possible');
@@ -102,16 +119,13 @@ export const checks: Record<string, Check> = {
     for (const [id, m] of all) t.expect(same.visit.modules[id]?.version === m.version, `asked for a newer ${id}, the visit got ${same.visit.modules[id]?.version ?? 'none'} and not the world's ${m.version}`);
     await t.tidy(); // a small world may only have room for one
     const r = await t.tryArriving({ modules: { ...Object.fromEntries(all.filter(([id]) => id !== 'core').map(([id]) => [id, { version: '99.0' }])), 'com.example/unheard-of': { version: '1.0' } } });
-    if (r.body?.code === 'module_required') return;
     if (r.status === 503) t.skip(`couldn't get in: ${r.body.code}`, 'no_way_in');
-    t.expect(r.status === 201, `arriving with modules it doesn't have answered ${say(r)}`);
-    const extra = Object.keys(r.body.visit.modules).filter((id) => id !== 'core');
-    t.expect(!extra.length, `it agreed to ${extra.join(', ')}, which the two sides don't share`);
-  },
-  async 'VISIT-3'(t: Tester) {
-    const { core: _, ...rest } = t.allModules();
-    const a = await t.arrive({ modules: rest });
-    t.expect(a.visit.modules.core, "core wasn't agreed when the visitor left it out");
+    if (r.body?.code !== 'module_required') {
+      t.expect(r.status === 201, `arriving with modules it doesn't have answered ${say(r)}`);
+      const extra = Object.keys(r.body.visit.modules).filter((id) => id !== 'core');
+      t.expect(!extra.length, `it agreed to ${extra.join(', ')}, which the two sides don't share`);
+    }
+    await t.tidy(); await unasked(t);
   },
   async 'VISIT-4'(t: Tester) {
     if (!t.needs().length) t.skip('this world needs no module', 'not_there');
@@ -232,15 +246,6 @@ export const checks: Record<string, Check> = {
     await t.tidy(); const w = await t.watch();
     t.expect(!w.scene.menu.items.length, 'audience is offered something to do');
     t.expect(w.scene.menu.emptyReason, "audience gets an empty menu that doesn't say why");
-  },
-  async 'SCENE-3'(t: Tester) {
-    const has = ['core', ...t.needs()];
-    const { me, scene } = await t.arrive({ modules: Object.fromEntries(Object.entries(t.allModules()).filter(([id]) => has.includes(id))) });
-    for (const s of [scene, await t.scene(me)]) {
-      const offered = [...s.menu.items.flatMap((i) => (i.action ? [i.action.verb].flat() : [])), ...[...(s.beings ?? []), ...(s.things ?? [])].flatMap((x) => (x.verbs ?? []).map((v) => v.verb))];
-      const wrong = offered.filter((v) => { const m = moduleOf(v); return m && !has.includes(m); });
-      t.expect(!wrong.length, `a visitor without ${moduleOf(wrong[0] ?? '')} is offered ${[...new Set(wrong)].join(', ')}`);
-    }
   },
   async 'SCENE-5'(t: Tester) {
     const { me, halfway, before, events } = await t.lively(); const known = new Set(before.map((e) => e.id));
@@ -413,14 +418,6 @@ export const checks: Record<string, Check> = {
     const r = await t.act(me, { verb: 'say', arguments: { text: 'la '.repeat(200) } });
     t.expect(refused(r) || r.status === 400, `600 characters answered ${say(r)}${r.body?.status ? ` ${r.body.status}` : ''}`);
   },
-  async 'INTENTS-1'(t: Tester) {
-    const kinds = t.world.modules.intents?.kinds as string[] | undefined;
-    if (!kinds) return t.skip("this world doesn't have intents, or doesn't say which", 'not_there');
-    const verb = ['try', 'keep', 'look'].find((k) => !kinds.includes(k)) ?? t.skip('this world takes every kind', 'not_there');
-    const { me, visit } = await t.arrive(); if (visit.role === 'audience') t.skip('only watching is possible');
-    const r = await t.act(me, { verb, arguments: verb === 'try' ? { text: 'hum a tune' } : verb === 'keep' ? { action: { verb: 'look' } } : { direction: 'left' } });
-    t.expect(refused(r, 'unsupported_action'), `${verb} isn't among the kinds, and answered ${say(r)}${r.body?.status ? ` ${r.body.status}` : ''}`);
-  },
   async 'INTENTS-6'(t: Tester) {
     if (!(t.world.modules.intents?.kinds as string[] | undefined)?.includes('try')) t.skip("this world doesn't take try", 'not_there');
     const { me, visit } = await t.arrive(); if (visit.role === 'audience') t.skip('only watching is possible');
@@ -437,25 +434,7 @@ export const checks: Record<string, Check> = {
   },
 
   async 'SIGHT-1'(t: Tester) { return says(t, 'visibility'); },
-  async 'SIGHT-2'(t: Tester) {
-    const a = await t.arrive({ modules: without(t, 'sight') });
-    const x = (await felt(t, a)).find((f) => f.perception?.visibility); t.expect(!x, `a visitor without sight was told whether it can see ${x?.what}`);
-  },
   async 'HEARING-1'(t: Tester) { return says(t, 'audibility'); },
-  async 'HEARING-2'(t: Tester) {
-    const a = await t.arrive({ modules: without(t, 'hearing') });
-    const x = (await felt(t, a)).find((f) => f.perception?.audibility); t.expect(!x, `a visitor without hearing was told how well it hears ${x?.what}`);
-    await t.tidy();
-    const b = await t.arrive({ modules: without(t, 'hearing', 'sight') });
-    const y = (await felt(t, b)).find((f) => f.perception); t.expect(!y, `a visitor with neither sight nor hearing was told how ${y?.what} reaches it`);
-  },
-  async 'HEARING-3'(t: Tester) {
-    if (!t.world.modules.body) t.skip("this world doesn't have body", 'not_there');
-    const a = await t.arrive({ body: BODY }); if (a.visit.role === 'audience') t.skip('only watching is possible');
-    const unseen = (await felt(t, a)).filter((f) => f.somebody && f.perception && f.perception.visibility !== 'in_view');
-    const x = unseen.find((f) => f.perception!.direction); t.expect(!x, `a visitor with one ear, who can't see ${x?.what}, was told the direction`);
-    if (!unseen.length) t.skip('everybody was in view, so there was nobody it could only hear');
-  },
   async 'BODY-1'(t: Tester) {
     const { visit } = await t.arrive({ body: BODY }); if (visit.role === 'audience') t.skip('only watching is possible');
     const told = new Set((visit.bodyFit ?? []).flatMap((f) => f.part.split('+')));

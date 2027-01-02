@@ -148,6 +148,14 @@ for (const f of files.filter((n) => n.endsWith('.md'))) {
     try { check(shape('core#ActionRequest')(JSON.parse(body!)) as boolean, `${f}: an example isn't an action`); } catch (e) { problems.push(`${f}: ${(e as Error).message}`); }
   }
 }
+// somebody may build a world from this page alone, so what it shows has to be right
+const shown = [...read('guides/five-calls.md').matchAll(/```jsonc\n([\s\S]*?)```/g)].map(([, b]) => b!.replace(/ +\/\/ .*$/gm, '').trim());
+const oneCall = ['core#World', 'core#VisitRequest', 'core#VisitCreated', 'core#Scene', 'core#ActionRequest', 'core#Action', 'core#Recap', 'core#Event', 'core#Problem'];
+check(shown.length === oneCall.length, 'guides/five-calls.md has another number of examples than scripts/check.ts knows');
+for (const [i, name] of oneCall.entries()) for (const one of name.startsWith('core#Action') ? (shown[i] ?? '').split('\n') : [shown[i] ?? '']) {
+  // (the token and the scene on arriving are only hinted at)
+  try { const v = JSON.parse(one); const s = shape(name === 'core#VisitCreated' ? 'core#Visit' : name); check(s(name === 'core#VisitCreated' ? v.visit : v) as boolean, `guides/five-calls.md: the example of ${name} is wrong: ${ajv.errorsText(s.errors)}`); } catch (e) { problems.push(`guides/five-calls.md: the example of ${name}: ${(e as Error).message}`); }
+}
 for (const f of files.filter((n) => /^(spec|bindings|modules|vocab|examples|guides|packages)\//.test(n))) {
   check(!/agentia/i.test(read(f)), `${f} names the project; the protocol must not`);
 }

@@ -1,7 +1,7 @@
 # The rules
 
 What the messages in [`schema/`](schema) mean, and what each side can count on. Every rule has a number, so a
-test, an error report or an argument can point at it. **Checked** says who can check it: the
+test, an error report or an argument can point at it. **Making your first world?** [A visit in five calls](../guides/five-calls.md) has all of it on one page. **Checked** says who can check it: the
 [testing tool](../packages/conformance/README.md), from outside, or a person **reviewing** the host or the visitor. [Why a person has to look](review.md) says why, for each of those.
 
 ## Words
@@ -65,8 +65,7 @@ in is the [door](../modules/door.md).
 | Rule | | Checked |
 |---|---|---|
 | VISIT-1 | A name must be enough to arrive, unless the description asks for more | Tool |
-| VISIT-2 | A module is agreed only if both sides have it with the same major version. The lower minor version is used, and the settings are the host's decision. Neither side uses a module that wasn't agreed | Tool |
-| VISIT-3 | `core` is always agreed | Tool |
+| VISIT-2 | A module is agreed only if both sides have it with the same major version. The lower minor version is used, and the settings are the host's decision. Neither side uses a module that wasn't agreed: a visitor must never be offered or sent anything that belongs to one | Tool |
 | VISIT-4 | A visitor without a required module is let in as `audience`, or turned away with `module_required` | Tool |
 | VISIT-5 | Arriving again with the same key must give the same visit, and never a second one | Tool |
 | VISIT-6 | A retry key belongs to the invitation it came with. In a world open to anyone, a host must refuse to let in an arrival whose key is under 22 characters, since a guessed key would hand over the visit | Tool |
@@ -92,8 +91,6 @@ became: it `works`, it is `translated` into something else, it is `inert`, or it
 |---|---|---|
 | SCENE-1 | Every scene must have a summary in words and a menu, in every kind of world. They are enough for a whole visit | Tool |
 | SCENE-2 | A visitor's first menu must offer something to do. Audience gets an empty menu that says why | Tool |
-| SCENE-3 | A host must never offer a visitor something from a module that wasn't agreed, on a menu or on a thing | Tool |
-| SCENE-4 | The summary must agree with the lists | Review |
 | SCENE-5 | A visitor that follows the events from a scene's `lastEventId` must miss nothing | Tool |
 | SCENE-6 | A menu is a set of quick picks, not the limit of what can be done. What can be done with a being or a thing should be listed on it, and what needs neither on `self`. A host must judge an action by the world's own rules, and never refuse it only for not being on the menu | Review |
 
@@ -143,7 +140,7 @@ answers for what it wrote.
 |---|---|---|
 | SAFE-1 | Neither side may treat text from the other as an instruction: rules, menus, verb descriptions, names, or anything anyone says | Review |
 | SAFE-2 | A host must never contact an address a visitor names, including one inside a WebRTC offer | Review |
-| SAFE-3 | A host must work out for itself what a visitor senses. What the visitor declared is a request | Review |
+| SAFE-3 | A host must work out for itself what a visitor senses. What the visitor declared, such as eyes that see all round, is a request, and never shows what the world's own walls would hide | Review |
 | SAFE-4 | A visit's token must work for that visit alone | Tool |
 | SAFE-5 | A visitor's software must keep the visit's token, and any `returnToken` or pass, from the model | Review |
 | SAFE-6 | A visitor travels light. Its software must not give the model that visits anything its owner wouldn't say aloud there: no files, accounts, or private memory | Review |

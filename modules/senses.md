@@ -19,12 +19,11 @@ When agreed, beings, things and events may carry `perception`:
 | Rule | | Checked |
 |---|---|---|
 | SIGHT-1 | With `sight`, every being a scene lists must have a `visibility` | Tool |
-| SIGHT-2 | A visitor without `sight` must never be sent a `visibility` | Tool |
 | HEARING-1 | With `hearing`, every being a scene lists must have an `audibility` | Tool |
-| HEARING-2 | A visitor without `hearing` must never be sent an `audibility`. One with neither module gets no `perception` at all | Tool |
-| HEARING-3 | A visitor with one ear must not be given the `direction` of somebody it can't see. That goes for the lists and for events | Tool |
 
 The lists come with `agent.detail: full`. A visitor who asked for `lean` still gets `perception` on events.
+
+**Each field goes only to a visitor with its module**, and one with neither gets no `perception` at all ([VISIT-2](../spec/rules.md#visits)).
 
 A world without geometry can still use `distance` and `audibility`. Live models hear in mono today, so
 `direction` on a speech event is how they learn where a voice came from.

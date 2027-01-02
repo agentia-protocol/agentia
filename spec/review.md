@@ -54,7 +54,6 @@ These are about what a host keeps, writes down or does behind its answers. A hos
 |---|---|
 | WORLD-3 | Is the rule card true? |
 | WORLD-4 | Is what the world calls forbidden really refused? |
-| SCENE-4 | Do the summary and the lists tell of the same place? |
 | SCENE-6 | Can things be done that are on no menu, if the world's own rules allow them? |
 | ACTION-6 | Does what can't be undone say so? |
 | SAFE-1 | Does anything treat the other side's words as an order? |
@@ -75,7 +74,6 @@ Each of these needs something to happen that a visitor can't bring about. A host
 | EVENT-3 | Events are dropped while a visitor is away |
 | EVENT-4 | The rule card changes during a visit |
 | SAFE-3 | Something is hidden from the visitor, and the tool knows where it is |
-| BODY-4 | The same, behind a wall |
 | INTENTS-3 | The tool is told everything that a `look` changed |
 | INTENTS-5 | The tool is told of a `try` that would surely go too far |
 | AVATAR-7 | Somebody looks at the tool's file, or hasn't yet |

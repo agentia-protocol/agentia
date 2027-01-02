@@ -832,7 +832,7 @@ export class Host {
     const k = s.kept; const g = s.game.scene(k.guest); const agent = k.guest.request.agent ?? {};
     const may = (verb: string) => agreed(k.visit, verb);
     const audience = k.visit.role === 'audience';
-    // SCENE-3: only what this visitor's modules allow
+    // VISIT-2: only what this visitor's modules allow
     const offers = audience ? [] : g.offers.filter((o) => words(o.action.verb).every(may));
     if (k.standing) offers.push({ text: `Stop (${k.standing.inner.verb})`, action: { verb: 'keep', arguments: { action: null } }, hints: { destructiveHint: false, openWorldHint: false } });
     const items = offers.map((o, i) => ({ number: i + 1, ...o }));
@@ -1189,7 +1189,7 @@ export function trace(header?: string) {
   return m && !/^0+$/.test(m[1]!) && !/^0+$/.test(m[2]!) ? { traceId: m[1]!, parentId: m[2]! } : undefined;
 }
 const refuse = (code: string, message: string) => ({ status: 'refused' as const, code, message });
-/** VISIT-2 and VISIT-3. */
+/** VISIT-2. `core` needs no asking. */
 export function agree(world: Modules, visitor: Modules): Modules {
   const out: Modules = {};
   for (const [id, { required: _, ...theirs }] of Object.entries(world)) {

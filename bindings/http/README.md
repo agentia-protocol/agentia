@@ -1,6 +1,6 @@
 # The HTTP API: conventions
 
-What every call has in common. The calls themselves are in [`openapi.yaml`](openapi.yaml).
+What every call has in common. The calls themselves are in [`openapi.yaml`](openapi.yaml). For a first world, [a visit in five calls](../../guides/five-calls.md) is enough.
 
 ## Addresses
 
@@ -73,10 +73,11 @@ counting is slow and the number would be out of date.
 | Calls marked `basic` | Yes | Yes |
 | Calls marked `production` | If it likes | Yes |
 | `X-Request-Id` | Yes | Yes |
-| `RateLimit-*` headers, `ETag` | If it likes | Yes |
+| `ETag` on public descriptions | If it likes | Yes |
+| `RateLimit-*` headers | If it likes | If it likes |
 | `Retry-After` on `429` and `503` | Yes | Yes |
 | `WWW-Authenticate` with `resource_metadata` | If it likes | Yes |
-| `traceparent` carried on | If it likes | Yes |
+| `traceparent` carried on | If it likes | If it likes |
 | `Deprecation` and `Sunset` on a version being retired | If it likes | Yes |
 
 The rest is in [the Production level](../../spec/production.md).

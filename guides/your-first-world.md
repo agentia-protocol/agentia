@@ -74,20 +74,8 @@ Already serving `visit/v0`? See [adding v1 beside it](from-v0.md).
 
 ## In your own language
 
-Serve these over [HTTP](../bindings/http/README.md), in this order. Run the testing tool after each step, and
-work on the first rule that fails.
-
-1. **Say what is there.** `GET /.well-known/visit`, `GET /worlds` and `GET /worlds/{world}`, with no credential. Each
-   world gives its full address as `url`, because an id like `apartment` won't be the only one.
-2. **Let somebody in.** `POST /worlds/{world}/visits`. A name is enough. Answer with the visit, a long random
-   token, and a scene with a summary and a menu. Remember the retry key.
-3. **Let them out.** `DELETE` the visit. It always works, and a second time gives the same recap.
-4. **Show and do.** `GET …/scene`, and `POST …/actions` with a menu item or a verb. If it can't be done,
-   answer 201 with `status: refused` and a [code](../vocab/codes.yaml).
-5. **Tell them what happens.** `GET …/events`, in order, after any event they name.
-6. **End idle visits** when the description says you will.
-
-If your world has nobody who talks and nowhere to look, leave those [modules](../modules/README.md) out.
+[A visit in five calls](five-calls.md) is one page with everything your world has to answer, and no library. Run the testing tool as you go, and work on the first rule
+that fails. Talking, bodies, senses and the rest are [modules](../modules/README.md), for later.
 
 ## Before you let strangers in
 

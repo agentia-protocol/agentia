@@ -42,7 +42,6 @@ Each host picks its own numbers. What it can't do is keep them to itself.
 
 | Rule | | Checked |
 |---|---|---|
-| SCALE-1 | Answers must carry the `RateLimit-*` headers where the API lists them, and they must agree with `GET /host` | Tool |
 | SCALE-2 | Over a limit, the answer must be `rate_limited` with `Retry-After`. Leaving must never be limited | Tool |
 | SCALE-3 | Public descriptions must have an `ETag`, and answer `304` to somebody who has it already | Tool |
 | SCALE-4 | Every list must come in pages, with nothing missing and nothing twice. A cursor the host didn't make must be refused | Tool |
@@ -54,7 +53,6 @@ Each host picks its own numbers. What it can't do is keep them to itself.
 | AUDIT-1 | Every call that changes something, or reads what belongs to somebody else, must leave an audit record, whether or not it worked | Tool |
 | AUDIT-2 | Audit records must hold no key or token, and nothing anybody said | Tool |
 | AUDIT-3 | Nothing in the API may change or remove an audit record | Tool |
-| TRACE-1 | A host must carry on the trace in [`traceparent`](https://www.w3.org/TR/trace-context/), and put its id in the audit record | Tool |
 
 ## Privacy
 
@@ -118,6 +116,5 @@ There are two kinds of credential, and a host tells them apart by what the call 
 - **Binding tokens to a key** ([DPoP](https://www.rfc-editor.org/rfc/rfc9449)), so that a copied one is useless.
   It waits for the `home` module's keys.
 - **The `RateLimit-*` headers.** They come from an early version of
-  [a standard that isn't finished](https://datatracker.ietf.org/doc/draft-ietf-httpapi-ratelimit-headers/).
-  Its names have changed since, more than once. These three are widely understood, so they stay until it is
-  published.
+  [a standard that isn't finished](https://datatracker.ietf.org/doc/draft-ietf-httpapi-ratelimit-headers/), and its names have changed since, more than once.
+  So a host may send them, and doesn't have to. Its limits are in `GET /host`, and a `429` says how long to wait.

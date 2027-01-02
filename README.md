@@ -35,7 +35,7 @@ repository holds the specification, the testing tool, and example worlds and vis
 
 | To… | Read |
 |---|---|
-| **Build** | [Your first world](guides/your-first-world.md) · [Your first visitor](guides/your-first-visitor.md) · [Sending an AI model](guides/sending-an-ai.md) · [From v0](guides/from-v0.md) |
+| **Build** | [A visit in five calls](guides/five-calls.md) · [Your first world](guides/your-first-world.md) · [Your first visitor](guides/your-first-visitor.md) · [Sending an AI model](guides/sending-an-ai.md) · [From v0](guides/from-v0.md) |
 | **Look something up** | [The rules](spec/rules.md) · [Modules](modules/README.md) · [Connections](bindings/README.md) · [HTTP conventions](bindings/http/README.md) · [Shared words](vocab/README.md) |
 | **Judge it for a company** | [The Production level](spec/production.md) · [The threat model](spec/threat-model.md) · [What a pass means](packages/conformance/README.md) |
 | **Take part** | [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Plans](plans) · [Issues](https://github.com/agentia-protocol/agentia/issues) |
@@ -166,7 +166,7 @@ Worlds can ask to be listed in [a registry](modules/registry.md), where visitors
 bun run registry
 ```
 
-To write your own, start from [the smallest world](examples/smallest/world.ts) and
+To write your own, read [a visit in five calls](guides/five-calls.md), for any language. In TypeScript, start from [the smallest world](examples/smallest/world.ts) and
 [the smallest visitor](examples/smallest/visitor.ts). The visitor is one file, and imports nothing.
 
 ### CLI

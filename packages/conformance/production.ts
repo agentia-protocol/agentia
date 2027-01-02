@@ -1,7 +1,6 @@
 /** The checks for the Production level. */
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { isDeepStrictEqual } from 'node:util';
-import { operations } from 'visit/schemas';
 import type { AuditRecord, Reply } from 'visit/types';
 import type { Check } from './checks.ts';
 import { letters, longKey, NoToken, say, type Me, type Tester } from './tester.ts';
@@ -168,21 +167,6 @@ export const checks: Record<string, Check> = {
     return "it only saw the errors that it could bring about";
   },
 
-  async 'SCALE-1'(t: Tester) {
-    const { limits } = promises(t); const { me } = await t.arrive(); const owner = t.options.client ? await t.token(SCOPES) : undefined;
-    const asks: [Parameters<Tester['call']>[0], number][] = [
-      [{ operation: 'getHost' }, limits.publicCallsPerMinute], [{ operation: 'listWorlds' }, limits.publicCallsPerMinute], [{ operation: 'getWorld' }, limits.publicCallsPerMinute], [{ operation: 'getVisit', ...me }, limits.visitCallsPerMinute], [{ operation: 'getScene', ...me }, limits.visitCallsPerMinute],
-      [{ operation: 'listEvents', ...me }, limits.visitCallsPerMinute], [{ operation: 'listActions', ...me }, limits.visitCallsPerMinute], [{ operation: 'getVisitRecord', ...me }, limits.visitCallsPerMinute], [{ operation: 'createAction', ...me, body: { verb: 'unheard_of' } }, limits.visitCallsPerMinute],
-      ...(owner ? ['listVisits', 'listInvitations', 'listAuditRecords'].map((operation) => [{ operation, credential: owner }, limits.ownerCallsPerMinute] as [Parameters<Tester['call']>[0], number]) : []),
-    ];
-    for (const [c, limit] of asks) {
-      const r = await t.call(c); t.expect(r.status < 300 && operations.find((o) => o.id === c.operation)!.limited, `${c.operation} answered ${say(r)}`);
-      t.expect(r.rate, `${c.operation} doesn't say how many calls are left`);
-      t.expect(r.rate.limit === limit, `${c.operation} says the limit is ${r.rate.limit}, and GET /host says ${limit}`);
-      t.expect(r.rate.remaining >= 0 && r.rate.remaining < limit && r.rate.resetSeconds >= 0, `${c.operation} says ${r.rate.remaining} of ${limit} are left`);
-    }
-    const [x, y] = [await t.call({ operation: 'getScene', ...me }), await t.call({ operation: 'getScene', ...me })]; t.expect(y.rate!.remaining < x.rate!.remaining || y.rate!.remaining === 0, "a call doesn't use up any of the limit");
-  },
   async 'SCALE-2'(t: Tester) {
     const { visitCallsPerMinute: limit } = promises(t).limits; if (limit > 600) t.skip(`the limit is ${limit} a minute, and finding it would be a flood`);
     const { me } = await t.arrive(); let over: Reply | undefined; const http = t.http;
@@ -243,12 +227,6 @@ export const checks: Record<string, Check> = {
       t.expect(r.status === 404 || r.status === 405, `${method} on ${path.replace(one.id, 'a record')} answered ${r.status}`);
     }
     t.expect((await audited(t, { visitId: me.visit })).some((r) => r.id === one.id), 'an audit record is gone');
-  },
-  async 'TRACE-1'(t: Tester) {
-    const { me } = await t.arrive(); const hex = (n: number) => Buffer.from(crypto.getRandomValues(new Uint8Array(n))).toString('hex'); const id = hex(16);
-    const r = await t.call({ operation: 'createAction', ...me, body: { verb: 'unheard_of' }, traceparent: `00-${id}-${hex(8)}-01` }); const bad = await t.call({ operation: 'createAction', ...me, body: { verb: 'unheard_of' }, traceparent: '00-nonsense' });
-    t.expect(bad.status < 300, `a malformed traceparent answered ${say(bad)}`);
-    const log = await audited(t, { visitId: me.visit }); t.expect(log.find((l) => l.requestId === r.requestId)?.traceId === id, "the audit record doesn't have the trace's id");
   },
 
   async 'PRIVACY-1'(t: Tester) {

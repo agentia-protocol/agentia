@@ -54,7 +54,6 @@ at the door should send a `try` only if its owner allows every effect.
 
 | Rule | | Checked |
 |---|---|---|
-| INTENTS-1 | A kind that isn't in `kinds` must be refused with `unsupported_action` | Tool |
 | INTENTS-2 | A `keep` must come back `running`, and be `stopped` once its action is deleted | Tool |
 | INTENTS-3 | A `look` must do nothing but turn the visitor | Review |
 | INTENTS-4 | The words of a `try` must go to the host's referee and nobody else | Review |

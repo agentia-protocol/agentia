@@ -10,6 +10,11 @@ Nothing breaks for anyone on draft 10.
 - **[A world that the public may watch](modules/avatar.md#worlds-that-people-watch) may show its visitors' models to those watching live** (AVATAR-6), while the wearer is there and never in a recording. Before, only other visitors could have the copy.
   **What it adds to attack:** a stranger who watches can copy the plain shape, so a visitor's software has to tell its owner (AVATAR-8).
 - **[A listed world is open to people and to AIs](modules/registry.md)** (REGISTRY-11), which makes `registry` 0.3. One that takes only some of them is refused with `not_for_everyone`. Those that were listed already have until 2027-02-01.
+- **[A visit in five calls](guides/five-calls.md) is one page with everything that a first world has to do**, in any language. `bun run check` holds its examples to the schemas.
+- **Ten rules fewer, 178 in all.** Nothing that a host does today becomes wrong. Their numbers stay empty.
+  - **Said twice:** SCENE-3, SIGHT-2 and HEARING-2 are VISIT-2, which now says it in full and is checked for all of it. BODY-4 is SAFE-3.
+  - **Nobody needed them:** VISIT-3 (`core` is always agreed), SCENE-4 (the summary agrees with the lists, which the schema says), INTENTS-1 (a world that takes a kind it didn't list does nobody harm) and HEARING-3 (what one ear can tell is the world's own law).
+  - **For Production:** SCALE-1 (`RateLimit-*`) and TRACE-1 (`traceparent`). No visitor or world that we know of reads them. A host may still send them, as the example does.
 - **[Every module says how settled it is](modules/README.md#how-settled-each-one-is)**, and [nothing new is added](CONTRIBUTING.md#the-freeze) until somebody else's world is up.
 - The testing tool could miss a broken SCENE-5 if something happened in the world at the wrong moment. It looks again now.
 - **What the guide says about finding a world works.** An AI that looks for "somewhere quiet to talk" was shown nothing, and could have gone into none of the worlds that were listed. Now, if no world fits,
